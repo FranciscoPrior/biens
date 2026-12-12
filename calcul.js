@@ -229,6 +229,13 @@ export function calculer(entrees, auj) {
     ajoute(`banque-vieille:${AUJ}`, "orange", `Aucune nouvelle opération bancaire depuis le ${dateFr(derniereOperation)} : la mise à jour du matin fonctionne-t-elle ?`);
   for (const [quoi, d] of Object.entries(entrees.expirations || {}))
     if (d && joursEntre(AUJ, d) <= 30) ajoute(`expire:${quoi}:${d}`, "orange", `${quoi} expire le ${dateFr(d)} : en créer de nouveaux sur GitHub et relancer « configurer-gsm ».`, d);
+  const ar = entrees.archiviste;
+  if (ar && ar.date) {
+    const vu = dateFr(ar.date);
+    (ar.urgents || []).forEach((t, i) => ajoute(`archiv:${ar.date}:${i}`, "orange", `Archiviste (${vu}) : ${t}`, ar.date));
+    if (ar.bleu) ajoute(`archiv:${ar.date}:bleu`, "bleu", `Archiviste (${vu}) : ${ar.bleu} petit(s) point(s) de rangement dans tes dossiers (rapport sur le PC, rien n'a été touché).`, ar.date);
+    if (joursEntre(ar.date, AUJ) > 10) ajoute(`archiv-vieux:${ar.date}`, "orange", `L'archiviste n'a plus vérifié les dossiers depuis le ${vu} : la tâche du dimanche fonctionne-t-elle ?`);
+  }
   for (const [banque, d] of Object.entries(entrees.accesBanque || {}))
     if (joursEntre(AUJ, d) <= A.jours_avant_fin_acces_banque) ajoute(`acces:${banque}:${d}`, "orange", `L'accès bancaire ${banque} expire le ${dateFr(d)} : relancer la liaison (itsme).`, d);
   const ordre = { rouge: 0, orange: 1, bleu: 2 };
