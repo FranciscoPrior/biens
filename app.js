@@ -417,6 +417,7 @@ function vueBiens() {
       ${b.totalTravaux ? `<div><small>Travaux</small><strong>${eur(b.totalTravaux)}</strong></div>` : ""}
     </div>
     ${b.charges_note ? `<p class="gris petit">${h(b.charges_note)}</p>` : ""}
+    ${b.chantier ? blocChantier(b.chantier) : ""}
     <h3>Crédits <button class="btn petit" data-a="ajouterCredit" data-x="${i}">+</button></h3>
     <div class="tableau"><table><tr><th>Crédit</th><th class="n">Payé / mois</th><th class="n">Dernier débit</th><th class="n">Reste dû</th><th></th></tr>
     ${b.credits.map((c, j) => `<tr><td>${h(c.nom)}${c.note ? `<div class="gris petit">${h(c.note)}</div>` : ""}</td><td class="n">${eur(c.mensuel)}</td><td class="n">${c.dernier ? dateFr(c.dernier.date) : "–"}</td><td class="n">${eur(c.capital_restant)}</td><td class="n"><button class="btn petit" data-a="modifierCredit" data-x="${i}:${j}">✎</button></td></tr>`).join("")}</table></div>
@@ -424,6 +425,18 @@ function vueBiens() {
     <h3>Travaux <button class="btn petit" data-a="ajouterTravaux" data-x="${b.id}">+</button></h3>
     ${travauxBien(b.id)}
   </div>`).join("") + `<div class="boutons"><button class="btn" data-a="ajouterBien">+ Ajouter un bien</button></div>`;
+}
+function blocChantier(c) {
+  const part = (x) => Math.max(0, Math.min(100, (x / c.budget) * 100)).toFixed(1);
+  return `<h3>Chantier</h3><div class="kpis">
+    <div><small>Budget travaux</small><strong>${eur(c.budget)}</strong></div>
+    <div><small>Déjà payé</small><strong>${eur(c.paye)}</strong></div>
+    <div><small>Reste du budget</small><strong class="${c.resteBudget >= 0 ? "pos" : "neg"}">${eur(c.resteBudget)}</strong></div>
+    <div><small>Versé par la banque</small><strong>${eur(c.preleve)}</strong></div>
+    <div><small>Encore à prélever</small><strong>${eur(c.resteAPrelever)}</strong></div>
+  </div>
+  <div style="background:var(--doux);border-radius:6px;height:10px;margin:10px 0 4px;overflow:hidden" title="Déjà payé"><div style="width:${part(c.paye)}%;height:100%;background:var(--marine)"></div></div>
+  <p class="gris petit">Déjà payé = les travaux notés « Payé » ci-dessous (${eur(c.cash)} en cash, sans facture). Versé par la banque : ${c.versements.map((v) => `${eur(v.montant)} le ${dateFr(v.date)}`).join(", ") || "rien pour l’instant"}.${c.note ? " " + h(c.note) : ""}</p>`;
 }
 function travauxBien(id) {
   const t = S.cfg.travaux.filter((x) => x.bien === id).sort((a, b) => (b.date || "").localeCompare(a.date || ""));
