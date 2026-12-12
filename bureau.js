@@ -1,0 +1,160 @@
+// Onglet « Bureau » : rapports à imprimer ou enregistrer en PDF, courriers, export pour le comptable,
+// et le résumé du dernier contrôle de l'archiviste. Aucune donnée dans ce fichier : tout vient des données déchiffrées.
+import { eur, dateFr, nomMois, sansAccent, r2 } from "./calcul.js";
+
+const h = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const MOIS_COURTS = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."];
+const somme = (l, f = (x) => x.montant) => r2(l.reduce((s, x) => s + (+f(x) || 0), 0));
+const tableau = (entetes, lignes, total) =>
+  `<table><tr>${entetes.map((e, i) => `<th${i ? ' class="n"' : ""}>${h(e)}</th>`).join("")}</tr>` +
+  lignes.map((l) => `<tr>${l.map((c, i) => (i ? `<td class="n">${typeof c === "number" ? eur(c) : h(c)}</td>` : `<td>${h(c)}</td>`)).join("")}</tr>`).join("") +
+  (total ? `<tr class="tot">${total.map((c, i) => (i ? `<td class="n">${typeof c === "number" ? eur(c) : h(c)}</td>` : `<td>${h(c)}</td>`)).join("")}</tr>` : "") + "</table>";
+
+// ---------- Calculs d'une année pour un bien ----------
+function anneeBien(S, b, an) {
+  const cles = new Set((b.chambres || []).map((c) => c.cle));
+  const dansAn = (d) => d && d.slice(0, 4) === String(an);
+  const pay = S.res.paiements.filter((p) => cles.has(p.bien) && dansAn(p.date));
+  const loyers = pay.filter((p) => p.type === "loyer");
+  const reguls = pay.filter((p) => p.type === "regul");
+  const factures = S.res.factures.filter((f) => f.bien === b.id && dansAn(f.date));
+  const credits = (b.credits || []).map((c) => {
+    const ops = c.cherche ? S.res.operations.filter((o) => o.montant < 0 && dansAn(o.date) && o.texte.includes(sansAccent(c.cherche))) : [];
+    return { nom: c.nom, ops, total: r2(-somme(ops)) };
+  });
+  const mois = Array.from({ length: 12 }, (_, i) => {
+    const m = `${an}-${String(i + 1).padStart(2, "0")}`;
+    const dm = (l) => l.filter((x) => x.date.slice(0, 7) === m);
+    return { m, loyers: somme(dm(loyers)) + somme(dm(reguls)), factures: somme(dm(factures)), credits: r2(credits.reduce((s, c) => s - somme(dm(c.ops)), 0)) };
+  });
+  const postes = {};
+  for (const f of factures) postes[f.poste || "Autre"] = r2((postes[f.poste || "Autre"] || 0) + f.montant);
+  const tLoyers = somme(loyers), tRegul = somme(reguls), tFact = somme(factures), tCred = r2(credits.reduce((s, c) => s + c.total, 0));
+  return { loyers, reguls, factures, credits, mois, postes, tLoyers, tRegul, tFact, tCred, resultat: r2(tLoyers + tRegul - tFact - tCred) };
+}
+
+const pied = (S) => `<p style="color:#666;font-size:9pt;margin-top:1cm">Établi le ${dateFr(S.res.AUJ)} à partir des comptes bancaires reliés (dernière opération : ${dateFr(S.res.derniereOperation)}) et des factures encodées. Les remboursements de crédit comprennent le capital et les intérêts.</p>`;
+
+function rapportAnnuel(S, an) {
+  let html = `<h1 style="font-size:16pt">Bilan ${an} des biens</h1><p>${h(S.cfg.bailleur.noms)}</p>`;
+  const resume = [];
+  for (const b of S.res.biens) {
+    const A = anneeBien(S, b, an);
+    resume.push([b.nom, A.tLoyers + A.tRegul, A.tFact, A.tCred, A.resultat]);
+    html += `<h2 style="font-size:13pt;margin-top:.8cm">${h(b.nom)}</h2>`;
+    html += tableau(["", "Montant"], [
+      ["Loyers reçus (provisions de charges comprises)", A.tLoyers],
+      ...(A.tRegul ? [["Régularisations de charges reçues", A.tRegul]] : []),
+      ...Object.entries(A.postes).sort().map(([p, m]) => [`Dépense : ${p}`, -m]),
+      ...A.credits.map((c) => [`Crédit : ${c.nom}`, -c.total]),
+    ], ["Résultat de l'année (avant impôts)", A.resultat]);
+    if (A.tLoyers || A.tFact || A.tCred)
+      html += tableau(["Mois", "Rentrées", "Dépenses", "Crédits", "Solde"],
+        A.mois.filter((m) => m.loyers || m.factures || m.credits).map((m) => [nomMois(m.m), m.loyers, -m.factures, -m.credits, r2(m.loyers - m.factures - m.credits)]));
+  }
+  const locatifs = resume.filter((r, i) => !/principale/i.test(S.res.biens[i].type || ""));
+  const t = locatifs.reduce((s, r) => s.map((x, i) => (i ? r2(x + r[i]) : x)), ["Total des biens à louer", 0, 0, 0, 0]);
+  html = html.replace("</p>", `</p><h2 style="font-size:13pt">Résumé</h2>${tableau(["Bien", "Rentrées", "Dépenses", "Crédits", "Résultat"], resume.map((r) => [r[0], r[1], -r[2], -r[3], r[4]]), [t[0], t[1], -t[2], -t[3], t[4]])}`);
+  return html + pied(S);
+}
+
+function rapportPatrimoine(S) {
+  const R = S.res, t = R.total;
+  const lignes = R.biens.map((b) => [b.nom, b.valeur, b.capital, b.totalCredits, b.loue ? b.loyerAttendu : b.loyer_prevu ? `${eur(b.loyer_prevu)} (prévu)` : "–", r2(b.valeur - b.capital)]);
+  let html = `<h1 style="font-size:16pt">Situation du patrimoine immobilier au ${dateFr(R.AUJ)}</h1><p>${h(S.cfg.bailleur.noms)}</p>`;
+  html += tableau(["Bien", "Valeur estimée", "Reste dû", "Mensualités", "Loyers / mois", "Net"], lignes, ["Total", t.valeur, t.capital, t.credits, t.attendu, r2(t.valeur - t.capital)]);
+  html += `<h2 style="font-size:13pt">Crédits</h2>` + tableau(["Bien – crédit", "Mensualité", "Reste dû", "Fin"],
+    R.biens.flatMap((b) => b.credits.map((c) => [`${b.nom} – ${c.nom}`, c.mensuel, c.capital_restant || 0, c.fin || "–"])));
+  html += `<p>Cash-flow mensuel des biens loués (loyers – crédits – charges estimées) : <b>${eur(t.cashflowLocatif)}</b>. Arriérés de loyers : ${eur(t.arriere)}.</p>`;
+  return html + pied(S);
+}
+
+function rapportLocataires(S) {
+  const actifs = S.res.baux.filter((b) => !b.termine);
+  const lignes = actifs.map((b) => [b.nom + " – " + (b.bail.chambre || ""), b.loyerActuel, `${dateFr(b.bail.debut)} → ${dateFr(b.bail.fin)}`,
+    b.cautionVersee ? b.cautionVersee : b.bail.caution ? `${eur(b.bail.caution)} pas retrouvée` : "–", b.dernierPaiement ? `${eur(b.dernierPaiement.montant)} le ${dateFr(b.dernierPaiement.date)}` : "–", b.totalDu]);
+  let html = `<h1 style="font-size:16pt">État des locataires au ${dateFr(S.res.AUJ)}</h1>`;
+  html += tableau(["Locataire – chambre", "Loyer + charges", "Bail", "Caution", "Dernier paiement", "Reste dû"], lignes, ["Total", somme(actifs, (b) => b.loyerActuel), "", "", "", somme(actifs, (b) => b.totalDu)]);
+  for (const b of actifs.filter((x) => x.impayes.length || x.dettes.some((d) => d.reste > 0)))
+    html += `<h2 style="font-size:12pt">${h(b.nom)} : détail du reste dû</h2>` +
+      tableau(["", "Montant"], [...b.impayes.map((m) => [nomMois(m.mois), r2(m.du - m.recu)]), ...b.dettes.filter((d) => d.reste > 0).map((d) => [d.libelle, d.reste])], ["Total", b.totalDu]);
+  return html + pied(S);
+}
+
+// ---------- Export CSV (Excel) ----------
+function exportCsv(S, an) {
+  const L = [["Date", "Bien", "Type", "Libellé", "Montant"]];
+  const nomCh = (cle) => { const b = S.cfg.biens.find((x) => (x.chambres || []).some((c) => c.cle === cle)); return b ? b.nom : cle; };
+  for (const p of S.res.paiements) if (p.date.slice(0, 4) === String(an)) L.push([p.date, nomCh(p.bien), { loyer: "Loyer reçu", caution: "Caution reçue", regul: "Régularisation de charges" }[p.type] || p.type, p.locataire || "", p.montant]);
+  for (const b of S.res.biens) {
+    const A = anneeBien(S, b, an);
+    for (const f of A.factures) L.push([f.date, b.nom, `Dépense : ${f.poste || "Autre"}`, f.libelle || "", -f.montant]);
+    for (const c of A.credits) for (const o of c.ops) L.push([o.date, b.nom, "Crédit", c.nom, o.montant]);
+  }
+  const corps = [L[0], ...L.slice(1).sort((a, b) => a[0].localeCompare(b[0]))]
+    .map((l) => l.map((x, i) => (i === 4 && typeof x === "number" ? String(r2(x)).replace(".", ",") : `"${String(x ?? "").replace(/"/g, '""')}"`)).join(";")).join("\r\n");
+  const blob = new Blob(["﻿" + corps], { type: "text/csv;charset=utf-8" });
+  const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(blob), download: `Biens - opérations ${an}.csv` });
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+
+// ---------- Vue ----------
+export function vueBureau(S) {
+  const anCourant = +S.res.AUJ.slice(0, 4);
+  const ans = [];
+  const premier = S.res.operations.reduce((m, o) => (o.date < m ? o.date : m), S.res.AUJ).slice(0, 4);
+  for (let a = anCourant; a >= Math.max(+premier, anCourant - 5); a--) ans.push(a);
+  S.anBureau = S.anBureau || (S.res.AUJ.slice(5, 7) <= "03" ? anCourant - 1 : anCourant);
+  const actifs = S.res.baux.filter((b) => !b.termine);
+  const ar = S.base.archiviste;
+  const A = S.res.biens.map((b) => ({ b, a: anneeBien(S, b, S.anBureau) }));
+  const residence = (b) => /principale/i.test(b.type || "");
+  const tot = r2(A.filter((x) => !residence(x.b)).reduce((s, x) => s + x.a.resultat, 0));
+  return `<h2 style="margin-top:4px">Rapports à imprimer ou envoyer</h2>
+  <div class="carte">
+    <div class="ligne"><label class="gris" for="anB">Année</label>
+      <select id="anB" data-chg="anBureau" style="padding:6px 8px;border:1px solid var(--bord);border-radius:8px">${ans.map((a) => `<option ${a === S.anBureau ? "selected" : ""}>${a}</option>`).join("")}</select></div>
+    <div class="kpis" style="margin-top:10px">${A.map(({ b, a }) => `<div><small>${h(b.nom)}${residence(b) ? " (où tu habites)" : ""}</small><strong class="${residence(b) ? "" : a.resultat >= 0 ? "pos" : "neg"}">${eur(a.resultat)}</strong></div>`).join("")}
+      <div><small>Total des biens à louer ${S.anBureau}</small><strong class="${tot >= 0 ? "pos" : "neg"}">${eur(tot)}</strong></div></div>
+    <p class="gris petit">Résultat = loyers reçus – dépenses encodées – remboursements de crédit, pour l'année ${S.anBureau}${S.anBureau === anCourant ? " (jusqu'à aujourd'hui)" : ""}.</p>
+    <div class="boutons">
+      <button class="btn principal" data-a="rapport" data-x="annuel">Bilan ${S.anBureau} par bien</button>
+      <button class="btn" data-a="rapport" data-x="patrimoine">Situation du patrimoine</button>
+      <button class="btn" data-a="rapport" data-x="locataires">État des locataires</button>
+      <button class="btn" data-a="exportCsv">Export Excel ${S.anBureau}</button>
+    </div>
+    <p class="gris petit">Chaque rapport s'ouvre dans une nouvelle page : relis, corrige si besoin, puis « Imprimer / Enregistrer en PDF ». La situation du patrimoine est faite pour la banque ou le courtier ; l'export Excel pour le comptable ou la déclaration d'impôts.</p>
+  </div>
+  <h2>Courriers</h2>
+  <div class="carte">
+    <div class="ligne"><label class="gris" for="locB">Locataire</label>
+      <select id="locB" style="flex:1;padding:6px 8px;border:1px solid var(--bord);border-radius:8px">${actifs.map((b) => `<option>${h(b.nom)}</option>`).join("")}</select></div>
+    <div class="boutons">
+      <button class="btn" data-a="courrierBureau" data-x="quittance">Quittance</button>
+      <button class="btn" data-a="courrierBureau" data-x="rappel">Rappel de loyer</button>
+      <button class="btn" data-a="courrierBureau" data-x="demeure">Mise en demeure</button>
+      <button class="btn" data-a="courrierBureau" data-x="decompte">Décompte de charges</button>
+    </div>
+    <p class="gris petit">Le courrier est préparé avec les vrais montants ; rien n'est envoyé au locataire : tu l'imprimes ou l'envoies toi-même.</p>
+  </div>
+  <h2>Contrôle des dossiers</h2>
+  <div class="carte">${ar && ar.date ? `<div class="ligne"><h4>Archiviste – ${dateFr(ar.date)}</h4>
+      <span>${ar.rouge ? `<span class="badge rouge">${ar.rouge} urgent</span> ` : ""}${ar.orange ? `<span class="badge orange">${ar.orange} à voir</span> ` : ""}<span class="badge bleu">${ar.bleu} rangement</span></span></div>
+      <p class="gris petit">${ar.fichiers} fichiers vérifiés${ar.nouveaux ? ` · ${ar.nouveaux} nouveau(x) depuis la dernière fois` : ""}. Rien n'a été déplacé ni supprimé.</p>
+      ${ar.urgents?.length ? `<ul>${ar.urgents.map((t) => `<li>${h(t)}</li>`).join("")}</ul>` : `<p>Aucun point urgent.</p>`}
+      <p class="gris petit">Le rapport complet reste sur le PC (Banque\\gestion\\agents\\archiviste). Pour agir sur un point, demande-le à Claude.</p>`
+    : `<p class="gris">L'archiviste n'a pas encore fait de contrôle (chaque dimanche à 8 h).</p>`}</div>`;
+}
+
+export function actionsBureau(S, { rendre, toast }) {
+  return {
+    anBureau: (v) => { S.anBureau = +v; rendre(); },
+    rapport: (quoi) => {
+      const titre = { annuel: `Bilan ${S.anBureau} des biens`, patrimoine: "Situation du patrimoine", locataires: "État des locataires" }[quoi];
+      const corps = quoi === "annuel" ? rapportAnnuel(S, S.anBureau) : quoi === "patrimoine" ? rapportPatrimoine(S) : rapportLocataires(S);
+      window.Courriers.ouvrir(titre, corps);
+    },
+    exportCsv: () => { exportCsv(S, S.anBureau); toast("Fichier Excel (CSV) téléchargé"); },
+    courrierBureau: (type) => { const nom = document.getElementById("locB")?.value; if (!nom) return toast("Aucun locataire actif."); window.courrier(type, nom); },
+  };
+}
