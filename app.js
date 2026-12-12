@@ -193,8 +193,8 @@ function rendre() {
   $("#onglets").innerHTML = VUES.map(([v, l]) => `<button class="${S.vue === v ? "actif" : ""}" data-v="${v}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${ICONES[v]}</svg>${l}</button>`).join("");
   $("#onglets").querySelectorAll("button").forEach((b) => (b.onclick = () => aller(b.dataset.v)));
   etatSynchro();
-  const vues = { accueil: vueAccueil, locataires: S.fiche ? vueFiche : vueLocataires, charges: vueCharges, biens: vueBiens, suivi: vueSuivi, reglages: vueReglages };
-  $("#titre").textContent = { accueil: "Biens", locataires: S.fiche || "Locataires", charges: "Charges", biens: "Biens et crédits", suivi: "Suivi", reglages: "Réglages" }[S.vue];
+  const vues = { accueil: vueAccueil, locataires: S.fiche ? vueFiche : vueLocataires, charges: vueCharges, biens: vueBiens, suivi: vueSuivi, reglages: vueReglages, attribution: vueAttribution };
+  $("#titre").textContent = { accueil: "Biens", locataires: S.fiche || "Locataires", charges: "Charges", biens: "Biens et crédits", suivi: "Suivi", reglages: "Réglages", attribution: "Mes fournisseurs" }[S.vue];
   $("#contenu").innerHTML = vues[S.vue]();
   brancher();
 }
@@ -299,9 +299,9 @@ function vueCharges() {
     <p class="gris petit">Les factures marquées « auto » sont reconnues toutes seules dans tes comptes grâce aux règles ci-dessous.</p>
     <div class="tableau"><table>${factures.slice(0, 80).map((x) => `<tr><td>${dateFr(x.date)}</td><td>${h(x.poste)}<div class="gris petit">${h(x.libelle || "")} ${x.note ? "· " + h(x.note) : ""}</div></td><td class="n">${eur(x.montant)}</td><td class="n">${x.auto ? `<span class="badge bleu">auto</span> <button class="btn petit" title="Ne pas compter" data-a="ignorerFacture" data-x="${h(x.id)}">✕</button>` : `<button class="btn petit" data-a="modifierFacture" data-x="${h(x.id)}">✎</button>`}</td></tr>`).join("") || `<tr><td class="gris">Aucune facture pour ce bien.</td></tr>`}</table></div>
     ${totauxParAn(factures)}</div>
-  <div class="carte"><div class="ligne"><h3 style="margin:0">Règles de reconnaissance</h3><button class="btn petit" data-a="ajouterRegle">+ Règle</button></div>
-    ${regles.length ? `<table>${regles.map((r) => `<tr><td>« ${h(r.cherche)} »</td><td>${h(r.poste)}${r.part != null && r.part !== 100 ? ` (${r.part} %)` : ""}</td><td class="n"><button class="btn petit" data-a="modifierRegle" data-x="${h(r.id)}">✎</button></td></tr>`).join("")}</table>` : `<p class="gris">Aucune règle : indique quel fournisseur (Orange, mazout, électricité…) correspond à ce bien et ses factures seront comptées automatiquement.</p>`}
-    ${suggestions()}</div>`;
+  <div class="carte"><div class="ligne"><h3 style="margin:0">Règles de reconnaissance</h3><div class="boutons" style="margin:0"><button class="btn petit" data-a="ouvrirAttribution">Attribuer mes fournisseurs</button><button class="btn petit" data-a="ajouterRegle">+ Règle</button></div></div>
+    ${regles.length ? `<table>${regles.map((r) => `<tr><td>« ${h(r.cherche)} »${r.max ? ` ≤ ${eur(+r.max)}` : ""}${r.min ? ` ≥ ${eur(+r.min)}` : ""}</td><td>${h(r.poste)}${r.part != null && r.part !== 100 ? ` (${r.part} %)` : ""}</td><td class="n"><button class="btn petit" data-a="modifierRegle" data-x="${h(r.id)}">✎</button></td></tr>`).join("")}</table>` : `<p class="gris">Aucune règle : indique quel fournisseur (Orange, mazout, électricité…) correspond à ce bien et ses factures seront comptées automatiquement.</p>`}
+    ${resumeAttribution()}</div>`;
 }
 const nomBienCh = (id) => (S.cfg.biens.find((b) => b.id === id)?.chambres || []).length > 0;
 function totauxParAn(factures) {
@@ -311,19 +311,51 @@ function totauxParAn(factures) {
   if (!ans.length) return "";
   return `<details><summary>Totaux par année</summary>${ans.map((a) => `<h4>${a}</h4><table>${Object.entries(t[a]).map(([p, m]) => `<tr><td>${h(p)}</td><td class="n">${eur(m)}</td></tr>`).join("")}</table>`).join("")}</details>`;
 }
-function suggestions() {
+
+// ---------- Attribution des fournisseurs ----------
+const MOTS_FOURNISSEURS = /engie|luminus|swde|wallonne des eaux|\bcile\b|\beaux?\b|orange|proximus|\bvoo\b|telenet|scarlet|\bores\b|\bresa\b|mazout|gasoil|combustible|\baxa\b|ethias|\bnn\b|nationale|insurance|assurance|federale|baloise|vivium|precompte|wallonie fin|service public de wallonie|spf finances|syndic|copro|real estate|vidange|ramonage|chauffag|electrabel|electricite|\bgaz\b/i;
+function posteDevine(nom) {
+  const t = sansAccent(nom);
+  const r = [[/luminus|engie|electrabel|electricite|\bores\b|\bresa\b/, "Électricité"], [/swde|wallonne des eaux|\bcile\b|\beaux?\b/, "Eau"], [/orange|proximus|telenet|voo|scarlet/, "Télécom (internet)"], [/mazout|gasoil|combustible|chauffag/, "Chauffage (mazout)"], [/\baxa\b|ethias|\bnn\b|nationale|insurance|assurance|federale|baloise|vivium/, "Assurance"], [/precompte|wallonie fin|service public de wallonie|spf finances/, "Précompte immobilier"], [/syndic|copro|real estate/, "Copropriété"], [/vidange|ramonage|entretien/, "Entretien des communs"]];
+  for (const [re, p] of r) if (re.test(t) && S.cfg.postes.some((x) => x.nom === p)) return p;
+  return S.cfg.postes.some((x) => x.nom === "Autre") ? "Autre" : S.cfg.postes[0]?.nom;
+}
+function fournisseursAAttribuer() {
   const depuis = ajoutMois(S.res.AUJ.slice(0, 7), -18);
-  const couverts = (o) => S.cfg.regles.some((r) => o.texte.includes(sansAccent(r.cherche)));
+  const mesComptes = new Set(S.res.operations.map((o) => o.compte).concat(S.cfg.comptes_internes || []));
+  const perso = new Set((S.cfg.fournisseurs_perso || []).map(sansAccent));
+  const noms = (S.cfg.bailleur?.nom || "").split(/\s+et\s+|,/).map((x) => sansAccent(x).trim().split(" ").pop()).filter((x) => x && x.length > 3);
+  const locs = Object.keys(S.cfg.baux || {}).map(sansAccent);
   const g = {};
   for (const o of S.res.operations) {
-    if (o.montant >= 0 || o.date < depuis || !o.contrepartie || couverts(o)) continue;
-    const k = o.contrepartie.trim();
-    g[k] = g[k] || { n: 0, total: 0 }; g[k].n++; g[k].total -= o.montant;
+    if (o.montant >= 0 || o.date < depuis || !o.contrepartie.trim()) continue;
+    if (o.cpte && mesComptes.has(o.cpte)) continue;
+    if (/carburant|bancontact|mastercard|visa/.test(o.texte)) continue; // achats par carte : pas des factures de bien
+    if (S.cfg.regles.some((r) => r.cherche && o.texte.includes(sansAccent(r.cherche)))) continue;
+    const k = o.contrepartie.trim().replace(/\s+/g, " ");
+    const kk = sansAccent(k);
+    if (perso.has(kk) || noms.some((n) => kk.includes(n)) || locs.some((n) => n.split(" ").every((m) => kk.includes(m))) || /compte courant|compte epargne|epargne/.test(kk)) continue;
+    g[k] = g[k] || { nom: k, n: 0, total: 0, montants: [], comptes: new Set() };
+    g[k].n++; g[k].total -= o.montant; g[k].montants.push(-o.montant); g[k].comptes.add(o.compte);
   }
-  const filtre = /engie|luminus|totalenergies|swde|eau|orange|proximus|voo|telenet|ores|resa|mazout|gasoil|combustible|axa|ethias|nn insurance|ag insurance|federale|baloise|vivium|precompte|spf finances|syndic|copro|kindermans|elect|gaz/i;
-  const liste = Object.entries(g).filter(([k, v]) => v.n >= 1 && filtre.test(k)).sort((a, b) => b[1].n - a[1].n).slice(0, 12);
-  if (!liste.length) return "";
-  return `<details><summary>Fournisseurs vus dans tes comptes, sans règle (${liste.length})</summary><table>${liste.map(([k, v]) => `<tr><td>${h(k)}<div class="gris petit">${v.n} paiement(s) sur 18 mois</div></td><td class="n">${eur(v.total)}</td><td class="n"><button class="btn petit" data-a="regleDepuis" data-x="${h(k)}">Attribuer</button></td></tr>`).join("")}</table></details>`;
+  const l = Object.values(g).map((x) => { x.montants.sort((a, b) => a - b); x.median = x.montants[Math.floor(x.montants.length / 2)]; x.probable = MOTS_FOURNISSEURS.test(x.nom); return x; });
+  return l.filter((x) => x.probable || x.n >= 3).sort((a, b) => (b.probable - a.probable) || (b.n - a.n));
+}
+function resumeAttribution() {
+  const l = fournisseursAAttribuer().filter((x) => x.probable);
+  return l.length ? `<p class="gris petit">${l.length} fournisseur(s) probable(s) pas encore attribué(s) : <a href="#" data-a="ouvrirAttribution">les attribuer</a>.</p>` : "";
+}
+function vueAttribution() {
+  const tous = fournisseursAAttribuer();
+  const l = S.tousF ? tous.slice(0, 80) : tous.filter((x) => x.probable);
+  S.listeF = l;
+  const optBiens = S.cfg.biens.map((b) => `<option value="${h(b.id)}">${h(b.nom.split(" – ")[0])}</option>`).join("") + `<option value="perso">Pas un bien (perso) : masquer</option>`;
+  return `<p><a href="#" data-a="retourCharges">← Charges</a></p>
+  <div class="carte"><p class="gris petit" style="margin-top:0">Pour chaque fournisseur payé depuis tes comptes, choisis le bien et le poste. Ensuite, toutes ses factures (passées et futures) sont comptées toutes seules. « Perso » le retire de cette liste.</p>
+  ${l.length ? `<table>${l.map((x, i) => `<tr><td><b>${h(x.nom)}</b><div class="gris petit">${x.n} paiement(s) · souvent ${eur(x.median)} · total ${eur(x.total)} (18 mois)</div>
+    <div class="deux" style="margin-top:6px"><select id="fb${i}">${optBiens}</select><select id="fp${i}">${S.cfg.postes.map((p) => `<option${p.nom === posteDevine(x.nom) ? " selected" : ""}>${h(p.nom)}</option>`).join("")}</select></div></td>
+    <td class="n" style="vertical-align:bottom"><button class="btn principal petit" data-a="attribuerF" data-x="${i}">OK</button></td></tr>`).join("")}</table>` : `<div class="ok">Tous les fournisseurs probables sont attribués.</div>`}
+  <div class="boutons"><button class="btn petit" data-a="basculerTousF">${S.tousF ? "Seulement les fournisseurs probables" : `Voir aussi les autres paiements réguliers (${tous.length - tous.filter((x) => x.probable).length})`}</button></div></div>`;
 }
 
 function vueDecompte() {
@@ -590,6 +622,15 @@ const ACTIONS = {
   },
   ajouterRegle: (_, __, base = {}) => formulaireRegle({ bien: S.filtreCharges, part: 100, ...base }),
   regleDepuis: (nom) => formulaireRegle({ bien: S.filtreCharges, part: 100, cherche: nom }),
+  ouvrirAttribution: () => aller("attribution"),
+  retourCharges: () => aller("charges"),
+  basculerTousF: () => { S.tousF = !S.tousF; rendre(); },
+  attribuerF: (i) => {
+    const x = S.listeF[+i]; const bien = $("#fb" + i).value; const poste = $("#fp" + i).value;
+    if (bien === "perso") { modifier([{ action: "ajouter", chemin: ["fournisseurs_perso"], valeur: x.nom }], `« ${x.nom} » masqué (perso)`); toast("Masqué"); return; }
+    modifier([{ action: "ajouter", chemin: ["regles"], valeur: { id: nouvelId(), cherche: x.nom, bien, poste, part: 100 } }], `Règle « ${x.nom} » → ${poste}`);
+    toast(`${x.n} paiement(s) comptés pour ce bien`);
+  },
   modifierRegle: (id) => formulaireRegle(S.cfg.regles.find((r) => r.id === id)),
 
   modifierBien: (i) => {
@@ -662,6 +703,8 @@ function formulaireRegle(r = {}) {
     { id: "bien", label: "Bien", type: "select", options: S.cfg.biens.map((b) => [b.id, b.nom]), valeur: r.bien },
     { id: "poste", label: "Poste", type: "select", options: S.cfg.postes.map((p) => p.nom), valeur: r.poste },
     { id: "part", label: "Part pour ce bien (%)", type: "number", valeur: r.part ?? 100, aide: "Ex. 50 si la facture couvre deux logements." },
+    { id: "min", label: "Seulement si le montant est d'au moins (€)", type: "number", valeur: r.min, aide: "Facultatif. Utile quand un même fournisseur a plusieurs contrats." },
+    { id: "max", label: "Seulement si le montant est d'au plus (€)", type: "number", valeur: r.max, aide: "Facultatif. Ex. 6 pour le petit contrat Engie à 5 €." },
   ], (v) => {
     const n = S.res.operations.filter((o) => o.montant < 0 && o.texte.includes(sansAccent(v.cherche))).length;
     modifier([{ action: existe ? "remplacer" : "ajouter", chemin: ["regles"], valeur: { id: r.id || nouvelId(), ...v } }], `Règle « ${v.cherche} » (${n} paiement(s))`);
