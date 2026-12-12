@@ -171,6 +171,16 @@ export function calculer(entrees, auj) {
     const travaux = cfg.travaux.filter((t) => t.bien === b.id);
     const facturesTravaux = factures.filter((f) => f.bien === b.id && f.poste === "Travaux");
     const facturesBien12 = factures.filter((f) => f.bien === b.id && f.date.slice(0, 7) >= debut12 && f.date.slice(0, 7) < MOIS_COURANT);
+    // Chantier financé par un crédit travaux : budget, argent déjà versé par la banque, et ce qui a vraiment été payé.
+    let chantier = null;
+    if (b.chantier && b.chantier.budget) {
+      const cles = (b.chantier.prelevements || []).map(sansAccent);
+      const versements = operations.filter((o) => o.montant > 0 && o.date >= (b.chantier.debut || "") && cles.some((k) => o.texte.includes(k))).sort((x, y) => x.date.localeCompare(y.date));
+      const preleve = r2(versements.reduce((s2, o) => s2 + o.montant, 0));
+      const paye = r2(travaux.filter((t) => t.statut === "Payé").reduce((s2, t) => s2 + (+t.montant || 0), 0) + facturesTravaux.reduce((s2, f) => s2 + f.montant, 0));
+      const cash = r2(travaux.filter((t) => t.statut === "Payé" && /cash/i.test(t.note || "")).reduce((s2, t) => s2 + (+t.montant || 0), 0));
+      chantier = { ...b.chantier, versements: versements.map((o) => ({ date: o.date, montant: o.montant })), preleve, resteAPrelever: r2(b.chantier.budget - preleve), paye, cash, resteBudget: r2(b.chantier.budget - paye) };
+    }
     return {
       ...b, credits, chambres, nbActifs: actifs.length, loyerAttendu, provisions, loyerHorsCharges: loyerAttendu - provisions, recu12: r2(recu12),
       totalCredits: r2(totalCredits), capital, charges, loue,
@@ -180,6 +190,7 @@ export function calculer(entrees, auj) {
       arriere: r2(bauxBien.reduce((s, x) => s + x.totalDu, 0)),
       totalTravaux: r2(travaux.reduce((s, t) => s + (t.montant || 0), 0) + facturesTravaux.reduce((s, f) => s + f.montant, 0)),
       factures12: r2(facturesBien12.reduce((s, f) => s + f.montant, 0)),
+      chantier,
     };
   });
 
