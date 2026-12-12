@@ -40,7 +40,7 @@ export function parseCsv(texte) {
 // Lignes brutes de operations.csv -> opérations simplifiées
 export function normaliserOperations(rows) {
   return rows.filter((o) => o.Date && o.Statut !== "RJCT").map((o) => ({
-    id: idOperation(o), date: o.Date, montant: nombre(o.Montant), banque: o.Banque, compte: (o.IBAN || "").slice(-4),
+    id: idOperation(o), date: o.Date, montant: nombre(o.Montant), banque: o.Banque, compte: (o.IBAN || "").slice(-4), cpte: (o["Compte contrepartie"] || "").replace(/\s/g, "").slice(-4),
     contrepartie: o.Contrepartie || "", communication: (o.Communication || "").replace(/\s+/g, " ").trim().slice(0, 220),
   }));
 }
@@ -103,7 +103,7 @@ export function calculer(entrees, auj) {
   const auto = [];
   for (const o of operations) {
     if (o.montant >= 0 || ignorees.has(o.id)) continue;
-    const r = cfg.regles.find((x) => x.cherche && o.texte.includes(sansAccent(x.cherche)));
+    const r = cfg.regles.find((x) => x.cherche && o.texte.includes(sansAccent(x.cherche)) && (x.max == null || x.max === "" || -o.montant <= +x.max) && (x.min == null || x.min === "" || -o.montant >= +x.min));
     if (!r) continue;
     auto.push({ id: o.id, auto: true, bien: r.bien, date: o.date, poste: r.poste, libelle: o.contrepartie || r.cherche, montant: r2(-o.montant * (r.part ?? 100) / 100), note: r.part != null && r.part !== 100 ? `${r.part} % de ${eur(-o.montant)}` : "" });
   }
