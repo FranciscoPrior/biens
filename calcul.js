@@ -1,0 +1,307 @@
+// Moteur de calcul commun : tourne sur le PC (Node) et dans l'application (navigateur du GSM ou du PC).
+// Aucune lecture de fichier ici : on lui donne les "entrées" préparées par le PC
+// { cfg, paiementsBanque, operations, accesBanque, genere }.
+
+// ---------- Outils ----------
+export const sansAccent = (s) => String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+export const nombre = (s) => parseFloat(String(s || "0").replace(/\s/g, "").replace(",", ".")) || 0;
+export const r2 = (n) => Math.round(n * 100) / 100;
+export const eur = (n) => (n == null || isNaN(n) ? "–" : new Intl.NumberFormat("fr-BE", { style: "currency", currency: "EUR", maximumFractionDigits: Math.abs(n) >= 1000 ? 0 : 2 }).format(n));
+export const MOIS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"];
+export const nomMois = (m) => `${MOIS[+m.slice(5, 7) - 1]} ${m.slice(0, 4)}`;
+export const dateFr = (d) => (d ? `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}` : "–");
+export const ajoutMois = (m, n) => new Date(Date.UTC(+m.slice(0, 4), +m.slice(5, 7) - 1 + n, 1)).toISOString().slice(0, 7);
+export const ajoutJours = (d, n) => new Date(Date.parse(d) + n * 86400000).toISOString().slice(0, 10);
+export const joursEntre = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 86400000);
+export const aujourdhui = () => { const d = new Date(); return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
+export function idOperation(o) {
+  const s = `${o.Date}|${o.Montant}|${o.Contrepartie}|${(o.Communication || "").slice(0, 80)}`;
+  let h = 5381; for (let i = 0; i < s.length; i++) h = ((h * 33) ^ s.charCodeAt(i)) >>> 0;
+  return "op" + h.toString(36);
+}
+export const nouvelId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+
+export function parseCsv(texte) {
+  const lignes = String(texte || "").replace(/^﻿/, "").split(/\r?\n/).filter(Boolean);
+  if (!lignes.length) return [];
+  const entete = lignes.shift().split(";");
+  return lignes.map((l) => {
+    const c = []; let cur = "", q = false;
+    for (let i = 0; i < l.length; i++) {
+      const ch = l[i];
+      if (q) { if (ch === '"' && l[i + 1] === '"') { cur += '"'; i++; } else if (ch === '"') q = false; else cur += ch; }
+      else if (ch === '"') q = true; else if (ch === ";") { c.push(cur); cur = ""; } else cur += ch;
+    }
+    c.push(cur);
+    const o = {}; entete.forEach((k, i) => (o[k] = c[i] ?? "")); return o;
+  });
+}
+
+// Lignes brutes de operations.csv -> opérations simplifiées
+export function normaliserOperations(rows) {
+  return rows.filter((o) => o.Date && o.Statut !== "RJCT").map((o) => ({
+    id: idOperation(o), date: o.Date, montant: nombre(o.Montant), banque: o.Banque, compte: (o.IBAN || "").slice(-4),
+    contrepartie: o.Contrepartie || "", communication: (o.Communication || "").replace(/\s+/g, " ").trim().slice(0, 220),
+  }));
+}
+// Lignes brutes de loyers.csv -> paiements
+export function normaliserLoyers(rows) {
+  return rows.filter((p) => p.Date).map((p) => {
+    const com = sansAccent(p.Communication);
+    const type = /caution|garantie/.test(com) ? "caution" : /regul/.test(com) ? "regul" : "loyer";
+    return { date: p.Date, locataire: p.Locataire, bien: p.Bien, montant: nombre(p.Montant), type, source: "banque", communication: (p.Communication || "").replace(/\s+/g, " ").slice(0, 160) };
+  });
+}
+
+// Liste des locataires pour banque.mjs (détection des loyers), tenue à jour depuis les baux.
+export function listeLocataires(cfg, auj = aujourdhui()) {
+  return Object.entries(cfg.baux).map(([nom, b]) => {
+    const actif = !b.archive && !(b.fin && b.fin < auj);
+    let loyer = null;
+    if (actif) for (const l of b.loyers || []) if (l.depuis <= auj.slice(0, 7)) loyer = l.montant;
+    return { locataire: nom, cherche: b.cherche || sansAccent(nom), bien: b.chambre, loyer_attendu: loyer, actif, note: b.statut || "" };
+  });
+}
+
+// ---------- Changements (faits dans l'appli, appliqués partout de la même façon) ----------
+// { action: "definir", chemin: ["baux","Jean Dupont","fin"], valeur }      -> remplace une valeur
+// { action: "ajouter", chemin: ["factures"], valeur: {id,...} }          -> ajoute à une liste
+// { action: "supprimer", chemin: ["factures"], id }                      -> retire d'une liste (par id) ou une clé d'objet
+// { action: "renommer", chemin: ["baux"], de, vers }                     -> renomme une clé (ex. locataire)
+export function appliquerChangement(cfg, ch) {
+  const chemin = ch.chemin || [];
+  let o = cfg;
+  const n = ch.action === "definir" ? chemin.length - 1 : chemin.length;
+  for (let i = 0; i < n; i++) {
+    if (o[chemin[i]] == null) o[chemin[i]] = typeof chemin[i + 1] === "number" ? [] : (i === n - 1 && ch.action === "ajouter" ? [] : {});
+    o = o[chemin[i]];
+  }
+  if (ch.action === "definir") { if (ch.valeur === undefined) delete o[chemin[chemin.length - 1]]; else o[chemin[chemin.length - 1]] = ch.valeur; }
+  else if (ch.action === "ajouter") { if (Array.isArray(o)) o.push(ch.valeur); }
+  else if (ch.action === "supprimer") { if (Array.isArray(o)) { const i = o.findIndex((x) => (x && x.id) === ch.id || x === ch.id); if (i >= 0) o.splice(i, 1); } else delete o[ch.id]; }
+  else if (ch.action === "remplacer") { if (Array.isArray(o)) { const i = o.findIndex((x) => x && x.id === ch.valeur.id); if (i >= 0) o[i] = ch.valeur; else o.push(ch.valeur); } }
+  else if (ch.action === "renommer") { if (o[ch.de] !== undefined && ch.vers && o[ch.vers] === undefined) { o[ch.vers] = o[ch.de]; delete o[ch.de]; } }
+  return cfg;
+}
+
+// ---------- Calcul principal ----------
+export function calculer(entrees, auj) {
+  const AUJ = auj || aujourdhui();
+  const MOIS_COURANT = AUJ.slice(0, 7);
+  const JOUR = +AUJ.slice(8, 10);
+  const cfg = entrees.cfg;
+  for (const k of ["factures", "regles", "paiements_manuels", "evenements", "travaux", "ignorees", "postes"]) cfg[k] = cfg[k] || [];
+
+  const paiementsBanque = (entrees.paiementsBanque || []).filter((p) => p.date <= AUJ);
+  const paiementsManuels = cfg.paiements_manuels.filter((p) => p.date <= AUJ).map((p) => ({ ...p, bien: cfg.baux[p.locataire]?.chambre, source: "manuel" }));
+  const paiements = paiementsBanque.concat(paiementsManuels);
+  const operations = (entrees.operations || []).filter((o) => o.date <= AUJ).map((o) => ({ ...o, texte: sansAccent(`${o.contrepartie} ${o.communication}`) }));
+  const derniereOperation = operations.reduce((m, o) => (o.date > m ? o.date : m), "");
+
+  // Factures : saisies à la main + reconnues automatiquement dans la banque grâce aux règles
+  const ignorees = new Set(cfg.ignorees);
+  const auto = [];
+  for (const o of operations) {
+    if (o.montant >= 0 || ignorees.has(o.id)) continue;
+    const r = cfg.regles.find((x) => x.cherche && o.texte.includes(sansAccent(x.cherche)));
+    if (!r) continue;
+    auto.push({ id: o.id, auto: true, bien: r.bien, date: o.date, poste: r.poste, libelle: o.contrepartie || r.cherche, montant: r2(-o.montant * (r.part ?? 100) / 100), note: r.part != null && r.part !== 100 ? `${r.part} % de ${eur(-o.montant)}` : "" });
+  }
+  const factures = cfg.factures.map((f) => ({ ...f, auto: false })).concat(auto).sort((a, b) => b.date.localeCompare(a.date));
+
+  const loyerDuMois = (bail, m) => { let x = 0; for (const l of bail.loyers || []) if (l.depuis <= m) x = l.montant; return x; };
+
+  function calculBail(nom, bail) {
+    const pay = paiements.filter((p) => p.locataire === nom).sort((a, b) => b.date.localeCompare(a.date));
+    const cautionVersee = r2(pay.filter((p) => p.type === "caution").reduce((s, p) => s + p.montant, 0));
+    const termine = !!(bail.archive || (bail.fin && bail.fin < AUJ));
+    const base = { nom, bail, paiements: pay, cautionVersee, termine, dernierPaiement: pay.find((p) => p.type === "loyer") || null };
+    if (bail.archive || !bail.loyers?.length) return { ...base, mois: [], impayes: [], arriere: 0, dettes: [], dettesDues: 0, totalDu: 0, avance: 0, loyerActuel: 0 };
+    const debutM = bail.debut.slice(0, 7);
+    const finM = bail.fin ? bail.fin.slice(0, 7) : MOIS_COURANT;
+    const dernierM = finM < MOIS_COURANT ? finM : MOIS_COURANT;
+    const mois = [];
+    for (let m = debutM; m <= dernierM; m = ajoutMois(m, 1)) mois.push({ mois: m, du: loyerDuMois(bail, m), recu: 0 });
+    // Les paiements remplissent les mois du plus ancien au plus récent (un retard rattrapé couvre le vieux mois).
+    let reste = r2(pay.filter((p) => p.type === "loyer").reduce((s, p) => s + p.montant, 0));
+    for (const m of mois) { const pris = Math.min(reste, m.du); m.recu = r2(pris); reste = r2(reste - pris); }
+    for (const m of mois) {
+      const limite = m.mois === MOIS_COURANT && JOUR <= cfg.alertes.jour_limite_loyer;
+      m.statut = m.recu + 0.01 >= m.du ? "paye" : limite ? "attendu" : m.recu > 0 ? "partiel" : "impaye";
+    }
+    const impayes = mois.filter((m) => m.statut === "impaye" || m.statut === "partiel");
+    const arriere = r2(impayes.reduce((s, m) => s + (m.du - m.recu), 0));
+    let regulReste = pay.filter((p) => p.type === "regul").reduce((s, p) => s + p.montant, 0);
+    const dettes = (bail.dettes_extra || []).map((d) => { const pris = Math.min(regulReste, d.montant); regulReste -= pris; return { ...d, reste: r2(d.montant - pris), echue: d.echeance <= AUJ }; });
+    const dettesDues = r2(dettes.filter((d) => d.echue).reduce((s, d) => s + d.reste, 0));
+    return { ...base, mois, impayes, arriere, dettes, dettesDues, totalDu: r2(arriere + dettesDues), avance: reste, loyerActuel: loyerDuMois(bail, MOIS_COURANT) };
+  }
+
+  const baux = Object.entries(cfg.baux).map(([nom, b]) => calculBail(nom, b));
+  const parChambre = {};
+  for (const b of baux) if (!b.termine) parChambre[b.bail.chambre] = b;
+
+  function calculCredit(c) {
+    const ops = c.cherche ? operations.filter((o) => o.montant < 0 && o.texte.includes(sansAccent(c.cherche))).sort((a, b) => b.date.localeCompare(a.date)) : [];
+    const depuis = ajoutMois(MOIS_COURANT, -3) + "-01";
+    const parMois = {};
+    for (const o of ops) if (o.date >= depuis && o.date < MOIS_COURANT + "-01") parMois[o.date.slice(0, 7)] = (parMois[o.date.slice(0, 7)] || 0) - o.montant;
+    const vals = Object.values(parMois);
+    const moyenne = vals.length ? r2(vals.reduce((a, b) => a + b, 0) / vals.length) : null;
+    return { ...c, dernier: ops[0] ? { date: ops[0].date, montant: ops[0].montant } : null, moyenne, mensuel: moyenne ?? (c.mensualite || 0) };
+  }
+
+  const debut12 = ajoutMois(MOIS_COURANT, -12);
+  const biens = cfg.biens.map((b) => {
+    const credits = (b.credits || []).map(calculCredit);
+    const chambres = (b.chambres || []).map((ch) => ({ ...ch, bail: parChambre[ch.cle] || null }));
+    const cles = new Set(chambres.map((c) => c.cle));
+    const bauxBien = baux.filter((x) => cles.has(x.bail.chambre));
+    const actifs = chambres.filter((ch) => ch.bail);
+    const loyerAttendu = actifs.reduce((s, ch) => s + ch.bail.loyerActuel, 0);
+    const provisions = actifs.reduce((s, ch) => s + (ch.bail.bail.provision_charges || 0), 0);
+    const recu12 = paiements.filter((p) => p.type === "loyer" && p.date.slice(0, 7) >= debut12 && p.date.slice(0, 7) < MOIS_COURANT && cles.has(p.bien)).reduce((s, p) => s + p.montant, 0);
+    const totalCredits = credits.reduce((s, c) => s + c.mensuel, 0);
+    const capital = credits.reduce((s, c) => s + (c.capital_restant || 0), 0);
+    const charges = b.charges_mensuelles_estimees || 0;
+    const loue = actifs.length > 0;
+    const travaux = cfg.travaux.filter((t) => t.bien === b.id);
+    const facturesTravaux = factures.filter((f) => f.bien === b.id && f.poste === "Travaux");
+    const facturesBien12 = factures.filter((f) => f.bien === b.id && f.date.slice(0, 7) >= debut12 && f.date.slice(0, 7) < MOIS_COURANT);
+    return {
+      ...b, credits, chambres, nbActifs: actifs.length, loyerAttendu, provisions, loyerHorsCharges: loyerAttendu - provisions, recu12: r2(recu12),
+      totalCredits: r2(totalCredits), capital, charges, loue,
+      cashflow: r2((loue ? loyerAttendu : 0) - totalCredits - charges),
+      rendementBrut: loue ? ((loyerAttendu - provisions) * 12) / b.valeur : b.loyer_prevu ? (b.loyer_prevu * 12) / b.valeur : null,
+      rendementPrevu: !loue && !!b.loyer_prevu,
+      arriere: r2(bauxBien.reduce((s, x) => s + x.totalDu, 0)),
+      totalTravaux: r2(travaux.reduce((s, t) => s + (t.montant || 0), 0) + facturesTravaux.reduce((s, f) => s + f.montant, 0)),
+      factures12: r2(facturesBien12.reduce((s, f) => s + f.montant, 0)),
+    };
+  });
+
+  // ---------- Alertes ----------
+  const A = cfg.alertes;
+  const alertes = [];
+  const ajoute = (cle, niveau, texte, quand, locataire) => alertes.push({ cle, niveau, texte, quand: quand || AUJ, locataire });
+  for (const b of baux) {
+    if (b.termine) continue;
+    if (b.impayes.length) {
+      ajoute(`impaye:${b.nom}:${b.impayes.map((m) => m.mois).join(",")}`, "rouge",
+        `${b.nom} (${b.bail.chambre}) : ${eur(b.arriere)} de loyer impayé (${b.impayes.map((m) => nomMois(m.mois)).join(", ")})${b.dettesDues ? ` + ${eur(b.dettesDues)} de régularisation` : ""}.`, null, b.nom);
+    } else if (b.dettesDues > 0) {
+      ajoute(`dette:${b.nom}:${b.dettesDues}`, "orange", `${b.nom} : ${eur(b.dettesDues)} de régularisation de charges non payée.`, null, b.nom);
+    }
+    if (b.bail.fin) {
+      const j = joursEntre(AUJ, b.bail.fin);
+      const conge = ajoutJours(b.bail.fin, -91);
+      if (j >= 0 && j <= A.jours_avant_fin_bail)
+        ajoute(`fin:${b.nom}:${b.bail.fin}`, j <= 30 ? "rouge" : "orange",
+          `Bail de ${b.nom} (${b.bail.chambre}) : fin le ${dateFr(b.bail.fin)}${b.bail.fin_a_confirmer ? " (date à confirmer)" : ""}. ` +
+          (conge >= AUJ ? `Congé à envoyer au plus tard le ${dateFr(conge)} (3 mois avant) si tu ne veux pas le prolonger.` : `Le délai de congé de 3 mois est passé : vérifier si le bail est prolongé.`), b.bail.fin, b.nom);
+    }
+    const anniv = AUJ.slice(0, 4) + b.bail.debut.slice(4);
+    for (const a of [anniv, String(+anniv.slice(0, 4) + 1) + anniv.slice(4)]) {
+      const j = joursEntre(AUJ, a);
+      if (a > b.bail.debut && j >= 0 && j <= A.jours_avant_indexation && (!b.bail.fin || a <= b.bail.fin))
+        ajoute(`index:${b.nom}:${a}`, "bleu", `Anniversaire du bail de ${b.nom} le ${dateFr(a)} : indexation du loyer possible (sur demande écrite).`, a, b.nom);
+    }
+    for (const e of b.bail.echeances || []) {
+      const j = joursEntre(AUJ, e.date);
+      if (j >= -2 && j <= A.jours_avant_echeance)
+        ajoute(`ech:${b.nom}:${e.date}:${e.libelle}`, j <= 1 ? "rouge" : "orange", `${b.nom} – ${dateFr(e.date)} : ${e.libelle}.`, e.date, b.nom);
+    }
+    if (!b.bail.caution || !b.cautionVersee) {
+      if (b.bail.caution && !b.cautionVersee) ajoute(`caution:${b.nom}`, "bleu", `${b.nom} : caution de ${eur(b.bail.caution)} pas retrouvée dans les comptes (versée ailleurs ?).`, null, b.nom);
+    }
+  }
+  for (const e of cfg.evenements) {
+    if (!e.rappel) continue;
+    const j = joursEntre(AUJ, e.rappel);
+    if (!e.fait && j <= A.jours_avant_echeance)
+      ajoute(`rappel:${e.id}`, j <= 1 ? "orange" : "bleu", `Rappel ${dateFr(e.rappel)}${e.locataire ? ` (${e.locataire})` : ""} : ${e.texte}`, e.rappel, e.locataire);
+  }
+  if (AUJ.slice(5, 7) === "09") ajoute(`decompte:${AUJ.slice(0, 4)}`, "bleu", `Septembre : préparer les décomptes de charges de la période 01/07/${+AUJ.slice(0, 4) - 1} – 30/06/${AUJ.slice(0, 4)} (onglet Charges).`);
+  if (!derniereOperation || joursEntre(derniereOperation, AUJ) > 4)
+    ajoute(`banque-vieille:${AUJ}`, "orange", `Aucune nouvelle opération bancaire depuis le ${dateFr(derniereOperation)} : la mise à jour du matin fonctionne-t-elle ?`);
+  for (const [quoi, d] of Object.entries(entrees.expirations || {}))
+    if (d && joursEntre(AUJ, d) <= 30) ajoute(`expire:${quoi}:${d}`, "orange", `${quoi} expire le ${dateFr(d)} : en créer de nouveaux sur GitHub et relancer « configurer-gsm ».`, d);
+  for (const [banque, d] of Object.entries(entrees.accesBanque || {}))
+    if (joursEntre(AUJ, d) <= A.jours_avant_fin_acces_banque) ajoute(`acces:${banque}:${d}`, "orange", `L'accès bancaire ${banque} expire le ${dateFr(d)} : relancer la liaison (itsme).`, d);
+  const ordre = { rouge: 0, orange: 1, bleu: 2 };
+  alertes.sort((a, b) => ordre[a.niveau] - ordre[b.niveau] || a.quand.localeCompare(b.quand));
+
+  const loues = biens.filter((b) => b.loue || b.loyer_prevu);
+  const total = {
+    attendu: biens.reduce((s, b) => s + b.loyerAttendu, 0),
+    arriere: biens.reduce((s, b) => s + b.arriere, 0),
+    cashflowLocatif: r2(loues.reduce((s, b) => s + b.cashflow, 0)),
+    valeur: biens.reduce((s, b) => s + b.valeur, 0),
+    capital: biens.reduce((s, b) => s + b.capital, 0),
+    credits: r2(biens.reduce((s, b) => s + b.totalCredits, 0)),
+  };
+
+  // Données pour les courriers
+  const donneesCourriers = {
+    bailleur: cfg.bailleur, aujourdhui: AUJ, jourLimite: A.jour_limite_loyer,
+    locataires: Object.fromEntries(baux.map((b) => {
+      const bien = cfg.biens.find((x) => (x.chambres || []).some((c) => c.cle === b.bail.chambre));
+      return [b.nom, {
+        ...b.bail, adresse: bien?.adresse || [], chambreNom: b.bail.chambre_courrier || (bien?.chambres || []).find((c) => c.cle === b.bail.chambre)?.nom,
+        loyerActuel: b.loyerActuel, impayes: b.impayes.map((m) => ({ mois: m.mois, reste: r2(m.du - m.recu) })),
+        dettes: b.dettes.filter((d) => d.reste > 0), moisPayes: b.mois.filter((m) => m.statut === "paye").map((m) => ({ mois: m.mois, montant: m.du })),
+        dernierPaiement: b.dernierPaiement,
+      }];
+    })),
+  };
+
+  return { AUJ, genere: entrees.genere, cfg, operations, baux, biens, alertes, total, factures, paiements, derniereOperation, donneesCourriers };
+}
+
+// ---------- Décompte de charges ----------
+// Pour un bien et une période : chaque frais récupérable est divisé par le nombre de chambres
+// (mode "proprietaire" : les jours où une chambre est vide restent à charge du propriétaire),
+// ou partagé entre les occupants au prorata de leurs jours (mode "occupants"),
+// puis multiplié par les jours de présence de chaque locataire.
+export function decompte(res, bienId, dd, df, mode = "proprietaire") {
+  const cfg = res.cfg;
+  const bien = cfg.biens.find((b) => b.id === bienId);
+  if (!bien) return null;
+  const cles = new Set((bien.chambres || []).map((c) => c.cle));
+  const nbChambres = Math.max(1, (bien.chambres || []).length);
+  const joursPeriode = joursEntre(dd, df) + 1;
+  const recup = new Set(cfg.postes.filter((p) => p.recuperable).map((p) => p.nom));
+  const facts = res.factures.filter((f) => f.bien === bienId && f.date >= dd && f.date <= df && recup.has(f.poste));
+  const postes = {};
+  for (const f of facts) postes[f.poste] = r2((postes[f.poste] || 0) + f.montant);
+  const occupants = [];
+  for (const [nom, b] of Object.entries(cfg.baux)) {
+    if (!cles.has(b.chambre) || !b.debut) continue;
+    const a = b.debut > dd ? b.debut : dd;
+    const z = b.fin && b.fin < df ? b.fin : df;
+    const jours = joursEntre(a, z) + 1;
+    if (jours <= 0) continue;
+    // Provisions dues : provision du mois × part du mois occupée
+    let provisions = 0;
+    for (let m = a.slice(0, 7); m <= z.slice(0, 7); m = ajoutMois(m, 1)) {
+      const debM = m + "-01", finM = ajoutJours(ajoutMois(m, 1) + "-01", -1);
+      const j1 = a > debM ? a : debM, j2 = z < finM ? z : finM;
+      const frac = (joursEntre(j1, j2) + 1) / (joursEntre(debM, finM) + 1);
+      provisions += (b.provision_charges || 0) * frac;
+    }
+    occupants.push({ nom, chambre: b.chambre, debut: a, fin: z, jours, provisions: r2(provisions) });
+  }
+  const totalJours = occupants.reduce((s, o) => s + o.jours, 0) || 1;
+  for (const o of occupants) {
+    o.postes = Object.entries(postes).map(([poste, total]) => {
+      const base = r2(total / nbChambres);
+      const part = mode === "occupants" ? r2((total * o.jours) / totalJours) : r2((total / nbChambres) * o.jours / joursPeriode);
+      return { poste, total, base, jours: o.jours, joursPeriode, part };
+    });
+    o.charges = r2(o.postes.reduce((s, p) => s + p.part, 0));
+    o.solde = r2(o.charges - o.provisions);
+  }
+  const totalFactures = r2(Object.values(postes).reduce((s, x) => s + x, 0));
+  const repartis = r2(occupants.reduce((s, o) => s + o.charges, 0));
+  return { bien, dd, df, mode, joursPeriode, nbChambres, postes, factures: facts, occupants, totalFactures, chargeProprietaire: r2(totalFactures - repartis) };
+}
