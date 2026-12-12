@@ -74,7 +74,7 @@ function lettreDecompte(L,{dd,df,postes,provisions,lim,mode}){
   const explication=mode==="occupants"
     ?"Chaque frais est réparti à parts égales entre les occupants, en fonction du nombre de jours de présence de chacun."
     :"Chaque frais est réparti à parts égales entre les chambres du logement, puis au prorata de vos jours de présence sur la période.";
-  const lignes=postes.map(p=>[p.poste,p.total,mode==="occupants"?p.jours+" j":eur(p.base)+" × "+p.jours+"/"+p.joursPeriode,p.part]);
+  const lignes=postes.map(p=>[p.poste,p.total,p.individuel?"à votre seule charge":mode==="occupants"?p.jours+" j":eur(p.base)+" × "+p.jours+"/"+p.joursPeriode,p.part]);
   return entete(L,false)+"<p><b>Objet : décompte des charges – période du "+dFr(dd)+" au "+dFr(df)+"</b></p><p>"+h(L.civilite)+" "+h(nomFamille(L))+",</p>"+
    "<p>Conformément à votre bail, vous trouverez ci-dessous le décompte des charges relatif à la "+h(L.chambreNom||"chambre")+" pour la période du "+dFr(dd)+" au "+dFr(df)+". "+explication+" Les justificatifs peuvent être consultés sur simple demande.</p>"+
    tableau(lignes,null,["Poste","Total du logement","Calcul","Votre part"])+
