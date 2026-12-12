@@ -1,0 +1,704 @@
+// Application « Biens » : locataires, loyers, charges, biens et crédits.
+// Les données arrivent chiffrées depuis le PC (GitHub privé), sont déchiffrées ici avec le code secret,
+// et chaque modification est renvoyée chiffrée ; le PC l'applique à son prochain allumage (ou toutes les 30 min).
+import { calculer, decompte, appliquerChangement, eur, dateFr, nomMois, MOIS, ajoutJours, ajoutMois, joursEntre, aujourdhui, nouvelId, sansAccent, r2 } from "./calcul.js";
+import { chiffrer, dechiffrer } from "./crypto.js";
+import { DepotGitHub, DepotLocal } from "./stockage.js";
+
+const $ = (s) => document.querySelector(s);
+const h = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const pct = (n) => (n == null || !isFinite(n) ? "–" : (n * 100).toFixed(1).replace(".", ",") + " %");
+const CLE = { config: "biens.config", code: "biens.code", cache: "biens.etat", changements: "biens.changements", attente: "biens.attente" };
+const LOCAL = ["localhost", "127.0.0.1"].includes(location.hostname);
+const S = { vue: "accueil", fiche: null, filtreCharges: null, decompte: null };
+
+// ---------- Démarrage ----------
+if ("serviceWorker" in navigator && !LOCAL) navigator.serviceWorker.register("sw.js").catch(() => {});
+lireConfigDepuisLien();
+demarrer();
+
+function lireConfigDepuisLien() {
+  const m = location.hash.match(/config=([^&]+)/);
+  if (!m) return;
+  try { const c = JSON.parse(decodeURIComponent(escape(atob(decodeURIComponent(m[1]))))); localStorage.setItem(CLE.config, JSON.stringify(c)); toast("Appareil configuré."); } catch { alert("Lien de configuration invalide."); }
+  history.replaceState(null, "", location.pathname);
+}
+function depot() {
+  if (LOCAL) return new DepotLocal();
+  const c = JSON.parse(localStorage.getItem(CLE.config) || "null");
+  return c ? new DepotGitHub({ proprietaire: c.p, depot: c.d, jeton: c.j }) : null;
+}
+
+async function demarrer() {
+  S.depot = depot();
+  if (!S.depot) return ecranConfiguration();
+  S.code = localStorage.getItem(CLE.code) || sessionStorage.getItem(CLE.code);
+  if (!S.code) return ecranCode();
+  try { await charger(); }
+  catch (e) {
+    if (/Code incorrect/.test(e.message)) { localStorage.removeItem(CLE.code); sessionStorage.removeItem(CLE.code); S.code = null; return ecranCode("Code incorrect."); }
+    $("#contenu").innerHTML = `<div class="carte"><h3>Impossible de charger les données</h3><p>${h(e.message)}</p><button class="btn principal" onclick="location.reload()">Réessayer</button></div>`;
+  }
+}
+
+function ecranConfiguration() {
+  $("#contenu").innerHTML = `<div class="carte entree formulaire"><h2>Configurer cet appareil</h2>
+    <p class="gris">Le plus simple : ouvre le lien de configuration reçu par e-mail sur ce GSM. Sinon, remplis ci-dessous.</p>
+    <label>Compte GitHub</label><input id="cP" autocomplete="off">
+    <label>Dépôt des données</label><input id="cD" value="biens-donnees" autocomplete="off">
+    <label>Jeton d'accès (GSM)</label><input id="cJ" autocomplete="off">
+    <div class="actions"><button class="btn principal" id="cOk">Enregistrer</button></div></div>`;
+  $("#cOk").onclick = () => { localStorage.setItem(CLE.config, JSON.stringify({ p: $("#cP").value.trim(), d: $("#cD").value.trim(), j: $("#cJ").value.trim() })); demarrer(); };
+}
+function ecranCode(erreur) {
+  $("#contenu").innerHTML = `<form class="carte entree formulaire" id="fCode"><h2>Biens et locataires</h2>
+    <p class="gris">Entre ton code secret pour ouvrir tes données.</p>${erreur ? `<p class="neg">${h(erreur)}</p>` : ""}
+    <label>Code secret</label><input id="iCode" type="password" autocomplete="current-password" autofocus>
+    <div class="case"><input type="checkbox" id="iSouvenir" checked><label for="iSouvenir" style="margin:0">Se souvenir sur cet appareil</label></div>
+    <div class="actions"><button class="btn principal" type="submit">Ouvrir</button></div></form>`;
+  $("#fCode").onsubmit = (e) => { e.preventDefault(); S.code = $("#iCode").value; (($("#iSouvenir").checked) ? localStorage : sessionStorage).setItem(CLE.code, S.code); demarrer(); };
+}
+
+// ---------- Chargement des données ----------
+async function charger(silencieux) {
+  if (!silencieux) etat("Chargement…");
+  let texte = null, horsLigne = false;
+  try { texte = await S.depot.lire("etat.enc"); if (texte) localStorage.setItem(CLE.cache, texte); }
+  catch { texte = localStorage.getItem(CLE.cache); horsLigne = true; }
+  if (!texte) throw new Error("Aucune donnée trouvée : le PC n'a pas encore envoyé de copie.");
+  S.base = await dechiffrer(texte, S.code);
+  // Changements pas encore appliqués par le PC (faits ici ou sur un autre appareil)
+  let enCours = [];
+  const dejaFaits = new Set(S.base.cfg._appliques || []);
+  const cache = JSON.parse(localStorage.getItem(CLE.changements) || "{}");
+  if (!horsLigne) {
+    try {
+      const noms = (await S.depot.lister("changements")).filter((n) => n.endsWith(".enc"));
+      const nouveauCache = {};
+      for (const n of noms) {
+        if (dejaFaits.has(n)) continue;
+        const t = cache[n] || (await S.depot.lire(n));
+        if (!t) continue;
+        nouveauCache[n] = t;
+        try { enCours.push({ nom: n, ...(await dechiffrer(t, S.code)) }); } catch {}
+      }
+      localStorage.setItem(CLE.changements, JSON.stringify(nouveauCache));
+    } catch { horsLigne = true; }
+  }
+  if (horsLigne) for (const [n, t] of Object.entries(cache)) if (!dejaFaits.has(n)) try { enCours.push({ nom: n, ...(await dechiffrer(t, S.code)) }); } catch {}
+  for (const a of JSON.parse(localStorage.getItem(CLE.attente) || "[]")) enCours.push({ nom: a.nom, ...a.clair });
+  enCours.sort((a, b) => a.nom.localeCompare(b.nom));
+  S.enCours = enCours;
+  S.cfg = structuredClone(S.base.cfg);
+  for (const c of enCours) for (const x of c.changements || []) appliquerChangement(S.cfg, x);
+  S.horsLigne = horsLigne;
+  recalculer();
+  $("#onglets").hidden = false; $("#bReglages").hidden = false;
+  if (!horsLigne) envoyerAttente();
+}
+
+function recalculer() {
+  S.res = calculer({ ...S.base, cfg: structuredClone(S.cfg) });
+  window.D = S.res.donneesCourriers;
+  rendre();
+}
+
+function etat(t) { $("#etat").innerHTML = t; }
+function etatSynchro() {
+  const g = S.base?.genere;
+  const n = S.enCours?.length || 0;
+  etat(`${S.horsLigne ? "Hors ligne · " : ""}PC : ${g ? dateFr(g.slice(0, 10)) + " " + new Date(g).toLocaleTimeString("fr-BE", { hour: "2-digit", minute: "2-digit" }) : "–"}` +
+    (n ? `<br>${n} modif. en attente du PC` : ""));
+}
+
+// ---------- Modifications ----------
+async function modifier(changements, resume) {
+  for (const c of changements) appliquerChangement(S.cfg, c);
+  const clair = { changements, resume, date: new Date().toISOString(), appareil: navigator.userAgent.slice(0, 60) };
+  const nom = `changements/${new Date().toISOString().replace(/[:.]/g, "-")}-${nouvelId()}.enc`;
+  S.enCours.push({ nom, ...clair });
+  recalculer();
+  try {
+    const t = await chiffrer(clair, S.code);
+    await S.depot.ecrire(nom, t, resume || "modification");
+    const cache = JSON.parse(localStorage.getItem(CLE.changements) || "{}"); cache[nom] = t; localStorage.setItem(CLE.changements, JSON.stringify(cache));
+    toast("Enregistré ✓");
+  } catch (e) {
+    const att = JSON.parse(localStorage.getItem(CLE.attente) || "[]"); att.push({ nom, clair }); localStorage.setItem(CLE.attente, JSON.stringify(att));
+    toast("Enregistré sur l'appareil, envoi dès que possible");
+  }
+  etatSynchro();
+}
+async function envoyerAttente() {
+  const att = JSON.parse(localStorage.getItem(CLE.attente) || "[]");
+  if (!att.length) return;
+  const reste = [];
+  for (const a of att) { try { await S.depot.ecrire(a.nom, await chiffrer(a.clair, S.code), a.clair.resume || "modification"); } catch { reste.push(a); } }
+  localStorage.setItem(CLE.attente, JSON.stringify(reste));
+  if (reste.length < att.length) toast("Modifications en attente envoyées ✓");
+}
+window.addEventListener("online", () => S.res && envoyerAttente());
+
+// ---------- Fenêtres et formulaires ----------
+function toast(t) { const el = $("#toast"); el.textContent = t; el.style.display = "block"; clearTimeout(toast.t); toast.t = setTimeout(() => (el.style.display = "none"), 2600); }
+function fenetre(html) { $("#fenetre").innerHTML = html; $("#fond").style.display = "flex"; $("#fenetre").scrollTop = 0; }
+function fermer() { $("#fond").style.display = "none"; }
+$("#fond").addEventListener("click", (e) => { if (e.target.id === "fond") fermer(); });
+window.fermer = fermer;
+
+// champs : [{ id, label, type, valeur, options, aide, requis }]
+function formulaire(titre, champs, surValider, extra = {}) {
+  const ch = (c) => {
+    const v = c.valeur ?? "";
+    if (c.type === "titre") return `<h3>${h(c.label)}</h3>`;
+    if (c.type === "texte-libre") return `<p class="gris petit">${c.label}</p>`;
+    let input;
+    if (c.type === "select") input = `<select id="f_${c.id}">${c.options.map((o) => { const [val, lib] = Array.isArray(o) ? o : [o, o]; return `<option value="${h(val)}"${String(val) === String(v) ? " selected" : ""}>${h(lib)}</option>`; }).join("")}</select>`;
+    else if (c.type === "textarea") input = `<textarea id="f_${c.id}" rows="3">${h(v)}</textarea>`;
+    else if (c.type === "case") return `<div class="case"><input type="checkbox" id="f_${c.id}"${v ? " checked" : ""}><label for="f_${c.id}" style="margin:0">${h(c.label)}</label></div>`;
+    else input = `<input id="f_${c.id}" type="${c.type || "text"}" ${c.type === "number" ? 'step="0.01" inputmode="decimal"' : ""} value="${h(v)}">`;
+    return `<label for="f_${c.id}">${h(c.label)}${c.requis ? " *" : ""}</label>${input}${c.aide ? `<div class="gris petit">${h(c.aide)}</div>` : ""}`;
+  };
+  fenetre(`<form class="formulaire" id="fForm"><h2>${h(titre)}</h2>${champs.map(ch).join("")}
+    <div class="actions">${extra.supprimer ? `<button type="button" class="btn danger" id="fSuppr">${h(extra.supprimer)}</button>` : ""}<button type="button" class="btn" onclick="fermer()">Annuler</button><button class="btn principal" type="submit">${h(extra.valider || "Enregistrer")}</button></div></form>`);
+  $("#fForm").onsubmit = (e) => {
+    e.preventDefault();
+    const v = {};
+    for (const c of champs) {
+      if (!c.id) continue;
+      const el = $("#f_" + c.id);
+      v[c.id] = c.type === "case" ? el.checked : c.type === "number" ? (el.value === "" ? null : parseFloat(el.value.replace(",", "."))) : el.value.trim();
+      if (c.requis && (v[c.id] === "" || v[c.id] == null)) { el.focus(); toast(`« ${c.label} » est obligatoire`); return; }
+    }
+    if (surValider(v) !== false) fermer();
+  };
+  if (extra.supprimer) $("#fSuppr").onclick = () => { if (confirm("Confirmer la suppression ?")) { extra.surSupprimer(); fermer(); } };
+}
+
+// ---------- Navigation ----------
+const ICONES = {
+  accueil: '<path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',
+  locataires: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5"/><circle cx="17" cy="9" r="2.6"/><path d="M16 14.6c2.6.2 4.6 1.9 5.3 5.4"/>',
+  charges: '<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 8h6M9 12h6M9 16h3"/>',
+  biens: '<path d="M4 21V8l8-5 8 5v13"/><path d="M9 21v-6h6v6"/><path d="M9 10h.01M15 10h.01"/>',
+  suivi: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+};
+const VUES = [["accueil", "Accueil"], ["locataires", "Locataires"], ["charges", "Charges"], ["biens", "Biens"], ["suivi", "Suivi"]];
+function aller(vue, fiche = null) { S.vue = vue; S.fiche = fiche; rendre(); window.scrollTo(0, 0); }
+window.aller = aller;
+$("#bReglages").onclick = () => aller("reglages");
+
+function rendre() {
+  if (!S.res) return;
+  $("#onglets").innerHTML = VUES.map(([v, l]) => `<button class="${S.vue === v ? "actif" : ""}" data-v="${v}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${ICONES[v]}</svg>${l}</button>`).join("");
+  $("#onglets").querySelectorAll("button").forEach((b) => (b.onclick = () => aller(b.dataset.v)));
+  etatSynchro();
+  const vues = { accueil: vueAccueil, locataires: S.fiche ? vueFiche : vueLocataires, charges: vueCharges, biens: vueBiens, suivi: vueSuivi, reglages: vueReglages };
+  $("#titre").textContent = { accueil: "Biens", locataires: S.fiche || "Locataires", charges: "Charges", biens: "Biens et crédits", suivi: "Suivi", reglages: "Réglages" }[S.vue];
+  $("#contenu").innerHTML = vues[S.vue]();
+  brancher();
+}
+// Les boutons portent data-a="action" data-x="argument"
+function brancher() {
+  $("#contenu").querySelectorAll("[data-a]").forEach((el) => (el.onclick = (e) => { e.stopPropagation(); ACTIONS[el.dataset.a]?.(el.dataset.x, el); }));
+  $("#contenu").querySelectorAll("[data-chg]").forEach((el) => (el.onchange = () => ACTIONS[el.dataset.chg]?.(el.value, el)));
+}
+
+// ---------- Petits composants ----------
+const pastille = { paye: "✓", partiel: "½", impaye: "✗", attendu: "…" };
+const grilleMois = (b, n = 12) => `<div class="mois">${b.mois.slice(-n).map((m) => `<span class="m ${m.statut}" title="${nomMois(m.mois)} : ${eur(m.recu)} sur ${eur(m.du)}"><b>${["janv","févr","mars","avr","mai","juin","juil","août","sept","oct","nov","déc"][+m.mois.slice(5) - 1]}</b>${pastille[m.statut]}</span>`).join("")}</div>`;
+const etatBail = (b) => b.termine ? `<span class="badge gris">Parti</span>` : b.totalDu > 0 ? `<span class="badge rouge">${eur(b.totalDu)} dû</span>` : `<span class="badge vert">À jour</span>`;
+const nomBien = (id) => S.cfg.biens.find((b) => b.id === id)?.nom || id;
+const toutesChambres = () => S.cfg.biens.flatMap((b) => (b.chambres || []).map((c) => [c.cle, `${b.nom} – ${c.nom}`]));
+const bienDeChambre = (cle) => S.cfg.biens.find((b) => (b.chambres || []).some((c) => c.cle === cle));
+
+// ---------- Accueil ----------
+function vueAccueil() {
+  const R = S.res, t = R.total;
+  return `${S.horsLigne ? `<div class="carte" style="background:#fdf1dc">Pas de connexion : tu vois la dernière copie enregistrée sur ce GSM.</div>` : ""}
+  <h2 style="margin-top:4px">À faire</h2>
+  ${R.alertes.length ? `<ul class="alertes">${R.alertes.map((a) => `<li class="${a.niveau}" ${a.locataire ? `data-a="voirLoc" data-x="${h(a.locataire)}"` : ""}>${h(a.texte)}</li>`).join("")}</ul>` : `<div class="ok">Rien à signaler : loyers à jour, aucune échéance proche.</div>`}
+  <h2>Vue d'ensemble</h2>
+  <div class="carte"><div class="kpis">
+    <div><small>Loyers attendus / mois</small><strong>${eur(t.attendu)}</strong></div>
+    <div><small>Arriérés</small><strong class="${t.arriere ? "neg" : ""}">${eur(t.arriere)}</strong></div>
+    <div><small>Cash-flow des biens loués</small><strong class="${t.cashflowLocatif >= 0 ? "pos" : "neg"}">${eur(t.cashflowLocatif)}</strong></div>
+    <div><small>Crédits / mois</small><strong>${eur(t.credits)}</strong></div>
+    <div><small>Valeur des biens</small><strong>${eur(t.valeur)}</strong></div>
+    <div><small>Patrimoine net</small><strong>${eur(t.valeur - t.capital)}</strong></div>
+  </div></div>
+  <h2>Chambres</h2>
+  <div class="grille">${R.biens.filter((b) => b.chambres.length).flatMap((b) => b.chambres.map((ch) => ch.bail
+    ? `<div class="carte cliquable" data-a="voirLoc" data-x="${h(ch.bail.nom)}"><div class="ligne"><h4>${h(ch.nom)} · ${h(ch.bail.nom)}</h4>${etatBail(ch.bail)}</div>${grilleMois(ch.bail, 6)}<div class="gris petit">${eur(ch.bail.loyerActuel)} / mois · bail jusqu'au ${dateFr(ch.bail.bail.fin)}</div></div>`
+    : `<div class="carte vide"><div class="ligne"><h4>${h(ch.nom)}</h4><span class="badge orange">Libre</span></div><div class="boutons"><button class="btn petit" data-a="nouveauLoc" data-x="${h(ch.cle)}">+ Nouveau locataire</button></div></div>`)).join("")}</div>
+  <p class="gris petit">Données préparées par le PC le ${dateFr(S.base.genere.slice(0, 10))} · dernière opération bancaire : ${dateFr(R.derniereOperation)}.
+  Tirer vers le bas ou <a href="#" data-a="recharger">actualiser</a>.</p>`;
+}
+
+// ---------- Locataires ----------
+function vueLocataires() {
+  const actifs = S.res.baux.filter((b) => !b.termine), anciens = S.res.baux.filter((b) => b.termine);
+  return `<div class="ligne"><h2 style="margin-top:4px">Locataires actuels</h2><button class="btn principal petit" data-a="nouveauLoc">+ Nouveau</button></div>
+  <div class="grille">${actifs.map((b) => `<div class="carte cliquable" data-a="voirLoc" data-x="${h(b.nom)}">
+    <div class="ligne"><h4>${h(b.nom)}</h4>${etatBail(b)}</div><div class="gris petit">${h(b.bail.chambre)}</div>${grilleMois(b, 6)}
+    <div class="gris petit">${eur(b.loyerActuel)} / mois · ${dateFr(b.bail.debut)} → ${dateFr(b.bail.fin)}</div></div>`).join("") || `<p class="gris">Aucun locataire.</p>`}</div>
+  <details><summary>Anciens locataires (${anciens.length})</summary>
+  ${anciens.map((b) => `<div class="carte cliquable" data-a="voirLoc" data-x="${h(b.nom)}"><div class="ligne"><h4>${h(b.nom)}</h4><span class="gris petit">${h(b.bail.chambre)}</span></div><div class="gris petit">${dateFr(b.bail.debut)} → ${dateFr(b.bail.fin)} · ${h(b.bail.statut || "")}</div></div>`).join("")}</details>`;
+}
+
+function vueFiche() {
+  const b = S.res.baux.find((x) => x.nom === S.fiche);
+  if (!b) { S.fiche = null; return vueLocataires(); }
+  const bl = b.bail;
+  const ev = S.cfg.evenements.filter((e) => e.locataire === b.nom).sort((x, y) => y.date.localeCompare(x.date));
+  const jours = bl.fin ? joursEntre(S.res.AUJ, bl.fin) : null;
+  return `<p><a href="#" data-a="retourLoc">← Locataires</a></p>
+  <div class="carte"><div class="ligne"><h2 style="margin:0">${h(b.nom)}</h2>${etatBail(b)}</div>
+    <dl>
+      <dt>Chambre</dt><dd>${h(bl.chambre)}</dd>
+      <dt>Bail</dt><dd>${dateFr(bl.debut)} → ${dateFr(bl.fin)}${jours != null && jours >= 0 && !b.termine ? ` <span class="gris">(${jours} j)</span>` : ""}${bl.fin_a_confirmer ? ' <span class="badge orange">à confirmer</span>' : ""}</dd>
+      ${!bl.archive ? `<dt>Loyer</dt><dd>${eur(b.loyerActuel)} <span class="gris">(${eur(bl.loyer_base)}${bl.supplement ? " + " + eur(bl.supplement) : ""} + ${eur(bl.provision_charges)} charges)</span></dd>` : ""}
+      <dt>Caution</dt><dd>${bl.caution ? eur(bl.caution) : "–"} ${b.cautionVersee ? `<span class="gris">versée (${eur(b.cautionVersee)})</span>` : bl.caution ? '<span class="badge orange">pas vue en banque</span>' : ""}${bl.caution_rendue ? ` · rendue ${eur(bl.caution_rendue)}` : ""}</dd>
+      ${bl.telephone ? `<dt>Téléphone</dt><dd><a href="tel:${h(bl.telephone)}">${h(bl.telephone)}</a></dd>` : ""}
+      ${bl.email ? `<dt>E-mail</dt><dd><a href="mailto:${h(bl.email)}">${h(bl.email)}</a></dd>` : ""}
+      <dt>Reconnu en banque par</dt><dd>« ${h(bl.cherche || sansAccent(b.nom))} »</dd>
+    </dl>
+    ${bl.statut ? `<p class="gris">${h(bl.statut)}</p>` : ""}
+    <div class="boutons"><button class="btn" data-a="modifierLoc">Modifier le bail</button>${!b.termine ? `<button class="btn" data-a="nouveauLoyer">Changer le loyer</button><button class="btn" data-a="departLoc">Départ du locataire</button>` : ""}</div>
+  </div>
+  ${!b.termine ? `<div class="carte"><h3 style="margin-top:0">Courriers</h3><div class="boutons">
+    <button class="btn" data-a="courrier" data-x="rappel">Rappel</button><button class="btn" data-a="courrier" data-x="demeure">Mise en demeure</button>
+    <button class="btn" data-a="courrier" data-x="quittance">Quittance</button><button class="btn" data-a="courrier" data-x="decompte">Décompte de charges</button></div></div>` : ""}
+  ${b.mois.length ? `<div class="carte"><h3 style="margin-top:0">Loyers mois par mois</h3>${grilleMois(b, 24)}
+    ${b.impayes.length ? `<p class="neg">Impayé : ${b.impayes.map((m) => `${nomMois(m.mois)} (${eur(m.du - m.recu)})`).join(", ")}</p>` : ""}
+    ${b.avance > 0 ? `<p class="gris">Payé d'avance : ${eur(b.avance)}</p>` : ""}</div>` : ""}
+  <div class="carte"><div class="ligne"><h3 style="margin:0">Sommes dues en plus du loyer</h3><button class="btn petit" data-a="ajouterDette">+ Ajouter</button></div>
+    ${(bl.dettes_extra || []).length ? `<table>${(b.dettes.length ? b.dettes : bl.dettes_extra).map((d, i) => `<tr><td>${h(d.libelle)}<div class="gris petit">échéance ${dateFr(d.echeance)}</div></td><td class="n">${eur(d.montant)}${d.reste != null ? `<div class="petit ${d.reste > 0 ? "neg" : "pos"}">${d.reste > 0 ? "reste " + eur(d.reste) : "payé"}</div>` : ""}</td><td class="n"><button class="btn petit" data-a="supprDette" data-x="${i}">✕</button></td></tr>`).join("")}</table>` : `<p class="gris">Aucune (régularisation de charges, dégâts…).</p>`}</div>
+  <div class="carte"><div class="ligne"><h3 style="margin:0">Échéances</h3><button class="btn petit" data-a="ajouterEcheance">+ Ajouter</button></div>
+    ${(bl.echeances || []).length ? `<table>${bl.echeances.map((e, i) => `<tr><td>${dateFr(e.date)}</td><td>${h(e.libelle)}</td><td class="n"><button class="btn petit" data-a="supprEcheance" data-x="${i}">✕</button></td></tr>`).join("")}</table>` : `<p class="gris">Aucune.</p>`}</div>
+  <div class="carte"><div class="ligne"><h3 style="margin:0">Paiements</h3><button class="btn petit" data-a="ajouterPaiement">+ Paiement hors banque</button></div>
+    <div class="tableau"><table>${b.paiements.slice(0, 40).map((p) => `<tr><td>${dateFr(p.date)}</td><td>${{ loyer: "Loyer", caution: "Caution", regul: "Régul. charges", autre: "Autre" }[p.type] || h(p.type)}${p.source === "manuel" ? ` <span class="badge bleu">saisi</span>` : ""}<div class="gris petit">${h(p.note || "")}</div></td><td class="n">${eur(p.montant)}</td><td class="n">${p.source === "manuel" ? `<button class="btn petit" data-a="supprPaiement" data-x="${h(p.id)}">✕</button>` : ""}</td></tr>`).join("") || `<tr><td class="gris">Aucun paiement vu.</td></tr>`}</table></div></div>
+  <div class="carte"><div class="ligne"><h3 style="margin:0">Suivi</h3><button class="btn petit" data-a="ajouterEvenement" data-x="${h(b.nom)}">+ Noter</button></div>
+    ${ev.length ? `<table>${ev.map((e) => ligneEvenement(e, false)).join("")}</table>` : `<p class="gris">Rien de noté (appel, message, courrier envoyé, visite…).</p>`}</div>`;
+}
+
+// ---------- Charges ----------
+function vueCharges() {
+  const R = S.res;
+  const biensCh = S.cfg.biens;
+  const f = S.filtreCharges || biensCh.find((b) => (b.chambres || []).length)?.id || biensCh[0].id;
+  S.filtreCharges = f;
+  const factures = R.factures.filter((x) => x.bien === f);
+  const an = (d) => d.slice(0, 4);
+  const regles = S.cfg.regles.filter((r) => r.bien === f);
+  return `<div class="chips">${biensCh.map((b) => `<button class="${b.id === f ? "actif" : ""}" data-a="filtreCharges" data-x="${b.id}">${h(b.nom.split(" – ")[0])}</button>`).join("")}</div>
+  ${(nomBienCh(f)) ? `<div class="carte"><h3 style="margin-top:0">Décompte de charges</h3>
+    <p class="gris petit">${h(S.cfg.decompte?.note || "")}</p>
+    <div class="boutons"><button class="btn principal" data-a="preparerDecompte">Préparer un décompte</button></div></div>` : ""}
+  <div class="carte"><div class="ligne"><h3 style="margin:0">Factures</h3><div class="boutons" style="margin:0"><button class="btn petit" data-a="ajouterFacture">+ Facture</button><button class="btn petit" data-a="chercherBanque">Chercher dans la banque</button></div></div>
+    <p class="gris petit">Les factures marquées « auto » sont reconnues toutes seules dans tes comptes grâce aux règles ci-dessous.</p>
+    <div class="tableau"><table>${factures.slice(0, 80).map((x) => `<tr><td>${dateFr(x.date)}</td><td>${h(x.poste)}<div class="gris petit">${h(x.libelle || "")} ${x.note ? "· " + h(x.note) : ""}</div></td><td class="n">${eur(x.montant)}</td><td class="n">${x.auto ? `<span class="badge bleu">auto</span> <button class="btn petit" title="Ne pas compter" data-a="ignorerFacture" data-x="${h(x.id)}">✕</button>` : `<button class="btn petit" data-a="modifierFacture" data-x="${h(x.id)}">✎</button>`}</td></tr>`).join("") || `<tr><td class="gris">Aucune facture pour ce bien.</td></tr>`}</table></div>
+    ${totauxParAn(factures)}</div>
+  <div class="carte"><div class="ligne"><h3 style="margin:0">Règles de reconnaissance</h3><button class="btn petit" data-a="ajouterRegle">+ Règle</button></div>
+    ${regles.length ? `<table>${regles.map((r) => `<tr><td>« ${h(r.cherche)} »</td><td>${h(r.poste)}${r.part != null && r.part !== 100 ? ` (${r.part} %)` : ""}</td><td class="n"><button class="btn petit" data-a="modifierRegle" data-x="${h(r.id)}">✎</button></td></tr>`).join("")}</table>` : `<p class="gris">Aucune règle : indique quel fournisseur (Orange, mazout, électricité…) correspond à ce bien et ses factures seront comptées automatiquement.</p>`}
+    ${suggestions()}</div>`;
+}
+const nomBienCh = (id) => (S.cfg.biens.find((b) => b.id === id)?.chambres || []).length > 0;
+function totauxParAn(factures) {
+  const t = {};
+  for (const f of factures) { const a = f.date.slice(0, 4); t[a] = t[a] || {}; t[a][f.poste] = (t[a][f.poste] || 0) + f.montant; }
+  const ans = Object.keys(t).sort().reverse().slice(0, 3);
+  if (!ans.length) return "";
+  return `<details><summary>Totaux par année</summary>${ans.map((a) => `<h4>${a}</h4><table>${Object.entries(t[a]).map(([p, m]) => `<tr><td>${h(p)}</td><td class="n">${eur(m)}</td></tr>`).join("")}</table>`).join("")}</details>`;
+}
+function suggestions() {
+  const depuis = ajoutMois(S.res.AUJ.slice(0, 7), -18);
+  const couverts = (o) => S.cfg.regles.some((r) => o.texte.includes(sansAccent(r.cherche)));
+  const g = {};
+  for (const o of S.res.operations) {
+    if (o.montant >= 0 || o.date < depuis || !o.contrepartie || couverts(o)) continue;
+    const k = o.contrepartie.trim();
+    g[k] = g[k] || { n: 0, total: 0 }; g[k].n++; g[k].total -= o.montant;
+  }
+  const filtre = /engie|luminus|totalenergies|swde|eau|orange|proximus|voo|telenet|ores|resa|mazout|gasoil|combustible|axa|ethias|nn insurance|ag insurance|federale|baloise|vivium|precompte|spf finances|syndic|copro|kindermans|elect|gaz/i;
+  const liste = Object.entries(g).filter(([k, v]) => v.n >= 1 && filtre.test(k)).sort((a, b) => b[1].n - a[1].n).slice(0, 12);
+  if (!liste.length) return "";
+  return `<details><summary>Fournisseurs vus dans tes comptes, sans règle (${liste.length})</summary><table>${liste.map(([k, v]) => `<tr><td>${h(k)}<div class="gris petit">${v.n} paiement(s) sur 18 mois</div></td><td class="n">${eur(v.total)}</td><td class="n"><button class="btn petit" data-a="regleDepuis" data-x="${h(k)}">Attribuer</button></td></tr>`).join("")}</table></details>`;
+}
+
+function vueDecompte() {
+  const d = S.decompte;
+  const r = decompte(S.res, d.bien, d.dd, d.df, d.mode);
+  S.decompte.resultat = r;
+  const postes = Object.entries(r.postes);
+  fenetre(`<h2>Décompte ${h(r.bien.nom.split(" – ")[0])}</h2>
+    <div class="formulaire"><div class="deux"><div><label>Du</label><input type="date" id="dDd" value="${d.dd}"></div><div><label>Au</label><input type="date" id="dDf" value="${d.df}"></div></div>
+    <label>Répartition</label><select id="dMode"><option value="proprietaire"${d.mode === "proprietaire" ? " selected" : ""}>Par chambre, au prorata des jours (chambre vide = à ma charge)</option><option value="occupants"${d.mode === "occupants" ? " selected" : ""}>Entre les occupants, au prorata des jours</option></select></div>
+    <h3>Frais du logement (${r.joursPeriode} jours, ${r.nbChambres} chambres)</h3>
+    ${postes.length ? `<table>${postes.map(([p, m]) => `<tr><td>${h(p)}</td><td class="n">${eur(m)}</td></tr>`).join("")}<tr><td><b>Total</b></td><td class="n"><b>${eur(r.totalFactures)}</b></td></tr></table>` : `<p class="neg">Aucune facture récupérable sur cette période. Ajoute les factures (onglet Charges) ou une règle de reconnaissance.</p>`}
+    <h3>Par locataire</h3>
+    <div class="tableau"><table><tr><th>Locataire</th><th class="n">Jours</th><th class="n">Charges</th><th class="n">Provisions</th><th class="n">Solde</th></tr>
+    ${r.occupants.map((o, i) => `<tr><td>${h(o.nom)}<div class="gris petit">${dateFr(o.debut)} → ${dateFr(o.fin)}</div></td><td class="n">${o.jours}</td><td class="n">${eur(o.charges)}</td>
+      <td class="n"><input type="number" step="0.01" inputmode="decimal" style="width:90px;text-align:right;padding:4px;border:1px solid var(--bord);border-radius:6px" id="dProv${i}" value="${(d.provisions?.[o.nom] ?? o.provisions).toFixed(2)}"></td>
+      <td class="n" id="dSolde${i}"></td></tr>
+      <tr><td colspan="5"><div class="boutons" style="margin:0 0 6px"><button class="btn petit" data-d="lettre" data-i="${i}">Courrier</button><button class="btn petit" data-d="dette" data-i="${i}">Ajouter le solde à ses sommes dues</button></div></td></tr>`).join("")}</table></div>
+    <p class="gris petit">À ta charge (chambres vides) : ${eur(r.chargeProprietaire)}. Les provisions sont calculées depuis les baux (110 €/mois au prorata) : corrige-les si besoin avant le courrier.</p>
+    <div class="actions"><button class="btn" onclick="fermer()">Fermer</button></div>`);
+  const majSoldes = () => r.occupants.forEach((o, i) => { const p = parseFloat($("#dProv" + i).value) || 0; const s = r2(o.charges - p); $("#dSolde" + i).innerHTML = `<b class="${s > 0 ? "neg" : "pos"}">${eur(s)}</b>`; (d.provisions = d.provisions || {})[o.nom] = p; });
+  majSoldes();
+  r.occupants.forEach((o, i) => ($("#dProv" + i).oninput = majSoldes));
+  const relancer = () => { S.decompte = { ...d, dd: $("#dDd").value, df: $("#dDf").value, mode: $("#dMode").value }; vueDecompte(); };
+  $("#dDd").onchange = relancer; $("#dDf").onchange = relancer; $("#dMode").onchange = relancer;
+  $("#fenetre").querySelectorAll("[data-d]").forEach((b) => (b.onclick = () => {
+    const o = r.occupants[+b.dataset.i]; const prov = d.provisions[o.nom] ?? o.provisions; const solde = r2(o.charges - prov);
+    if (b.dataset.d === "lettre") {
+      const L = { ...window.D.locataires[o.nom] };
+      const lim = ajoutJours(S.res.AUJ, 14);
+      window.Courriers.ouvrir("Décompte de charges – " + o.nom, window.Courriers.lettreDecompte(L, { dd: d.dd, df: d.df, postes: o.postes, provisions: prov, lim, mode: d.mode }));
+      noterEvenement(o.nom, "Courrier", `Décompte de charges ${dateFr(d.dd)} – ${dateFr(d.df)} préparé (solde ${eur(solde)})`);
+    } else {
+      if (solde <= 0) { toast("Pas de solde à réclamer (remboursement à faire)."); return; }
+      const liste = [...(S.cfg.baux[o.nom].dettes_extra || []), { libelle: `Régularisation charges ${dateFr(d.dd)} – ${dateFr(d.df)}`, montant: solde, echeance: ajoutJours(S.res.AUJ, 14) }];
+      modifier([{ action: "definir", chemin: ["baux", o.nom, "dettes_extra"], valeur: liste }], `Régul. charges ${o.nom} ${eur(solde)}`);
+      toast(`Ajouté aux sommes dues de ${o.nom}`);
+    }
+  }));
+}
+
+// ---------- Biens ----------
+function vueBiens() {
+  return S.res.biens.map((b, i) => `<div class="carte">
+    <div class="ligne"><h2 style="margin:0">${h(b.nom)}</h2><button class="btn petit" data-a="modifierBien" data-x="${i}">Modifier</button></div>
+    <div class="gris">${h(b.type || "")}${b.adresse ? " · " + h(b.adresse.join(", ")) : ""}</div>
+    <div class="kpis" style="margin-top:10px">
+      ${b.loue ? `<div><small>Loyers attendus</small><strong>${eur(b.loyerAttendu)}</strong></div><div><small>Reçus sur 12 mois</small><strong>${eur(b.recu12)}</strong></div>` : b.loyer_prevu ? `<div><small>Loyer prévu</small><strong>${eur(b.loyer_prevu)}</strong></div>` : ""}
+      <div><small>Crédits / mois</small><strong>${eur(b.totalCredits)}</strong></div>
+      ${b.charges ? `<div><small>Charges estimées</small><strong>${eur(b.charges)}</strong></div>` : ""}
+      ${b.chambres.length || b.loyer_prevu ? `<div><small>Cash-flow / mois</small><strong class="${b.cashflow >= 0 ? "pos" : "neg"}">${eur(b.cashflow)}</strong></div>` : ""}
+      ${b.rendementBrut != null ? `<div><small>Rendement brut${b.rendementPrevu ? " prévu" : ""}</small><strong>${pct(b.rendementBrut)}</strong></div>` : ""}
+      <div><small>Valeur</small><strong>${eur(b.valeur)}</strong></div><div><small>Reste dû</small><strong>${eur(b.capital)}</strong></div>
+      ${b.factures12 ? `<div><small>Factures 12 mois</small><strong>${eur(b.factures12)}</strong></div>` : ""}
+      ${b.totalTravaux ? `<div><small>Travaux</small><strong>${eur(b.totalTravaux)}</strong></div>` : ""}
+    </div>
+    ${b.charges_note ? `<p class="gris petit">${h(b.charges_note)}</p>` : ""}
+    <h3>Crédits <button class="btn petit" data-a="ajouterCredit" data-x="${i}">+</button></h3>
+    <div class="tableau"><table><tr><th>Crédit</th><th class="n">Payé / mois</th><th class="n">Dernier débit</th><th class="n">Reste dû</th><th></th></tr>
+    ${b.credits.map((c, j) => `<tr><td>${h(c.nom)}${c.note ? `<div class="gris petit">${h(c.note)}</div>` : ""}</td><td class="n">${eur(c.mensuel)}</td><td class="n">${c.dernier ? dateFr(c.dernier.date) : "–"}</td><td class="n">${eur(c.capital_restant)}</td><td class="n"><button class="btn petit" data-a="modifierCredit" data-x="${i}:${j}">✎</button></td></tr>`).join("")}</table></div>
+    ${b.chambres.length || b.type?.toLowerCase().includes("coloc") ? `<h3>Chambres <button class="btn petit" data-a="ajouterChambre" data-x="${i}">+</button></h3><p>${b.chambres.map((c) => `${h(c.nom)} ${c.bail ? `<span class="gris">(${h(c.bail.nom)})</span>` : '<span class="badge orange">libre</span>'}`).join(" · ")}</p>` : ""}
+    <h3>Travaux <button class="btn petit" data-a="ajouterTravaux" data-x="${b.id}">+</button></h3>
+    ${travauxBien(b.id)}
+  </div>`).join("") + `<div class="boutons"><button class="btn" data-a="ajouterBien">+ Ajouter un bien</button></div>`;
+}
+function travauxBien(id) {
+  const t = S.cfg.travaux.filter((x) => x.bien === id).sort((a, b) => (b.date || "").localeCompare(a.date || ""));
+  const f = S.res.factures.filter((x) => x.bien === id && x.poste === "Travaux");
+  if (!t.length && !f.length) return `<p class="gris">Aucun travail noté.</p>`;
+  return `<div class="tableau"><table>${t.map((x) => `<tr><td>${dateFr(x.date)}</td><td>${h(x.libelle)}<div class="gris petit">${h([x.fournisseur, x.statut, x.note].filter(Boolean).join(" · "))}</div></td><td class="n">${eur(x.montant)}</td><td class="n"><button class="btn petit" data-a="modifierTravaux" data-x="${h(x.id)}">✎</button></td></tr>`).join("")}
+    ${f.map((x) => `<tr><td>${dateFr(x.date)}</td><td>${h(x.libelle)} <span class="badge bleu">facture</span></td><td class="n">${eur(x.montant)}</td><td></td></tr>`).join("")}</table></div>`;
+}
+
+// ---------- Suivi ----------
+function ligneEvenement(e, avecNom = true) {
+  return `<tr><td>${dateFr(e.date)}</td><td><span class="badge gris">${h(e.type || "Note")}</span>${avecNom && e.locataire ? ` <a href="#" data-a="voirLoc" data-x="${h(e.locataire)}">${h(e.locataire)}</a>` : ""}<div>${h(e.texte)}</div>${e.rappel ? `<div class="petit ${e.fait ? "gris" : "neg"}">Rappel ${dateFr(e.rappel)}${e.fait ? " · fait" : ""}</div>` : ""}</td>
+    <td class="n">${e.rappel && !e.fait ? `<button class="btn petit" data-a="faitEvenement" data-x="${h(e.id)}">Fait</button>` : ""}<button class="btn petit" data-a="modifierEvenement" data-x="${h(e.id)}">✎</button></td></tr>`;
+}
+function vueSuivi() {
+  const ev = [...S.cfg.evenements].sort((a, b) => b.date.localeCompare(a.date));
+  const rappels = ev.filter((e) => e.rappel && !e.fait).sort((a, b) => a.rappel.localeCompare(b.rappel));
+  return `<div class="ligne"><h2 style="margin-top:4px">Rappels à venir</h2><button class="btn principal petit" data-a="ajouterEvenement">+ Noter</button></div>
+  <div class="carte">${rappels.length ? `<table>${rappels.map((e) => ligneEvenement(e)).join("")}</table>` : `<p class="gris">Aucun rappel. Note un appel, une visite ou une chose à faire, avec une date de rappel : elle apparaîtra dans « À faire » et dans l'e-mail du matin.</p>`}</div>
+  <h2>Historique</h2><div class="carte">${ev.length ? `<table>${ev.slice(0, 150).map((e) => ligneEvenement(e)).join("")}</table>` : `<p class="gris">Rien de noté pour l'instant.</p>`}</div>`;
+}
+
+// ---------- Réglages ----------
+function vueReglages() {
+  const b = S.cfg.bailleur, a = S.cfg.alertes;
+  return `<div class="carte"><h3 style="margin-top:0">Bailleur (en-tête des courriers)</h3>
+    <dl><dt>Noms</dt><dd>${h(b.noms)}</dd><dt>Adresse</dt><dd>${h(b.adresse.join(", "))}</dd><dt>Téléphone</dt><dd>${h(b.telephone)}</dd><dt>E-mail</dt><dd>${h(b.email)}</dd><dt>Compte des loyers</dt><dd>${h(b.compte_loyers)}</dd></dl>
+    <button class="btn" data-a="modifierBailleur">Modifier</button></div>
+  <div class="carte"><h3 style="margin-top:0">Alertes</h3>
+    <dl><dt>E-mail</dt><dd>${h(a.email)}</dd><dt>Loyer en retard après le</dt><dd>${a.jour_limite_loyer} du mois</dd><dt>Fin de bail signalée</dt><dd>${a.jours_avant_fin_bail} jours avant</dd><dt>Échéances / rappels</dt><dd>${a.jours_avant_echeance} jours avant</dd></dl>
+    <button class="btn" data-a="modifierAlertes">Modifier</button></div>
+  <div class="carte"><h3 style="margin-top:0">Cet appareil</h3>
+    <p class="gris">Données chiffrées, ouvertes avec ton code. ${localStorage.getItem(CLE.code) ? "Le code est retenu sur cet appareil." : "Le code est demandé à chaque ouverture."}</p>
+    <div class="boutons"><button class="btn" data-a="recharger">Actualiser</button><button class="btn" data-a="oublierCode">Ne plus retenir le code</button><button class="btn danger" data-a="oublierAppareil">Déconnecter cet appareil</button></div></div>
+  <p class="gris petit">Les chiffres bancaires viennent du PC (lecture seule, aucun paiement possible). Tes modifications sont appliquées par le PC à son prochain allumage ou dans les 30 minutes s'il est allumé.</p>`;
+}
+
+// ---------- Actions ----------
+function noterEvenement(locataire, type, texte) {
+  modifier([{ action: "ajouter", chemin: ["evenements"], valeur: { id: nouvelId(), date: aujourdhui(), locataire, type, texte } }], `${type} ${locataire || ""}`);
+}
+window.apresCourrier = (type, nom, details) => noterEvenement(nom, "Courrier", `${type} préparé${details ? " (" + details + ")" : ""}`);
+window.ouvrirDecompteAppli = (nom) => { const bien = bienDeChambre(S.cfg.baux[nom]?.chambre); S.filtreCharges = bien?.id; aller("charges"); ACTIONS.preparerDecompte(); };
+
+function champsBail(bl = {}, nouveau = false, chambre) {
+  return [
+    ...(nouveau ? [{ id: "nom", label: "Prénom et nom", requis: true }] : [{ id: "nom", label: "Prénom et nom", valeur: S.fiche, aide: "Changer le nom ici renomme le locataire partout." }]),
+    { id: "chambre", label: "Chambre", type: "select", options: toutesChambres(), valeur: bl.chambre || chambre },
+    { id: "civilite", label: "Civilité", type: "select", options: ["Monsieur", "Madame"], valeur: bl.civilite || "Monsieur" },
+    { id: "nom_courrier", label: "Nom sur les courriers", valeur: bl.nom_courrier, aide: "Ex. Jean DUPONT" },
+    { id: "debut", label: "Début du bail", type: "date", valeur: bl.debut, requis: true },
+    { id: "fin", label: "Fin du bail", type: "date", valeur: bl.fin },
+    { id: "date_signature", label: "Date de signature", type: "date", valeur: bl.date_signature },
+    ...(nouveau ? [
+      { id: "loyer_base", label: "Loyer (hors charges)", type: "number", requis: true },
+      { id: "supplement", label: "Supplément (balcon…)", type: "number", valeur: 0 },
+      { id: "provision_charges", label: "Provision de charges", type: "number", valeur: 110 },
+    ] : [{ id: "provision_charges", label: "Provision de charges (pour les décomptes)", type: "number", valeur: bl.provision_charges }]),
+    { id: "caution", label: "Caution", type: "number", valeur: bl.caution },
+    { id: "telephone", label: "Téléphone", type: "tel", valeur: bl.telephone },
+    { id: "email", label: "E-mail", type: "email", valeur: bl.email },
+    { id: "cherche", label: "Reconnaître ses virements par", valeur: bl.cherche, aide: "Morceau du nom tel qu'il apparaît sur le virement (sans accents). Laisse vide pour utiliser son nom." },
+    { id: "statut", label: "Remarque", type: "textarea", valeur: bl.statut },
+    { id: "fin_a_confirmer", label: "Date de fin à confirmer", type: "case", valeur: bl.fin_a_confirmer },
+  ];
+}
+
+const ACTIONS = {
+  recharger: () => charger().catch((e) => toast(e.message)),
+  voirLoc: (nom) => aller("locataires", nom),
+  retourLoc: () => aller("locataires"),
+  courrier: (type) => window.courrier(type, S.fiche),
+  filtreCharges: (id) => { S.filtreCharges = id; rendre(); },
+  oublierCode: () => { localStorage.removeItem(CLE.code); toast("Le code sera demandé à la prochaine ouverture."); rendre(); },
+  oublierAppareil: () => { if (confirm("Effacer la configuration et les données de cet appareil ?")) { Object.values(CLE).forEach((k) => localStorage.removeItem(k)); sessionStorage.clear(); location.reload(); } },
+
+  nouveauLoc: (chambre) => formulaire("Nouveau locataire", champsBail({}, true, chambre), (v) => {
+    if (S.cfg.baux[v.nom]) { toast("Ce nom existe déjà."); return false; }
+    const total = r2((v.loyer_base || 0) + (v.supplement || 0) + (v.provision_charges || 0));
+    const bail = { chambre: v.chambre, civilite: v.civilite, nom_courrier: v.nom_courrier || v.nom, debut: v.debut, fin: v.fin || null, date_signature: v.date_signature || null,
+      loyer_base: v.loyer_base, supplement: v.supplement || 0, provision_charges: v.provision_charges || 0, caution: v.caution, telephone: v.telephone, email: v.email,
+      cherche: v.cherche || sansAccent(v.nom), statut: v.statut, fin_a_confirmer: v.fin_a_confirmer || undefined,
+      chambre_courrier: (bienDeChambre(v.chambre)?.chambres || []).find((c) => c.cle === v.chambre)?.nom,
+      loyers: [{ depuis: v.debut.slice(0, 7), montant: total }], dettes_extra: [], echeances: [] };
+    modifier([{ action: "definir", chemin: ["baux", v.nom], valeur: bail }], `Nouveau locataire ${v.nom}`);
+    aller("locataires", v.nom);
+  }),
+  modifierLoc: () => {
+    const nom = S.fiche, bl = S.cfg.baux[nom];
+    formulaire("Modifier le bail", champsBail(bl), (v) => {
+      const ch = [];
+      for (const k of ["chambre", "civilite", "nom_courrier", "debut", "fin", "date_signature", "provision_charges", "caution", "telephone", "email", "cherche", "statut", "fin_a_confirmer"]) {
+        let val = v[k] === "" ? null : v[k];
+        if (k === "fin_a_confirmer" && !val) val = undefined;
+        if ((bl[k] ?? null) !== (val ?? null)) ch.push({ action: "definir", chemin: ["baux", nom, k], valeur: val });
+      }
+      if (v.nom && v.nom !== nom) {
+        if (S.cfg.baux[v.nom]) { toast("Ce nom existe déjà."); return false; }
+        ch.push({ action: "renommer", chemin: ["baux"], de: nom, vers: v.nom });
+      }
+      if (!ch.length) return;
+      modifier(ch, `Bail ${nom} modifié`);
+      if (v.nom && v.nom !== nom) S.fiche = v.nom;
+      rendre();
+    });
+  },
+  nouveauLoyer: () => {
+    const nom = S.fiche, bl = S.cfg.baux[nom];
+    formulaire("Changer le loyer", [
+      { type: "texte-libre", label: `Loyer actuel : ${eur(S.res.baux.find((b) => b.nom === nom).loyerActuel)} charges comprises. Utilise ceci pour une indexation ou un nouveau montant.` },
+      { id: "depuis", label: "À partir du mois", type: "month", valeur: ajoutMois(S.res.AUJ.slice(0, 7), 1), requis: true },
+      { id: "loyer_base", label: "Nouveau loyer hors charges", type: "number", valeur: bl.loyer_base, requis: true },
+      { id: "supplement", label: "Supplément", type: "number", valeur: bl.supplement || 0 },
+      { id: "provision_charges", label: "Provision de charges", type: "number", valeur: bl.provision_charges },
+    ], (v) => {
+      const total = r2(v.loyer_base + (v.supplement || 0) + (v.provision_charges || 0));
+      const loyers = (bl.loyers || []).filter((l) => l.depuis < v.depuis).concat([{ depuis: v.depuis, montant: total }]);
+      modifier([
+        { action: "definir", chemin: ["baux", nom, "loyers"], valeur: loyers },
+        { action: "definir", chemin: ["baux", nom, "loyer_base"], valeur: v.loyer_base },
+        { action: "definir", chemin: ["baux", nom, "supplement"], valeur: v.supplement || 0 },
+        { action: "definir", chemin: ["baux", nom, "provision_charges"], valeur: v.provision_charges || 0 },
+      ], `Loyer ${nom} : ${eur(total)} dès ${v.depuis}`);
+    });
+  },
+  departLoc: () => {
+    const nom = S.fiche, bl = S.cfg.baux[nom];
+    formulaire(`Départ de ${nom}`, [
+      { id: "fin", label: "Date de départ", type: "date", valeur: bl.fin || S.res.AUJ, requis: true },
+      { id: "caution_rendue", label: "Caution rendue (montant)", type: "number", valeur: bl.caution },
+      { id: "statut", label: "Remarque", type: "textarea", valeur: `Parti le ${dateFr(bl.fin || S.res.AUJ)}.` },
+      { type: "texte-libre", label: "Le locataire passe dans les anciens locataires. Ses paiements restent visibles et il compte toujours dans les décomptes de charges de la période." },
+    ], (v) => {
+      modifier([
+        { action: "definir", chemin: ["baux", nom, "fin"], valeur: v.fin },
+        { action: "definir", chemin: ["baux", nom, "archive"], valeur: true },
+        { action: "definir", chemin: ["baux", nom, "caution_rendue"], valeur: v.caution_rendue },
+        { action: "definir", chemin: ["baux", nom, "statut"], valeur: v.statut },
+      ], `Départ ${nom}`);
+    }, { valider: "Confirmer le départ" });
+  },
+  ajouterDette: () => formulaire("Somme due en plus du loyer", [
+    { id: "libelle", label: "Libellé", valeur: "Régularisation charges", requis: true },
+    { id: "montant", label: "Montant", type: "number", requis: true },
+    { id: "echeance", label: "À payer pour le", type: "date", valeur: ajoutJours(S.res.AUJ, 14), requis: true },
+  ], (v) => modifier([{ action: "definir", chemin: ["baux", S.fiche, "dettes_extra"], valeur: [...(S.cfg.baux[S.fiche].dettes_extra || []), v] }], `Somme due ${S.fiche}`)),
+  supprDette: (i) => { if (!confirm("Retirer cette somme due ?")) return; const l = [...S.cfg.baux[S.fiche].dettes_extra]; l.splice(+i, 1); modifier([{ action: "definir", chemin: ["baux", S.fiche, "dettes_extra"], valeur: l }], `Somme due retirée ${S.fiche}`); },
+  ajouterEcheance: () => formulaire("Nouvelle échéance", [
+    { id: "date", label: "Date", type: "date", requis: true }, { id: "libelle", label: "Quoi", requis: true },
+  ], (v) => modifier([{ action: "definir", chemin: ["baux", S.fiche, "echeances"], valeur: [...(S.cfg.baux[S.fiche].echeances || []), v].sort((a, b) => a.date.localeCompare(b.date)) }], `Échéance ${S.fiche}`)),
+  supprEcheance: (i) => { const l = [...S.cfg.baux[S.fiche].echeances]; l.splice(+i, 1); modifier([{ action: "definir", chemin: ["baux", S.fiche, "echeances"], valeur: l }], `Échéance retirée ${S.fiche}`); },
+  ajouterPaiement: () => formulaire("Paiement hors banque", [
+    { type: "texte-libre", label: "Pour un paiement en liquide ou sur un compte non relié. Les virements sur les comptes reliés sont vus automatiquement." },
+    { id: "date", label: "Date", type: "date", valeur: S.res.AUJ, requis: true },
+    { id: "montant", label: "Montant", type: "number", requis: true },
+    { id: "type", label: "Type", type: "select", options: [["loyer", "Loyer"], ["caution", "Caution"], ["regul", "Régularisation de charges"], ["autre", "Autre"]] },
+    { id: "note", label: "Note", valeur: "Liquide" },
+  ], (v) => modifier([{ action: "ajouter", chemin: ["paiements_manuels"], valeur: { id: nouvelId(), locataire: S.fiche, ...v } }], `Paiement ${S.fiche} ${eur(v.montant)}`)),
+  supprPaiement: (id) => { if (confirm("Supprimer ce paiement saisi ?")) modifier([{ action: "supprimer", chemin: ["paiements_manuels"], id }], "Paiement supprimé"); },
+
+  ajouterEvenement: (locataire) => formulaire("Noter", [
+    { id: "date", label: "Date", type: "date", valeur: S.res.AUJ, requis: true },
+    { id: "locataire", label: "Locataire", type: "select", options: [["", "(aucun)"], ...Object.keys(S.cfg.baux).map((n) => [n, n])], valeur: locataire || S.fiche || "" },
+    { id: "type", label: "Type", type: "select", options: ["Note", "Appel", "Message", "Courrier", "Recommandé", "Visite", "Travaux", "À faire"] },
+    { id: "texte", label: "Quoi", type: "textarea", requis: true },
+    { id: "rappel", label: "Me le rappeler le (facultatif)", type: "date" },
+  ], (v) => modifier([{ action: "ajouter", chemin: ["evenements"], valeur: { id: nouvelId(), ...v, rappel: v.rappel || null } }], `${v.type} noté`)),
+  modifierEvenement: (id) => {
+    const e = S.cfg.evenements.find((x) => x.id === id);
+    formulaire("Modifier", [
+      { id: "date", label: "Date", type: "date", valeur: e.date, requis: true },
+      { id: "type", label: "Type", type: "select", options: ["Note", "Appel", "Message", "Courrier", "Recommandé", "Visite", "Travaux", "À faire"], valeur: e.type },
+      { id: "texte", label: "Quoi", type: "textarea", valeur: e.texte, requis: true },
+      { id: "rappel", label: "Rappel", type: "date", valeur: e.rappel },
+      { id: "fait", label: "Fait", type: "case", valeur: e.fait },
+    ], (v) => modifier([{ action: "remplacer", chemin: ["evenements"], valeur: { ...e, ...v, rappel: v.rappel || null } }], "Note modifiée"),
+    { supprimer: "Supprimer", surSupprimer: () => modifier([{ action: "supprimer", chemin: ["evenements"], id }], "Note supprimée") });
+  },
+  faitEvenement: (id) => { const e = S.cfg.evenements.find((x) => x.id === id); modifier([{ action: "remplacer", chemin: ["evenements"], valeur: { ...e, fait: true } }], "Rappel fait"); },
+
+  preparerDecompte: () => {
+    const an = +S.res.AUJ.slice(0, 4) - (S.res.AUJ.slice(5) < "07-01" ? 1 : 0);
+    const bien = S.filtreCharges && nomBienCh(S.filtreCharges) ? S.filtreCharges : S.cfg.biens.find((b) => (b.chambres || []).length)?.id;
+    S.decompte = { bien, dd: `${an - 1}-07-01`, df: `${an}-06-30`, mode: S.cfg.decompte?.mode || "proprietaire" };
+    vueDecompte();
+  },
+  ajouterFacture: (_, __, base = {}) => formulaireFacture({ bien: S.filtreCharges, date: S.res.AUJ, ...base }),
+  modifierFacture: (id) => formulaireFacture(S.cfg.factures.find((f) => f.id === id)),
+  ignorerFacture: (id) => { if (confirm("Ne plus compter cette dépense comme facture de ce bien ?")) modifier([{ action: "ajouter", chemin: ["ignorees"], valeur: id }], "Facture ignorée"); },
+  chercherBanque: () => {
+    fenetre(`<h2>Chercher dans la banque</h2><input class="recherche" id="qB" placeholder="Fournisseur, communication, montant…" autofocus><div id="rB" class="tableau"></div><div class="actions"><button class="btn" onclick="fermer()">Fermer</button></div>`);
+    const go = () => {
+      const q = sansAccent($("#qB").value.trim());
+      if (q.length < 2) { $("#rB").innerHTML = `<p class="gris">Tape au moins 2 lettres.</p>`; return; }
+      const res = S.res.operations.filter((o) => o.montant < 0 && (o.texte.includes(q) || String(-o.montant).replace(".", ",").includes(q))).slice(0, 60);
+      $("#rB").innerHTML = `<table>${res.map((o) => `<tr><td>${dateFr(o.date)}</td><td>${h(o.contrepartie)}<div class="gris petit">${h(o.communication.slice(0, 90))}</div></td><td class="n">${eur(-o.montant)}</td><td class="n"><button class="btn petit" data-op="${o.id}">Ajouter</button></td></tr>`).join("") || `<tr><td class="gris">Rien trouvé.</td></tr>`}</table>`;
+      $("#rB").querySelectorAll("[data-op]").forEach((b) => (b.onclick = () => { const o = S.res.operations.find((x) => x.id === b.dataset.op); formulaireFacture({ bien: S.filtreCharges, date: o.date, montant: -o.montant, libelle: o.contrepartie, note: "depuis la banque" }); }));
+    };
+    $("#qB").oninput = go; go();
+  },
+  ajouterRegle: (_, __, base = {}) => formulaireRegle({ bien: S.filtreCharges, part: 100, ...base }),
+  regleDepuis: (nom) => formulaireRegle({ bien: S.filtreCharges, part: 100, cherche: nom }),
+  modifierRegle: (id) => formulaireRegle(S.cfg.regles.find((r) => r.id === id)),
+
+  modifierBien: (i) => {
+    const b = S.cfg.biens[+i];
+    formulaire("Modifier le bien", [
+      { id: "nom", label: "Nom", valeur: b.nom, requis: true }, { id: "type", label: "Type", valeur: b.type },
+      { id: "adresse1", label: "Adresse (rue)", valeur: b.adresse?.[0] }, { id: "adresse2", label: "Code postal et ville", valeur: b.adresse?.[1] },
+      { id: "valeur", label: "Valeur estimée", type: "number", valeur: b.valeur }, { id: "cout_achat", label: "Coût d'achat (avec frais et travaux)", type: "number", valeur: b.cout_achat },
+      { id: "loyer_prevu", label: "Loyer prévu (si pas encore loué)", type: "number", valeur: b.loyer_prevu },
+      { id: "charges_mensuelles_estimees", label: "Charges propriétaire estimées / mois", type: "number", valeur: b.charges_mensuelles_estimees },
+      { id: "charges_note", label: "Remarque sur les charges", type: "textarea", valeur: b.charges_note },
+    ], (v) => {
+      const ch = [];
+      const set = (k, val) => { if (JSON.stringify(b[k] ?? null) !== JSON.stringify(val ?? null)) ch.push({ action: "definir", chemin: ["biens", +i, k], valeur: val }); };
+      for (const k of ["nom", "type", "valeur", "cout_achat", "loyer_prevu", "charges_mensuelles_estimees", "charges_note"]) set(k, v[k] === "" ? null : v[k]);
+      set("adresse", [v.adresse1, v.adresse2].filter(Boolean));
+      if (ch.length) modifier(ch, `Bien ${v.nom} modifié`);
+    });
+  },
+  ajouterBien: () => formulaire("Nouveau bien", [
+    { id: "nom", label: "Nom", requis: true }, { id: "type", label: "Type" }, { id: "valeur", label: "Valeur", type: "number" }, { id: "loyer_prevu", label: "Loyer prévu", type: "number" },
+  ], (v) => modifier([{ action: "ajouter", chemin: ["biens"], valeur: { id: "bien-" + nouvelId(), nom: v.nom, type: v.type, valeur: v.valeur || 0, cout_achat: v.valeur || 0, loyer_prevu: v.loyer_prevu, charges_mensuelles_estimees: 0, credits: [], chambres: [] } }], `Bien ajouté ${v.nom}`)),
+  ajouterChambre: (i) => formulaire("Nouvelle chambre", [{ id: "nom", label: "Nom de la chambre", requis: true, aide: "Ex. ch. 4 Jardin" }], (v) => {
+    const b = S.cfg.biens[+i];
+    const cle = `${b.nom.split(" – ")[0].trim()} – ${v.nom}`;
+    modifier([{ action: "definir", chemin: ["biens", +i, "chambres"], valeur: [...(b.chambres || []), { nom: v.nom, cle }] }], `Chambre ajoutée ${v.nom}`);
+  }),
+  ajouterCredit: (i) => formulaireCredit(+i, null),
+  modifierCredit: (x) => { const [i, j] = x.split(":").map(Number); formulaireCredit(i, j); },
+  ajouterTravaux: (bien) => formulaireTravaux({ bien, date: S.res.AUJ }),
+  modifierTravaux: (id) => formulaireTravaux(S.cfg.travaux.find((t) => t.id === id)),
+
+  modifierBailleur: () => {
+    const b = S.cfg.bailleur;
+    formulaire("Bailleur", [
+      { id: "noms", label: "Noms", valeur: b.noms, requis: true }, { id: "a1", label: "Rue", valeur: b.adresse[0] }, { id: "a2", label: "Code postal et ville", valeur: b.adresse[1] },
+      { id: "telephone", label: "Téléphone", valeur: b.telephone }, { id: "email", label: "E-mail", valeur: b.email }, { id: "ville_signature", label: "Ville de signature", valeur: b.ville_signature },
+      { id: "compte_loyers", label: "Compte des loyers (IBAN)", valeur: b.compte_loyers },
+    ], (v) => modifier([{ action: "definir", chemin: ["bailleur"], valeur: { noms: v.noms, adresse: [v.a1, v.a2].filter(Boolean), telephone: v.telephone, email: v.email, ville_signature: v.ville_signature, compte_loyers: v.compte_loyers } }], "Bailleur modifié"));
+  },
+  modifierAlertes: () => {
+    const a = S.cfg.alertes;
+    formulaire("Alertes", [
+      { id: "email", label: "E-mail des alertes", type: "email", valeur: a.email },
+      { id: "jour_limite_loyer", label: "Loyer en retard après le (jour du mois)", type: "number", valeur: a.jour_limite_loyer },
+      { id: "jours_avant_fin_bail", label: "Signaler la fin d'un bail (jours avant)", type: "number", valeur: a.jours_avant_fin_bail },
+      { id: "jours_avant_indexation", label: "Signaler l'anniversaire (indexation), jours avant", type: "number", valeur: a.jours_avant_indexation },
+      { id: "jours_avant_echeance", label: "Signaler échéances et rappels (jours avant)", type: "number", valeur: a.jours_avant_echeance },
+    ], (v) => modifier([{ action: "definir", chemin: ["alertes"], valeur: { ...a, ...v } }], "Alertes modifiées"));
+  },
+};
+
+function formulaireFacture(f = {}) {
+  const existe = !!f.id && S.cfg.factures.some((x) => x.id === f.id);
+  formulaire(existe ? "Modifier la facture" : "Nouvelle facture", [
+    { id: "bien", label: "Bien", type: "select", options: S.cfg.biens.map((b) => [b.id, b.nom]), valeur: f.bien },
+    { id: "date", label: "Date", type: "date", valeur: f.date, requis: true },
+    { id: "poste", label: "Poste", type: "select", options: S.cfg.postes.map((p) => [p.nom, p.nom + (p.recuperable ? " (récupérable)" : "")]), valeur: f.poste },
+    { id: "libelle", label: "Fournisseur / libellé", valeur: f.libelle },
+    { id: "montant", label: "Montant (total du logement)", type: "number", valeur: f.montant, requis: true },
+    { id: "note", label: "Note", valeur: f.note },
+  ], (v) => modifier([{ action: existe ? "remplacer" : "ajouter", chemin: ["factures"], valeur: { id: f.id || nouvelId(), ...v } }], `Facture ${v.poste} ${eur(v.montant)}`),
+  existe ? { supprimer: "Supprimer", surSupprimer: () => modifier([{ action: "supprimer", chemin: ["factures"], id: f.id }], "Facture supprimée") } : {});
+}
+function formulaireRegle(r = {}) {
+  const existe = !!r.id;
+  formulaire(existe ? "Modifier la règle" : "Nouvelle règle", [
+    { type: "texte-libre", label: "Chaque paiement de tes comptes qui contient ce texte sera compté comme facture de ce bien, pour ce poste." },
+    { id: "cherche", label: "Texte à reconnaître", valeur: r.cherche, requis: true, aide: "Ex. Orange, TotalEnergies, numéro de client…" },
+    { id: "bien", label: "Bien", type: "select", options: S.cfg.biens.map((b) => [b.id, b.nom]), valeur: r.bien },
+    { id: "poste", label: "Poste", type: "select", options: S.cfg.postes.map((p) => p.nom), valeur: r.poste },
+    { id: "part", label: "Part pour ce bien (%)", type: "number", valeur: r.part ?? 100, aide: "Ex. 50 si la facture couvre deux logements." },
+  ], (v) => {
+    const n = S.res.operations.filter((o) => o.montant < 0 && o.texte.includes(sansAccent(v.cherche))).length;
+    modifier([{ action: existe ? "remplacer" : "ajouter", chemin: ["regles"], valeur: { id: r.id || nouvelId(), ...v } }], `Règle « ${v.cherche} » (${n} paiement(s))`);
+    toast(`${n} paiement(s) reconnu(s)`);
+  }, existe ? { supprimer: "Supprimer", surSupprimer: () => modifier([{ action: "supprimer", chemin: ["regles"], id: r.id }], "Règle supprimée") } : {});
+}
+function formulaireCredit(i, j) {
+  const b = S.cfg.biens[i];
+  const c = j == null ? {} : b.credits[j];
+  formulaire(j == null ? "Nouveau crédit" : "Modifier le crédit", [
+    { id: "nom", label: "Nom", valeur: c.nom, requis: true },
+    { id: "cherche", label: "Reconnaître les prélèvements par", valeur: c.cherche, aide: "Numéro du crédit ou nom tel qu'il apparaît en banque" },
+    { id: "mensualite", label: "Mensualité prévue", type: "number", valeur: c.mensualite },
+    { id: "capital_restant", label: "Capital restant dû", type: "number", valeur: c.capital_restant },
+    { id: "fin", label: "Fin du crédit", valeur: c.fin },
+    { id: "note", label: "Remarque", valeur: c.note },
+  ], (v) => {
+    const l = [...(b.credits || [])];
+    if (j == null) l.push(v); else l[j] = { ...c, ...v };
+    modifier([{ action: "definir", chemin: ["biens", i, "credits"], valeur: l }], `Crédit ${v.nom}`);
+  }, j == null ? {} : { supprimer: "Supprimer", surSupprimer: () => { const l = [...b.credits]; l.splice(j, 1); modifier([{ action: "definir", chemin: ["biens", i, "credits"], valeur: l }], "Crédit supprimé"); } });
+}
+function formulaireTravaux(t = {}) {
+  const existe = !!t.id;
+  formulaire(existe ? "Modifier les travaux" : "Nouveaux travaux", [
+    { id: "bien", label: "Bien", type: "select", options: S.cfg.biens.map((b) => [b.id, b.nom]), valeur: t.bien },
+    { id: "date", label: "Date", type: "date", valeur: t.date },
+    { id: "libelle", label: "Quoi", valeur: t.libelle, requis: true },
+    { id: "fournisseur", label: "Entreprise", valeur: t.fournisseur },
+    { id: "montant", label: "Montant", type: "number", valeur: t.montant },
+    { id: "statut", label: "Statut", type: "select", options: ["Devis", "Commandé", "En cours", "Terminé", "Payé", "Litige"], valeur: t.statut },
+    { id: "note", label: "Note", type: "textarea", valeur: t.note },
+  ], (v) => modifier([{ action: existe ? "remplacer" : "ajouter", chemin: ["travaux"], valeur: { id: t.id || nouvelId(), ...v } }], `Travaux ${v.libelle}`),
+  existe ? { supprimer: "Supprimer", surSupprimer: () => modifier([{ action: "supprimer", chemin: ["travaux"], id: t.id }], "Travaux supprimés") } : {});
+}
+
+// Tirer vers le bas pour actualiser (GSM)
+let y0 = null;
+window.addEventListener("touchstart", (e) => { y0 = window.scrollY === 0 ? e.touches[0].clientY : null; }, { passive: true });
+window.addEventListener("touchend", (e) => { if (y0 != null && e.changedTouches[0].clientY - y0 > 120 && S.res) ACTIONS.recharger(); y0 = null; });
