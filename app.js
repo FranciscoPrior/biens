@@ -1,7 +1,7 @@
 // Application « Biens » : locataires, loyers, charges, biens et crédits.
 // Les données arrivent chiffrées depuis le PC (GitHub privé), sont déchiffrées ici avec le code secret,
 // et chaque modification est renvoyée chiffrée ; le PC l'applique à son prochain allumage (ou toutes les 30 min).
-import { calculer, decompte, appliquerChangement, eur, dateFr, nomMois, MOIS, ajoutJours, ajoutMois, joursEntre, aujourdhui, nouvelId, sansAccent, r2 } from "./calcul.js";
+import { calculer, decompte, appliquerChangement, eur, dateFr, nomMois, MOIS, ajoutJours, ajoutMois, joursEntre, aujourdhui, nouvelId, sansAccent, r2, regleCorrespond } from "./calcul.js";
 import { chiffrer, dechiffrer } from "./crypto.js";
 import { DepotGitHub, DepotLocal } from "./stockage.js";
 
@@ -274,6 +274,8 @@ function vueFiche() {
     ${b.avance > 0 ? `<p class="gris">Payé d'avance : ${eur(b.avance)}</p>` : ""}</div>` : ""}
   <div class="carte"><div class="ligne"><h3 style="margin:0">Sommes dues en plus du loyer</h3><button class="btn petit" data-a="ajouterDette">+ Ajouter</button></div>
     ${(bl.dettes_extra || []).length ? `<table>${(b.dettes.length ? b.dettes : bl.dettes_extra).map((d, i) => `<tr><td>${h(d.libelle)}<div class="gris petit">échéance ${dateFr(d.echeance)}</div></td><td class="n">${eur(d.montant)}${d.reste != null ? `<div class="petit ${d.reste > 0 ? "neg" : "pos"}">${d.reste > 0 ? "reste " + eur(d.reste) : "payé"}</div>` : ""}</td><td class="n"><button class="btn petit" data-a="supprDette" data-x="${i}">✕</button></td></tr>`).join("")}</table>` : `<p class="gris">Aucune (régularisation de charges, dégâts…).</p>`}</div>
+  <div class="carte"><div class="ligne"><h3 style="margin:0">Frais à sa seule charge</h3><button class="btn petit" data-a="ajouterFraisInd">+ Ajouter</button></div>
+    ${(() => { const l = S.cfg.frais_individuels.filter((x) => x.locataire === S.fiche); return l.length ? `<table>${l.map((x) => `<tr><td>${h(x.libelle)}<div class="gris petit">retiré de « ${h(x.poste)} » · depuis le ${dateFr(x.depuis)}${x.jusqua ? " jusqu'au " + dateFr(x.jusqua) : ""}</div></td><td class="n">${eur(+x.mensuel)} / mois</td><td class="n"><button class="btn petit" data-a="supprFraisInd" data-x="${h(x.id)}">✕</button></td></tr>`).join("")}</table>` : `<p class="gris">Aucun. Ex. une option TV demandée par ce locataire : elle sera retirée du poste commun et comptée seulement pour lui dans le décompte.</p>`; })()}</div>
   <div class="carte"><div class="ligne"><h3 style="margin:0">Échéances</h3><button class="btn petit" data-a="ajouterEcheance">+ Ajouter</button></div>
     ${(bl.echeances || []).length ? `<table>${bl.echeances.map((e, i) => `<tr><td>${dateFr(e.date)}</td><td>${h(e.libelle)}</td><td class="n"><button class="btn petit" data-a="supprEcheance" data-x="${i}">✕</button></td></tr>`).join("")}</table>` : `<p class="gris">Aucune.</p>`}</div>
   <div class="carte"><div class="ligne"><h3 style="margin:0">Paiements</h3><button class="btn petit" data-a="ajouterPaiement">+ Paiement hors banque</button></div>
@@ -331,7 +333,7 @@ function fournisseursAAttribuer() {
     if (o.montant >= 0 || o.date < depuis || !o.contrepartie.trim()) continue;
     if (o.cpte && mesComptes.has(o.cpte)) continue;
     if (/carburant|bancontact|mastercard|visa/.test(o.texte)) continue; // achats par carte : pas des factures de bien
-    if (S.cfg.regles.some((r) => r.cherche && o.texte.includes(sansAccent(r.cherche)))) continue;
+    if (S.cfg.regles.some((r) => regleCorrespond(r, o))) continue;
     const k = o.contrepartie.trim().replace(/\s+/g, " ");
     const kk = sansAccent(k);
     if (perso.has(kk) || noms.some((n) => kk.includes(n)) || locs.some((n) => n.split(" ").every((m) => kk.includes(m))) || /compte courant|compte epargne|epargne/.test(kk)) continue;
@@ -567,6 +569,14 @@ const ACTIONS = {
     { id: "echeance", label: "À payer pour le", type: "date", valeur: ajoutJours(S.res.AUJ, 14), requis: true },
   ], (v) => modifier([{ action: "definir", chemin: ["baux", S.fiche, "dettes_extra"], valeur: [...(S.cfg.baux[S.fiche].dettes_extra || []), v] }], `Somme due ${S.fiche}`)),
   supprDette: (i) => { if (!confirm("Retirer cette somme due ?")) return; const l = [...S.cfg.baux[S.fiche].dettes_extra]; l.splice(+i, 1); modifier([{ action: "definir", chemin: ["baux", S.fiche, "dettes_extra"], valeur: l }], `Somme due retirée ${S.fiche}`); },
+  ajouterFraisInd: () => formulaire("Frais à sa seule charge", [
+    { id: "libelle", label: "Libellé", valeur: "Option TV", requis: true },
+    { id: "mensuel", label: "Montant par mois", type: "number", requis: true },
+    { id: "poste", label: "Compris dans la facture du poste", type: "select", options: S.cfg.postes.filter((p) => p.recuperable).map((p) => p.nom), valeur: "Télécom (internet)" },
+    { id: "depuis", label: "Depuis le", type: "date", valeur: S.cfg.baux[S.fiche].debut, requis: true },
+    { id: "jusqua", label: "Jusqu'au (vide = toujours)", type: "date" },
+  ], (v) => modifier([{ action: "ajouter", chemin: ["frais_individuels"], valeur: { id: nouvelId(), locataire: S.fiche, ...v } }], `Frais à charge de ${S.fiche} : ${v.libelle}`)),
+  supprFraisInd: (id) => { if (!confirm("Retirer ces frais ?")) return; modifier([{ action: "supprimer", chemin: ["frais_individuels"], id }], "Frais individuels retirés"); },
   ajouterEcheance: () => formulaire("Nouvelle échéance", [
     { id: "date", label: "Date", type: "date", requis: true }, { id: "libelle", label: "Quoi", requis: true },
   ], (v) => modifier([{ action: "definir", chemin: ["baux", S.fiche, "echeances"], valeur: [...(S.cfg.baux[S.fiche].echeances || []), v].sort((a, b) => a.date.localeCompare(b.date)) }], `Échéance ${S.fiche}`)),
@@ -677,7 +687,7 @@ const ACTIONS = {
       { id: "email", label: "E-mail des alertes", type: "email", valeur: a.email },
       { id: "jour_limite_loyer", label: "Loyer en retard après le (jour du mois)", type: "number", valeur: a.jour_limite_loyer },
       { id: "jours_avant_fin_bail", label: "Signaler la fin d'un bail (jours avant)", type: "number", valeur: a.jours_avant_fin_bail },
-      { id: "jours_avant_indexation", label: "Signaler l'anniversaire (indexation), jours avant", type: "number", valeur: a.jours_avant_indexation },
+      { id: "jours_avant_indexation", label: "Signaler l'anniversaire (indexation), jours avant (0 = jamais)", type: "number", valeur: a.jours_avant_indexation },
       { id: "jours_avant_echeance", label: "Signaler échéances et rappels (jours avant)", type: "number", valeur: a.jours_avant_echeance },
     ], (v) => modifier([{ action: "definir", chemin: ["alertes"], valeur: { ...a, ...v } }], "Alertes modifiées"));
   },
