@@ -774,3 +774,9 @@ let y0 = null;
 window.addEventListener("touchstart", (e) => { y0 = window.scrollY === 0 ? e.touches[0].clientY : null; }, { passive: true });
 window.addEventListener("touchend", (e) => { if (y0 != null && e.changedTouches[0].clientY - y0 > 120 && S.res) ACTIONS.recharger(); y0 = null; });
 Object.assign(ACTIONS, actionsBureau(S, { rendre, toast }));
+ACTIONS.ecrireDirecteur = () => formulaire("Écrire au directeur", [
+  { id: "texte", label: "Ton message", type: "textarea", requis: true, aide: "Une info (« j'ai payé 1 000 € à Luc »), une question ou une consigne. Le directeur la lit chaque matin et la transmet à l'employé concerné. Rien n'est envoyé à personne sans ton accord." },
+], (v) => {
+  if (!Array.isArray(S.cfg.messages_directeur)) S.cfg.messages_directeur = [];
+  modifier([{ action: "ajouter", chemin: ["messages_directeur"], valeur: { id: nouvelId(), date: new Date().toISOString().slice(0, 16).replace("T", " "), texte: v.texte, statut: "nouveau" } }], "Message au directeur");
+}, { valider: "Envoyer au directeur" });
