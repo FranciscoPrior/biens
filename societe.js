@@ -43,7 +43,8 @@ export function societe(S) {
     if (loues.length) {
       const cf = loues.reduce((t, b) => t + (b.cashflow || 0), 0);
       const futur = cf + prep.reduce((t, b) => t + (b.cashflow || 0) + (+b.location.loyer_vise || 0), 0);
-      dit("comptable", "directeur", `Cash-flow des biens loués : ${cf >= 0 ? "+" : ""}${eur(Math.round(cf))}/mois après crédits et charges.` + (prep.length ? ` Quand ${prep.map((b) => b.nom.split(" – ")[0]).join(" et ")} sera loué au loyer visé, il passera à ${futur >= 0 ? "+" : ""}${eur(Math.round(futur))}/mois.` : ""), cf >= 0 ? "" : "orange");
+      const hausse = R.biens.flatMap((b) => b.credits || []).reduce((t, c) => t + (c.mensualite_pleine > (c.mensualite || 0) ? c.mensualite_pleine - (c.mensualite || 0) : 0), 0);
+      dit("comptable", "directeur", `Cash-flow des biens loués : ${cf >= 0 ? "+" : ""}${eur(Math.round(cf))}/mois après crédits et charges.` + (prep.length ? ` Quand ${prep.map((b) => b.nom.split(" – ")[0]).join(" et ")} sera loué au loyer visé, il passera à ${futur >= 0 ? "+" : ""}${eur(Math.round(futur))}/mois.` + (hausse > 0 ? ` Attention : à la fin des différés de crédit, les mensualités augmenteront d'environ ${eur(Math.round(hausse))}/mois, soit ${futur - hausse >= 0 ? "+" : ""}${eur(Math.round(futur - hausse))}/mois quand les crédits seront en remboursement complet.` : "") : ""), cf >= 0 ? "" : "orange");
     }
   }
 
