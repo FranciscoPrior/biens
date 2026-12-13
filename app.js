@@ -274,10 +274,10 @@ function heroAccueil(R, t) {
     <div class="graphe"><div class="ligne"><small>Loyers encaissés · 12 mois</small><small>moy. ${eur(Math.round(moy))}/mois</small></div>
     <svg viewBox="0 0 ${W} ${H + 16}" preserveAspectRatio="none"><defs><linearGradient id="gA" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#b18cff"/><stop offset="1" stop-color="#7c9cff"/></linearGradient></defs>${barres}${lettres}</svg></div></div>
   <div class="tuiles">
-    <div class="tuile"><small>Cash-flow / mois</small><strong class="${t.cashflowLocatif >= 0 ? "pos" : "neg"}">${eur(t.cashflowLocatif)}</strong></div>
-    <div class="tuile"><small>Arriérés</small><strong class="${t.arriere ? "neg" : "pos"}">${eur(t.arriere)}</strong></div>
-    <div class="tuile"><small>Loyers attendus / mois</small><strong>${eur(t.attendu)}</strong></div>
-    <div class="tuile"><small>Crédits / mois</small><strong>${eur(t.credits)}</strong></div>
+    <div class="tuile cliquable" data-a="seg" data-x="biens"><small>Cash-flow / mois</small><strong class="${t.cashflowLocatif >= 0 ? "pos" : "neg"}">${eur(t.cashflowLocatif)}</strong></div>
+    <div class="tuile cliquable" data-a="seg" data-x="locataires"><small>Arriérés</small><strong class="${t.arriere ? "neg" : "pos"}">${eur(t.arriere)}</strong></div>
+    <div class="tuile cliquable" data-a="seg" data-x="locataires"><small>Loyers attendus / mois</small><strong>${eur(t.attendu)}</strong></div>
+    <div class="tuile cliquable" data-a="seg" data-x="biens"><small>Crédits / mois</small><strong>${eur(t.credits)}</strong></div>
   </div>`;
 }
 function vueAccueil() {
@@ -302,6 +302,15 @@ function avatar(nom, taille = 40) {
   let k = 0; for (const c of n) k = (k * 31 + c.charCodeAt(0)) % 997;
   return `<span class="av" style="width:${taille}px;height:${taille}px;font-size:${Math.round(taille * 0.38)}px;background:${COUL_AV[k % COUL_AV.length]}">${h(ini)}</span>`;
 }
+function graphePaiements(b) {
+  const m = b.mois.slice(-12); if (m.length < 2) return "";
+  const W = 300, H = 64, bw = W / m.length, max = Math.max(...m.map((x) => Math.max(x.du, x.recu)), 1);
+  const barres = m.map((x, i) => { const hd = Math.round(x.du / max * (H - 4)), hr = Math.round(Math.min(x.recu, max) / max * (H - 4)), X = i * bw + bw * 0.2, w = bw * 0.6;
+    return `<rect x="${X.toFixed(1)}" y="${H - hd}" width="${w.toFixed(1)}" height="${hd}" rx="3" fill="rgba(255,255,255,.07)"/><rect x="${X.toFixed(1)}" y="${H - hr}" width="${w.toFixed(1)}" height="${hr}" rx="3" fill="${x.statut === "paye" ? "#3ddc97" : "#ff6b6b"}"/>`; }).join("");
+  const lettres = m.map((x, i) => `<text x="${(i * bw + bw / 2).toFixed(1)}" y="${H + 12}" text-anchor="middle" font-size="9" fill="#6f7586">${"JFMAMJJASOND"[+x.mois.slice(5) - 1]}</text>`).join("");
+  const du = m.reduce((t, x) => t + x.du, 0), recu = m.reduce((t, x) => t + x.recu, 0);
+  return `<div class="graphe" style="margin:10px 0 6px"><div class="ligne"><small>Payé sur ${m.length} mois</small><small>${eur(recu)} / ${eur(du)}</small></div><svg viewBox="0 0 ${W} ${H + 14}" preserveAspectRatio="none" style="width:100%;height:78px">${barres}${lettres}</svg></div>`;
+}
 function score(b) {
   const m = b.mois.slice(-12).filter((x) => x.du > 0); if (!m.length) return "";
   const p = Math.round(100 * m.filter((x) => x.statut === "paye").length / m.length);
@@ -325,7 +334,7 @@ function vueFiche() {
   const ev = S.cfg.evenements.filter((e) => e.locataire === b.nom).sort((x, y) => y.date.localeCompare(x.date));
   const jours = bl.fin ? joursEntre(S.res.AUJ, bl.fin) : null;
   return `<p><a href="#" data-a="retourLoc">← Locataires</a></p>
-  <div class="carte"><div class="loc-tete">${avatar(b.nom, 56)}<div class="loc-qui"><h2 style="margin:0">${h(b.nom)}</h2><div class="gris petit">${h(bl.chambre)}</div></div>${score(b)}</div><div style="margin:8px 0">${etatBail(b)}</div>
+  <div class="carte"><div class="loc-tete">${avatar(b.nom, 56)}<div class="loc-qui"><h2 style="margin:0">${h(b.nom)}</h2><div class="gris petit">${h(bl.chambre)}</div></div>${score(b)}</div><div style="margin:8px 0">${etatBail(b)}</div>${graphePaiements(b)}
     <dl>
       <dt>Chambre</dt><dd>${h(bl.chambre)}</dd>
       <dt>Bail</dt><dd>${dateFr(bl.debut)} → ${dateFr(bl.fin)}${jours != null && jours >= 0 && !b.termine ? ` <span class="gris">(${jours} j)</span>` : ""}${bl.fin_a_confirmer ? ' <span class="badge orange">à confirmer</span>' : ""}</dd>
