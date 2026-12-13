@@ -145,22 +145,22 @@ export function vueSociete(S) {
     chasseur: "Cherche chaque matin des biens à acheter (Immoweb, Biddit) selon ta stratégie et te signale les bonnes affaires.",
     location: "Prépare les mises en location : annonces, photos, candidats, chambres à relouer.",
   };
-  const sous = S.ssoc || "jour";
-  const seg = `<div class="segments">${[["jour", "Aujourd'hui"], ["equipe", "Équipe"], ["dossiers", "Dossiers"], ["finances", "Finances"]].map(([v, l]) => `<button class="${v === sous ? "actif" : ""}" data-a="segSoc" data-x="${v}">${l}</button>`).join("")}</div>`;
+  const sous = S.ssoc || "equipe";
+  const travaille = (a) => a === "archiviste" ? (E.archiviste?.date || "") >= R.AUJ : a === "chasseur" ? (E.chasseur?.date || "") >= R.AUJ : true;
+  const seg = `<div class="segments">${[["equipe", "Le bureau"], ["jour", "Aujourd'hui"], ["dossiers", "Dossiers"], ["finances", "Finances"]].map(([v, l]) => `<button class="${v === sous ? "actif" : ""}" data-a="segSoc" data-x="${v}">${l}</button>`).join("")}</div>`;
   const consignes = (a) => (S.cfg.messages_directeur || []).filter((m) => m.destinataire === a).sort((x, y) => y.date.localeCompare(x.date)).slice(0, 5);
   const etatMsg = { nouveau: ["orange", "en attente"], lu: ["bleu", "en cours"], fait: ["vert", "fait"] };
   if (sous === "equipe" && S.agent) {
     const a = S.agent, mm = msgs.filter((x) => x.de === a || x.a === a), cc = consignes(a);
     const extra = { location: R.biens.filter((b) => b.location && !b.loue).map(blocLocation).join("") + blocChambres(S), comptable: blocAbonnements(S), secretaire: blocSuivis(S) + blocProcedures(S) }[a] || "";
     return seg + `<p><a href="#" data-a="voirAgent">← Équipe</a></p>
-    <div class="carte"><div class="agent" style="padding:0;border:0"><span class="ico">${icone(a)}</span><div class="qui"><b style="font-size:18px">${NOMS[a]}</b><span class="gris petit">${etat[a]}</span></div></div>
+    <div class="carte fiche-agent">${personnage(a, travaille(a))}<div class="ligne"><div><b style="font-size:20px">${PERSOS[a].prenom}</b> <span class="gris">· ${NOMS[a]}</span></div><span class="badge ${travaille(a) ? "vert" : "gris"}">${travaille(a) ? "au travail" : "en pause"}</span></div><div class="gris petit">${etat[a]}</div>
     <p style="margin:12px 0 0">${DESCR[a]}</p><div class="boutons"><button class="btn principal" data-a="consigneAgent" data-x="${a}">Donner une consigne</button></div></div>
     <h2>Tes consignes</h2>${cc.length ? `<div class="equipe">${cc.map((m) => { const [c, t] = etatMsg[m.statut] || etatMsg.nouveau; return `<div class="agent"><div class="qui"><span>${h(m.texte)}</span><span class="gris petit">${h(m.date)}${m.reponse ? " · " + h(m.reponse) : ""}</span></div><span class="badge ${c}">${t}</span></div>`; }).join("")}</div>` : `<p class="gris petit">Aucune consigne pour l'instant.</p>`}
     <h2>Ce qu'il dit</h2>${mm.length ? `<div class="equipe">${mm.map((x) => `<div class="agent"><div class="qui"><span class="gris petit">${NOMS[x.de] || x.de} → ${NOMS[x.a] || x.a}</span><span>${h(x.texte)}</span></div></div>`).join("")}</div>` : `<p class="gris petit">Rien à signaler aujourd'hui.</p>`}
     ${extra}`;
   }
-  if (sous === "equipe") return seg + `<div class="equipe">${["directeur", "comptable", "secretaire", "archiviste", "chasseur", "location"].map((a) => carte(a).replace('<div class="agent">', `<div class="agent cliquable" data-a="voirAgent" data-x="${a}">`).replace(/<\/div>$/, '<span class="chevron">›</span></div>')).join("")}</div>
-    <p class="gris petit">Touche un agent pour voir ce qu'il fait et lui donner une consigne. Les agents ne contactent personne et ne paient rien : tout ce qui sort de la société passe par toi.</p>`;
+  if (sous === "equipe") return seg + bureauVivant(S, msgs, etat, travaille) + `<p class="gris petit" style="text-align:center">Touche un employé pour voir son travail et lui donner une consigne.</p>` + filActivite(S, msgs);
   if (sous === "dossiers") {
     const d = blocProcedures(S) + R.biens.filter((b) => b.location && !b.loue).map(blocLocation).join("") + blocChambres(S) + blocSuivis(S);
     return seg + (d.trim() ? d : `<p class="gris">Aucun dossier en cours.</p>`);
@@ -362,4 +362,90 @@ function blocAbonnements(S) {
   ${L.map((a) => `<tr><td>${h(a.nom.split(" – ")[0])} · ${h(a.poste)}<div class="gris petit">${h(a.fournisseur)} · ~${eur(a.mois)}/mois${a.parLocataires ? " · payé par les locataires" : a.refacture ? ` · hors ${eur(a.refacture)} refacturés au locataire` : ""}</div></td><td class="n">${eur(a.recent)}</td><td class="n ${a.hausse && !a.parLocataires ? "neg" : ""}">${pc(a.evol6)}${a.hausse && !a.parLocataires ? " ⚠" : ""}</td></tr>`).join("")}
   <tr><td><b>Total</b></td><td class="n"><b>${eur(tot)}</b></td><td></td></tr></table></div>
   <p class="gris petit">Tendance : 6 derniers mois comparés aux mêmes 6 mois de l'an passé, d'après les paiements reconnus, remboursements du fournisseur déduits. ⚠ = hausse de plus de 15 % : le Comptable te propose quoi faire dans ses messages.</p></div>`;
+}
+
+// ---------- Le bureau : les employés dessinés et animés ----------
+const PERSOS = {
+  directeur: { prenom: "Marc", peau: "#e8b896", cheveux: "#3b2a20", habit: "#7c9cff", coiffure: "court", accessoire: "tel" },
+  comptable: { prenom: "Claire", peau: "#f1c7a5", cheveux: "#a0522d", habit: "#3ddc97", coiffure: "chignon", accessoire: "calc" },
+  secretaire: { prenom: "Inès", peau: "#c98e68", cheveux: "#1d1512", habit: "#ff8fab", coiffure: "long", accessoire: "lettre" },
+  archiviste: { prenom: "Paul", peau: "#f0c8a8", cheveux: "#9aa0a8", habit: "#f5b75b", coiffure: "barbe", accessoire: "dossiers" },
+  chasseur: { prenom: "Yanis", peau: "#8d5a3b", cheveux: "#120c0a", habit: "#b18cff", coiffure: "boucles", accessoire: "loupe" },
+  location: { prenom: "Léa", peau: "#f3d0b5", cheveux: "#e0b45a", habit: "#5fd3f3", coiffure: "queue", accessoire: "cle" },
+};
+const ACTIVITE = {
+  directeur: "Prépare la note du matin", comptable: "Pointe les loyers et les factures", secretaire: "Relit les courriers en attente",
+  archiviste: "Classe les documents", chasseur: "Épluche les annonces du jour", location: "Prépare les mises en location",
+};
+function cheveux(p) {
+  const c = p.cheveux;
+  switch (p.coiffure) {
+    case "chignon": return `<circle cx="80" cy="30" r="7" fill="${c}"/><path d="M66 46c0-10 6-16 14-16s14 6 14 16c-3-6-8-8-14-8s-11 2-14 8z" fill="${c}"/>`;
+    case "long": return `<path d="M66 45c0-10 6-15 14-15s14 5 14 15c-2-5-7-7-14-7s-12 2-14 7z" fill="${c}"/>`;
+    case "barbe": return `<path d="M68 42c1-8 6-11 12-11s11 3 12 11c-3-3-7-4-12-4s-9 1-12 4z" fill="${c}"/><path d="M69 52c2 10 7 13 11 13s9-3 11-13c-2 4-6 5-11 5s-9-1-11-5z" fill="${c}"/>`;
+    case "boucles": return `<g fill="${c}"><circle cx="70" cy="40" r="5"/><circle cx="76" cy="34" r="5.5"/><circle cx="84" cy="34" r="5.5"/><circle cx="90" cy="40" r="5"/><circle cx="80" cy="32" r="5"/></g>`;
+    case "queue": return `<path d="M66 46c0-10 6-16 14-16s14 6 14 16c-3-6-8-8-14-8s-11 2-14 8z" fill="${c}"/><path class="queue" d="M93 40c6 2 8 9 5 16-1-6-3-9-6-11z" fill="${c}"/>`;
+    default: return `<path d="M66 45c0-10 6-15 14-15s14 5 14 15c-2-5-7-7-14-7s-12 2-14 7z" fill="${c}"/>`;
+  }
+}
+function objet(type) {
+  switch (type) {
+    case "calc": return `<g transform="translate(112 74)"><rect width="14" height="17" rx="2" fill="#2b3245" stroke="#3d4559"/><rect x="2" y="2" width="10" height="4" rx="1" fill="#3ddc97" class="ecran-calc"/><g fill="#5b6478"><rect x="2" y="8" width="3" height="3" rx=".6"/><rect x="6" y="8" width="3" height="3" rx=".6"/><rect x="10" y="8" width="2.5" height="3" rx=".6"/><rect x="2" y="12" width="3" height="3" rx=".6"/><rect x="6" y="12" width="3" height="3" rx=".6"/></g></g>`;
+    case "lettre": return `<g class="vole" transform="translate(112 70)"><rect width="18" height="12" rx="2" fill="#eceef3"/><path d="M0 1l9 6 9-6" stroke="#8b91a1" fill="none" stroke-width="1.3"/></g>`;
+    case "dossiers": return `<g transform="translate(110 66)"><rect y="12" width="20" height="5" rx="1" fill="#f5b75b"/><rect x="1" y="7" width="19" height="5" rx="1" fill="#7c9cff"/><rect x="2" y="2" width="17" height="5" rx="1" fill="#3ddc97" class="tiroir"/></g>`;
+    case "loupe": return `<g class="balaie" transform="translate(116 72)"><circle r="6" fill="rgba(124,156,255,.18)" stroke="#b18cff" stroke-width="2"/><path d="M4 4l6 6" stroke="#b18cff" stroke-width="2.5" stroke-linecap="round"/></g>`;
+    case "cle": return `<g class="balance" transform="translate(118 70)"><circle r="4.5" fill="none" stroke="#f5b75b" stroke-width="2"/><path d="M0 4.5v11M0 11h3M0 14h3" stroke="#f5b75b" stroke-width="2" stroke-linecap="round"/></g>`;
+    default: return `<g transform="translate(112 64)"><rect width="9" height="16" rx="2" fill="#2b3245" stroke="#3d4559"/><rect x="1.5" y="2" width="6" height="10" rx="1" fill="#7c9cff" class="ecran-tel"/></g>`;
+  }
+}
+function personnage(a, actif) {
+  const p = PERSOS[a];
+  return `<svg class="scene${actif ? " actif" : ""}" viewBox="0 0 160 112" aria-hidden="true">
+    <ellipse cx="80" cy="104" rx="62" ry="5" fill="rgba(0,0,0,.35)"/>
+    <rect x="60" y="40" width="40" height="44" rx="10" fill="#1f2433"/>
+    <g class="respire">
+      <path d="M58 92c0-17 10-27 22-27s22 10 22 27z" fill="${p.habit}"/>
+      <path d="M74 66l6 7 6-7" fill="none" stroke="rgba(0,0,0,.18)" stroke-width="2"/>
+      <rect x="76" y="56" width="8" height="10" rx="3" fill="${p.peau}"/>
+      <g class="tete">
+        ${p.coiffure === "long" ? `<path d="M64 46c0-11 7-17 16-17s16 6 16 17v22c0 3-2 4-5 4H69c-3 0-5-1-5-4z" fill="${p.cheveux}"/>` : ""}
+        <circle cx="80" cy="47" r="13" fill="${p.peau}"/>
+        ${cheveux(p)}
+        <g class="yeux" fill="#1c1c22"><circle cx="75.5" cy="48" r="1.6"/><circle cx="84.5" cy="48" r="1.6"/></g>
+        <path d="M76.5 53.5q3.5 2.5 7 0" stroke="#7a4a3a" stroke-width="1.3" fill="none" stroke-linecap="round"/>
+        <ellipse class="lueur" cx="80" cy="50" rx="13" ry="12" fill="#7c9cff" opacity="0"/>
+      </g>
+    </g>
+    <rect x="18" y="84" width="124" height="7" rx="3" fill="#2a3142"/>
+    <rect x="26" y="91" width="4" height="13" rx="1.5" fill="#222839"/><rect x="130" y="91" width="4" height="13" rx="1.5" fill="#222839"/>
+    <g class="bras-g"><rect x="60" y="78" width="13" height="7" rx="3.5" fill="${p.habit}"/><circle cx="72" cy="81.5" r="3.4" fill="${p.peau}"/></g>
+    <g class="bras-d"><rect x="87" y="78" width="13" height="7" rx="3.5" fill="${p.habit}"/><circle cx="88" cy="81.5" r="3.4" fill="${p.peau}"/></g>
+    <path d="M62 84h36l-3-16H65z" fill="#323a4e"/><circle class="logo" cx="80" cy="76" r="2" fill="#7c9cff"/>
+    <g transform="translate(30 72)"><rect width="10" height="12" rx="2" fill="#eceef3"/><path d="M10 3h2a3 3 0 0 1 0 6h-2" stroke="#eceef3" stroke-width="1.6" fill="none"/>
+      <path class="vapeur" d="M3 -2c-2-3 2-4 0-7M7 -2c-2-3 2-4 0-7" stroke="#8b91a1" stroke-width="1.2" fill="none" stroke-linecap="round"/></g>
+    ${objet(p.accessoire)}
+  </svg>`;
+}
+function bureauVivant(S, msgs, etat, aujourdhuiTravaille) {
+  const ordre = ["comptable", "secretaire", "archiviste", "chasseur", "location"];
+  const tache = (a) => { const m = msgs.find((x) => x.de === a); return m ? m.texte : ACTIVITE[a]; };
+  const poste = (a, grand) => {
+    const actif = aujourdhuiTravaille(a), p = PERSOS[a];
+    return `<div class="poste${grand ? " grand" : ""}${actif ? "" : " pause"} cliquable" data-a="voirAgent" data-x="${a}">
+      ${personnage(a, actif)}
+      <div class="bulle"><span class="statut ${actif ? "on" : ""}"></span><span>${h(actif ? tache(a) : "En pause · " + etat[a])}</span></div>
+      <div class="nom"><b>${p.prenom}</b><span>${NOMS[a]}</span></div>
+    </div>`;
+  };
+  return `<div class="open-space">
+    <div class="bureau-dir">${poste("directeur", true)}</div>
+    <div class="postes">${ordre.map((a) => poste(a)).join("")}</div>
+  </div>`;
+}
+function filActivite(S, msgs) {
+  const L = msgs.slice(0, 8);
+  if (!L.length) return "";
+  return `<h2>En direct</h2><div class="fil">${L.map((m, i) => { const p = PERSOS[m.de]; return `<div class="evt" style="animation-delay:${i * 120}ms">
+    <span class="pastille-av" style="background:${p ? p.habit : "#8b91a1"}">${p ? p.prenom[0] : "•"}</span>
+    <div><div class="petit gris">${p ? p.prenom : NOMS[m.de] || m.de} → ${PERSOS[m.a]?.prenom || NOMS[m.a] || m.a}</div><div>${h(m.texte)}</div></div></div>`; }).join("")}</div>`;
 }
