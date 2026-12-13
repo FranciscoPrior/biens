@@ -306,7 +306,7 @@ function vueFiche() {
   <div class="carte"><div class="ligne"><h3 style="margin:0">Paiements</h3><button class="btn petit" data-a="ajouterPaiement">+ Paiement hors banque</button></div>
     <div class="tableau"><table>${b.paiements.slice(0, 40).map((p) => `<tr><td>${dateFr(p.date)}</td><td>${{ loyer: "Loyer", caution: "Caution", regul: "Régul. charges", autre: "Autre" }[p.type] || h(p.type)}${p.source === "manuel" ? ` <span class="badge bleu">saisi</span>` : ""}<div class="gris petit">${h(p.note || "")}</div></td><td class="n">${eur(p.montant)}</td><td class="n">${p.source === "manuel" ? `<button class="btn petit" data-a="supprPaiement" data-x="${h(p.id)}">✕</button>` : ""}</td></tr>`).join("") || `<tr><td class="gris">Aucun paiement vu.</td></tr>`}</table></div></div>
   <div class="carte"><div class="ligne"><h3 style="margin:0">Suivi</h3><button class="btn petit" data-a="ajouterEvenement" data-x="${h(b.nom)}">+ Noter</button></div>
-    ${ev.length ? `<table>${ev.map((e) => ligneEvenement(e, false)).join("")}</table>` : `<p class="gris">Rien de noté (appel, message, courrier envoyé, visite…).</p>`}</div>`;
+    ${ev.length ? `<div class="tl">${ev.map((e) => ligneEvenement(e, false)).join("")}</div>` : `<p class="gris">Rien de noté (appel, message, courrier envoyé, visite…).</p>`}</div>`;
 }
 
 // ---------- Charges ----------
@@ -472,15 +472,19 @@ function travauxBien(id) {
 
 // ---------- Suivi ----------
 function ligneEvenement(e, avecNom = true) {
-  return `<tr><td>${dateFr(e.date)}</td><td><span class="badge gris">${h(e.type || "Note")}</span>${avecNom && e.locataire ? ` <a href="#" data-a="voirLoc" data-x="${h(e.locataire)}">${h(e.locataire)}</a>` : ""}<div>${h(e.texte)}</div>${e.rappel ? `<div class="petit ${e.fait ? "gris" : "neg"}">Rappel ${dateFr(e.rappel)}${e.fait ? " · fait" : ""}</div>` : ""}</td>
-    <td class="n">${e.rappel && !e.fait ? `<button class="btn petit" data-a="faitEvenement" data-x="${h(e.id)}">Fait</button>` : ""}<button class="btn petit" data-a="modifierEvenement" data-x="${h(e.id)}">✎</button></td></tr>`;
+  const retard = e.rappel && !e.fait && e.rappel < aujourdhui();
+  return `<div class="ev${e.rappel && !e.fait ? " attend" : ""}${retard ? " retard" : ""}"><span class="ev-point"></span><div class="ev-corps">
+    <div class="ev-tete"><span class="gris petit">${dateFr(e.date)}</span><span class="badge gris">${h(e.type || "Note")}</span>${avecNom && e.locataire ? `<a href="#" data-a="voirLoc" data-x="${h(e.locataire)}">${h(e.locataire)}</a>` : ""}</div>
+    <div class="ev-texte">${h(e.texte)}</div>
+    <div class="ev-pied">${e.rappel ? `<span class="petit ${e.fait ? "gris" : retard ? "neg" : "orange-t"}">⏰ Rappel ${dateFr(e.rappel)}${e.fait ? " · fait" : retard ? " · en retard" : ""}</span>` : "<span></span>"}<span>${e.rappel && !e.fait ? `<button class="btn petit" data-a="faitEvenement" data-x="${h(e.id)}">✓ Fait</button>` : ""}<button class="btn petit" data-a="modifierEvenement" data-x="${h(e.id)}" aria-label="Modifier">✎</button></span></div>
+  </div></div>`;
 }
 function vueSuivi() {
   const ev = [...S.cfg.evenements].sort((a, b) => b.date.localeCompare(a.date));
   const rappels = ev.filter((e) => e.rappel && !e.fait).sort((a, b) => a.rappel.localeCompare(b.rappel));
   return `<div class="ligne"><h2 style="margin-top:4px">Rappels à venir</h2><button class="btn principal petit" data-a="ajouterEvenement">+ Noter</button></div>
-  <div class="carte">${rappels.length ? `<table>${rappels.map((e) => ligneEvenement(e)).join("")}</table>` : `<p class="gris">Aucun rappel. Note un appel, une visite ou une chose à faire, avec une date de rappel : elle apparaîtra dans « À faire » et dans l'e-mail du matin.</p>`}</div>
-  <h2>Historique</h2><div class="carte">${ev.length ? `<table>${ev.slice(0, 150).map((e) => ligneEvenement(e)).join("")}</table>` : `<p class="gris">Rien de noté pour l'instant.</p>`}</div>`;
+  <div class="carte">${rappels.length ? `<div class="tl">${rappels.map((e) => ligneEvenement(e)).join("")}</div>` : `<p class="gris">Aucun rappel. Note un appel, une visite ou une chose à faire, avec une date de rappel : elle apparaîtra dans « À faire » et dans l'e-mail du matin.</p>`}</div>
+  <h2>Historique</h2><div class="carte">${ev.length ? `<div class="tl">${ev.slice(0, 150).map((e) => ligneEvenement(e)).join("")}</div>` : `<p class="gris">Rien de noté pour l'instant.</p>`}</div>`;
 }
 
 // ---------- Réglages ----------
