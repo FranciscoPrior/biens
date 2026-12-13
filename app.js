@@ -255,6 +255,12 @@ function agenda(R) {
     return `<div class="ag${a.d < R.AUJ ? " passe" : ""}"><div class="ag-date"><small>${J[dt.getDay()]}</small><b>${dt.getDate()}</b><small>${nomMois(a.d.slice(0, 7)).slice(0, 4)}</small></div>
     <div class="ag-corps"><div class="petit gris">${h(a.k)}${a.x ? " · " + h(a.x) : ""} · ${a.d < R.AUJ ? "en retard" : n === 0 ? "aujourd'hui" : n === 1 ? "demain" : "dans " + n + " j"}</div><div class="ag-t">${h(a.t)}</div></div></div>`; }).join("")}</div>`;
 }
+function salutation() {
+  const d = new Date(), hr = d.getHours(), prenom = String(S.cfg.bailleur?.noms || "").trim().split(/[\s,&]+/)[0] || "";
+  const mot = hr < 5 ? "Bonne nuit" : hr < 12 ? "Bonjour" : hr < 18 ? "Bon après-midi" : "Bonsoir";
+  const jour = d.toLocaleDateString("fr-BE", { weekday: "long", day: "numeric", month: "long" });
+  return `<div class="salut"><b>${mot}${prenom ? " " + h(prenom) : ""}</b><span>${jour}</span></div>`;
+}
 function heroAccueil(R, t) {
   const COUL = ["#7c9cff", "#3ddc97", "#f5b75b", "#b18cff", "#ff8fab"];
   const net = t.valeur - t.capital, biens = R.biens.filter((b) => b.valeur > 0);
@@ -265,7 +271,7 @@ function heroAccueil(R, t) {
   const barres = parMois.map((v, i) => { const hh = Math.max(2, Math.round((v / max) * (H - 6))); return `<rect x="${(i * bw + bw * 0.18).toFixed(1)}" y="${H - hh}" width="${(bw * 0.64).toFixed(1)}" height="${hh}" rx="3" fill="${i === 11 ? "url(#gA)" : "rgba(124,156,255,.35)"}"><title>${nomMois(mois[i])} : ${eur(v)}</title></rect>`; }).join("");
   const lettres = mois.map((m, i) => `<text x="${(i * bw + bw / 2).toFixed(1)}" y="${H + 13}" text-anchor="middle" font-size="9" fill="#6f7586">${"JFMAMJJASOND"[+m.slice(5) - 1]}</text>`).join("");
   const moy = parMois.slice(0, 11).reduce((s, v) => s + v, 0) / 11;
-  return `<div class="hero"><small>Patrimoine net</small><div class="gros">${eur(net)}</div>
+  return `${salutation()}<div class="hero"><small>Patrimoine net</small><div class="gros">${eur(net)}</div>
     <div class="sous">${eur(t.valeur)} de biens · ${eur(t.capital)} de crédits</div>
     ${courbePatrimoine(net)}
     ${tresorerie(net)}
