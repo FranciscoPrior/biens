@@ -413,11 +413,12 @@ function vueBiens() {
       <div><small>Crédits / mois</small><strong>${eur(b.totalCredits)}</strong></div>
       ${b.charges ? `<div><small>Charges estimées</small><strong>${eur(b.charges)}</strong></div>` : ""}
       ${b.chambres.length || b.loyer_prevu ? `<div><small>Cash-flow / mois</small><strong class="${b.cashflow >= 0 ? "pos" : "neg"}">${eur(b.cashflow)}</strong></div>` : ""}
-      ${b.rendementBrut != null ? `<div><small>Rendement brut${b.rendementPrevu ? " prévu" : ""}</small><strong>${pct(b.rendementBrut)}</strong></div>` : ""}
-      <div><small>Valeur</small><strong>${eur(b.valeur)}</strong></div><div><small>Reste dû</small><strong>${eur(b.capital)}</strong></div>
+      ${b.rendementBrut != null ? `<div><small>Rendement brut${b.rendementPrevu ? " prévu" : ""}${b.rendementSurCout ? " (sur le coût)" : ""}</small><strong>${pct(b.rendementBrut)}</strong></div>` : ""}
+      <div><small>Valeur</small><strong>${eur(b.valeur)}</strong><small>${h(b.valeurSource)}</small></div>${b.coutTotal ? `<div><small>Coût total (achat, frais, travaux)</small><strong>${eur(b.coutTotal)}</strong></div><div><small>Plus-value</small><strong class="${b.plusValue >= 0 ? "pos" : "neg"}">${eur(b.plusValue)}</strong></div>` : ""}<div><small>Reste dû</small><strong>${eur(b.capital)}</strong></div>
       ${b.factures12 ? `<div><small>Factures 12 mois</small><strong>${eur(b.factures12)}</strong></div>` : ""}
       ${b.totalTravaux ? `<div><small>Travaux</small><strong>${eur(b.totalTravaux)}</strong></div>` : ""}
     </div>
+    ${b.achat && b.achat.note ? `<p class="gris petit">Achat : ${h(b.achat.note)}</p>` : ""}
     ${b.charges_note ? `<p class="gris petit">${h(b.charges_note)}</p>` : ""}
     ${b.chantier ? blocChantier(b.chantier) : ""}
     <h3>Crédits <button class="btn petit" data-a="ajouterCredit" data-x="${i}">+</button></h3>
