@@ -370,7 +370,7 @@ const PERSOS = {
   comptable: { prenom: "Claire", peau: "#f1c7a5", cheveux: "#a0522d", habit: "#3ddc97", coiffure: "chignon", accessoire: "calc" },
   secretaire: { prenom: "Inès", peau: "#c98e68", cheveux: "#1d1512", habit: "#ff8fab", coiffure: "long", accessoire: "lettre" },
   archiviste: { prenom: "Paul", peau: "#f0c8a8", cheveux: "#9aa0a8", habit: "#f5b75b", coiffure: "barbe", accessoire: "dossiers" },
-  chasseur: { prenom: "Yanis", peau: "#8d5a3b", cheveux: "#120c0a", habit: "#b18cff", coiffure: "boucles", accessoire: "loupe" },
+  chasseur: { prenom: "Thomas", peau: "#8d5a3b", cheveux: "#120c0a", habit: "#b18cff", coiffure: "boucles", accessoire: "loupe" },
   location: { prenom: "Léa", peau: "#f3d0b5", cheveux: "#e0b45a", habit: "#5fd3f3", coiffure: "queue", accessoire: "cle" },
 };
 const ACTIVITE = {
