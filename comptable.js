@@ -78,3 +78,26 @@ export function avisAchat(cap, bien) {
   const cfNouveau = bien.loyer && budget ? Math.round(bien.loyer * (1 - cap.P.part_frais_loyer) - mensualite(Math.max(0, budget - cap.epargneDispo), cap.P)) : null;
   return { ok: !raisons.length, raisons, budget, cfNouveau };
 }
+
+// ---------- Abonnements et contrats (énergie, eau, télécom, assurances) ----------
+// Compare les 12 derniers mois aux 12 mois d'avant, par bien et par poste, à partir des factures reconnues.
+const POSTES_SUIVIS = /^(électricité|gaz|mazout|eau|télécom|assurance)/i;
+const CONSEILS = { "électricité": "comparer les offres sur le comparateur officiel de la CWaPE (compacwape.be) ; un changement de fournisseur est gratuit et sans préavis", gaz: "comparer sur compacwape.be", mazout: "commander par achat groupé (commune ou plateforme) et hors hiver", eau: "vérifier les index et l'absence de fuite (compteur qui tourne robinets fermés)", "télécom": "appeler le service clients pour une offre de fidélité ou comparer sur bestelecomoffer.be (IBPT)", assurance: "demander un devis concurrent ou à ton courtier" };
+export function abonnements(res) {
+  const AUJ = res.AUJ, d1 = new Date(Date.parse(AUJ) - 365 * 864e5).toISOString().slice(0, 10), d0 = new Date(Date.parse(AUJ) - 730 * 864e5).toISOString().slice(0, 10);
+  const g = {};
+  const s6 = new Date(Date.parse(AUJ) - 182 * 864e5).toISOString().slice(0, 10), a6 = new Date(Date.parse(AUJ) - 547 * 864e5).toISOString().slice(0, 10);
+  for (const f of res.factures) {
+    if (!f.poste || !POSTES_SUIVIS.test(f.poste) || /régul/i.test(f.poste) || f.date < d0 || f.date > AUJ) continue;
+    const k = f.bien + "|" + f.poste;
+    const x = (g[k] = g[k] || { bien: f.bien, poste: f.poste, fournisseurs: {}, recent: 0, avant: 0, n: 0, r6: 0, a6: 0 });
+    if (f.date >= s6) x.r6 += f.montant; else if (f.date >= a6 && f.date < d1) x.a6 += f.montant;
+    if (f.date >= d1) { x.recent += f.montant; x.n++; const fo = (f.libelle || "?").split(/[\s-]/)[0].replace(/\W+$/, ""); x.fournisseurs[fo] = (x.fournisseurs[fo] || 0) + f.montant; } else x.avant += f.montant;
+  }
+  return Object.values(g).map((x) => {
+    const cle = Object.keys(CONSEILS).find((c) => x.poste.toLowerCase().startsWith(c));
+    const evol = x.avant > 50 ? (x.recent - x.avant) / x.avant : null, evol6 = x.a6 > 30 ? (x.r6 - x.a6) / x.a6 : null;
+    const nom = res.biens.find((b) => b.id === x.bien)?.nom || x.bien;
+    return { ...x, nom, recent: Math.round(x.recent), avant: Math.round(x.avant), mois: Math.round(x.recent / 12), evol, fournisseur: Object.entries(x.fournisseurs).sort((a, b) => b[1] - a[1])[0]?.[0] || "", conseil: CONSEILS[cle] || "", evol6, hausse: evol6 != null && evol6 > 0.15 && (x.r6 - x.a6) * 2 > 100 };
+  }).filter((x) => x.recent > 0).sort((a, b) => a.nom.localeCompare(b.nom) || b.recent - a.recent);
+}
