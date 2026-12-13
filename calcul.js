@@ -244,6 +244,11 @@ export function calculer(entrees, auj) {
       ajoute(`dette:${b.nom}:${b.dettesDues}`, "orange", `${b.nom} : ${eur(b.dettesDues)} de régularisation de charges non payée.`, null, b.nom);
     }
     b.relocation = loyerRelocation(b.bail, entrees.indices);
+    const signe = b.bail.date_signature || b.bail.debut;
+    if (!b.bail.enregistre && A.enregistrement_depuis && signe >= A.enregistrement_depuis && signe <= AUJ) {
+      const lim = ajoutJours(signe, 60), j = joursEntre(AUJ, lim);
+      ajoute(`enreg:${b.nom}`, j < 0 ? "rouge" : "orange", `Bail de ${b.nom} à enregistrer ${j < 0 ? "(délai de 2 mois dépassé le " + dateFr(lim) + ")" : "avant le " + dateFr(lim)} : MyMinfin → MyRent, gratuit. Sans enregistrement, le locataire peut partir sans préavis. Puis fiche du locataire → « Bail enregistré ».`, lim, b.nom);
+    }
     if (b.bail.fin) {
       const j = joursEntre(AUJ, b.bail.fin);
       const conge = ajoutJours(b.bail.fin, -91);
