@@ -808,7 +808,7 @@ const champsCandidat = (c = {}) => [
   { id: "menage", label: "Composition du ménage", valeur: c.menage }, { id: "revenus", label: "Revenus nets du ménage / mois", type: "number", valeur: c.revenus },
   { id: "garant", label: "A un garant", type: "case", valeur: c.garant }, { id: "revenus_garant", label: "Revenus nets du garant / mois", type: "number", valeur: c.revenus_garant },
   { id: "dossier_complet", label: "Dossier complet (identité, revenus, preuve des loyers précédents)", type: "case", valeur: c.dossier_complet },
-  { id: "visite", label: "Visite le", type: "date", valeur: c.visite }, { id: "statut", label: "Statut", type: "select", options: ["Nouveau", "Visite prévue", "Dossier reçu", "Retenu", "Refusé"], valeur: c.statut || "Nouveau" },
+  { id: "visite", label: "Visite le", type: "date", valeur: c.visite }, { id: "loyer_propose", label: "Loyer proposé (si différent)", type: "number", valeur: c.loyer_propose }, { id: "statut", label: "Statut", type: "select", options: ["Nouveau", "Pressenti", "Visite prévue", "Dossier reçu", "Retenu", "Refusé"], valeur: c.statut || "Nouveau" },
   { id: "note", label: "Note", type: "textarea", valeur: c.note },
 ];
 ACTIONS.ajouterCandidat = (id) => { const i = indexBien(id); formulaire("Nouveau candidat", champsCandidat(), (v) => { if (!Array.isArray(S.cfg.biens[i].location.candidats)) S.cfg.biens[i].location.candidats = []; modifier([{ action: "ajouter", chemin: ["biens", i, "location", "candidats"], valeur: { id: nouvelId(), date: aujourdhui(), ...v } }], "Candidat locataire"); }); };
