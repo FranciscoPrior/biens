@@ -97,7 +97,9 @@ export function abonnements(res) {
   // Refacturations : une partie de l'abonnement payée par un locataire (ex. option TV demandée par lui).
   const moisEntre = (dep, a, b) => { let n = 0; for (let t = Date.parse(a.slice(0, 7) + "-15"); t < Date.parse(b); t += 30.44 * 864e5) if (new Date(t).toISOString().slice(0, 7) >= dep) n++; return n; };
   for (const rf of res.cfg?.refacturations || []) {
-    const x = g[rf.bien + "|" + rf.poste]; if (!x || !rf.montant_mois || !rf.depuis) continue;
+    const x = g[rf.bien + "|" + rf.poste]; if (!x) continue;
+    if (rf.tout) { x.parLocataires = rf.note || "payé par les locataires"; continue; }
+    if (!rf.montant_mois || !rf.depuis) continue;
     const m = +rf.montant_mois, fin = rf.jusqu || "9999";
     const part = (a, b) => m * moisEntre(rf.depuis, a, b < fin ? b : fin);
     const rr = part(d1, AUJ), rv = part(d0, d1), r6 = part(s6, AUJ), ra6 = part(a6, d1);
