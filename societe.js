@@ -45,7 +45,8 @@ export function societe(S) {
   const finissants = S.res.baux.filter((b) => !b.termine && b.bail.fin && b.relocation?.gain > 0 && b.bail.fin >= AUJ && joursEntre(AUJ, b.bail.fin) <= (S.cfg.alertes?.jours_avant_fin_bail || 120));
   if (finissants.length) dit("location", "directeur", `Au changement de locataire, je remettrai le loyer à l'indice : ${finissants.map((b) => `${b.bail.chambre} ${eur(b.relocation.base)} → ${eur(b.relocation.loyer)} (fin du bail le ${dateFr(b.bail.fin)})`).join(" ; ")}. Soit ${eur(finissants.reduce((t, b) => t + b.relocation.gain, 0) * 12)} de plus par an.`);
   for (const a of abonnements(S.res).filter((a) => a.hausse))
-    dit("comptable", "directeur", `${a.nom.split(" – ")[0]}, ${a.poste.toLowerCase()} (${a.fournisseur}) : +${Math.round(a.evol6 * 100)} % sur les 6 derniers mois par rapport à l'an passé (${eur(a.recent)} sur 12 mois). À faire : ${a.conseil}.`, "orange");
+    if (a.parLocataires) dit("comptable", "directeur", `${a.nom.split(" – ")[0]}, ${a.poste.toLowerCase()} (${a.fournisseur}) : +${Math.round(a.evol6 * 100)} % sur les 6 derniers mois. C'est payé par les locataires (${a.parLocataires}) : au prochain décompte de charges, je vérifierai que leurs provisions couvrent la hausse.`);
+    else dit("comptable", "directeur", `${a.nom.split(" – ")[0]}, ${a.poste.toLowerCase()} (${a.fournisseur}) : +${Math.round(a.evol6 * 100)} % sur les 6 derniers mois par rapport à l'an passé (${eur(a.recent)} sur 12 mois). À faire : ${a.conseil}.`, "orange");
   for (const p of (S.cfg.procedures || []).filter((p) => p.statut !== "terminée")) {
     const suite = (p.etapes || []).find((e) => !e.fait), b = S.res.baux.find((x) => x.nom === p.locataire);
     const jA = p.audience ? joursEntre(AUJ, p.audience) : null;
@@ -343,7 +344,7 @@ function blocAbonnements(S) {
   const pc = (x) => (x == null ? "–" : (x > 0 ? "+" : "") + Math.round(x * 100) + " %");
   const tot = L.reduce((t, a) => t + a.recent, 0);
   return `<h2>Abonnements et contrats</h2><div class="carte"><div class="tableau"><table><tr><th>Bien · poste</th><th class="n">12 derniers mois</th><th class="n">Tendance</th></tr>
-  ${L.map((a) => `<tr><td>${h(a.nom.split(" – ")[0])} · ${h(a.poste)}<div class="gris petit">${h(a.fournisseur)} · ~${eur(a.mois)}/mois${a.refacture ? ` · hors ${eur(a.refacture)} refacturés au locataire` : ""}</div></td><td class="n">${eur(a.recent)}</td><td class="n ${a.hausse ? "neg" : ""}">${pc(a.evol6)}${a.hausse ? " ⚠" : ""}</td></tr>`).join("")}
+  ${L.map((a) => `<tr><td>${h(a.nom.split(" – ")[0])} · ${h(a.poste)}<div class="gris petit">${h(a.fournisseur)} · ~${eur(a.mois)}/mois${a.parLocataires ? " · payé par les locataires" : a.refacture ? ` · hors ${eur(a.refacture)} refacturés au locataire` : ""}</div></td><td class="n">${eur(a.recent)}</td><td class="n ${a.hausse && !a.parLocataires ? "neg" : ""}">${pc(a.evol6)}${a.hausse && !a.parLocataires ? " ⚠" : ""}</td></tr>`).join("")}
   <tr><td><b>Total</b></td><td class="n"><b>${eur(tot)}</b></td><td></td></tr></table></div>
   <p class="gris petit">Tendance : 6 derniers mois comparés aux mêmes 6 mois de l'an passé, d'après les paiements reconnus, remboursements du fournisseur déduits. ⚠ = hausse de plus de 15 % : le Comptable te propose quoi faire dans ses messages.</p></div>`;
 }
