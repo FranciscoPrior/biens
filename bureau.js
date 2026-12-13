@@ -1,3 +1,4 @@
+import { rapportBilan } from "./bilan.js";
 // Onglet « Bureau » : rapports à imprimer ou enregistrer en PDF, courriers, export pour le comptable,
 // et le résumé du dernier contrôle de l'archiviste. Aucune donnée dans ce fichier : tout vient des données déchiffrées.
 import { eur, dateFr, nomMois, sansAccent, r2 } from "./calcul.js";
@@ -137,6 +138,9 @@ export function vueBureau(S) {
     </div>
     <p class="gris petit">Le courrier est préparé avec les vrais montants ; rien n'est envoyé au locataire : tu l'imprimes ou l'envoies toi-même.</p>
   </div>
+  <h2>Bilans du mois</h2>
+  <div class="carte">${(S.base.bilans || []).length ? `<div class="tableau"><table><tr><th>Mois</th><th class="n">Résultat</th><th class="n">Impayés</th><th></th></tr>${(S.base.bilans || []).slice().reverse().map((b) => `<tr><td>${nomMois(b.mois)}</td><td class="n ${b.total.resultat >= 0 ? "pos" : "neg"}">${eur(b.total.resultat)}</td><td class="n">${eur(b.impayes)}</td><td class="n"><button class="btn petit" data-a="ouvrirBilan" data-x="${b.mois}">Ouvrir</button></td></tr>`).join("")}</table></div>` : `<p class="gris">Le premier bilan sera établi le 1er du mois prochain.</p>`}
+  <p class="gris petit">Établi automatiquement le 1er de chaque mois par le directeur : loyers, dépenses, crédits, impayés, patrimoine, capacité d'achat, chantier, location et chasse.</p></div>
   ${blocChasseur(S.base.chasseur)}
   <h2>Contrôle des dossiers</h2>
   <div class="carte">${ar && ar.date ? `<div class="ligne"><h4>Archiviste – ${dateFr(ar.date)}</h4>
@@ -155,6 +159,7 @@ export function actionsBureau(S, { rendre, toast }) {
       const corps = quoi === "annuel" ? rapportAnnuel(S, S.anBureau) : quoi === "patrimoine" ? rapportPatrimoine(S) : rapportLocataires(S);
       window.Courriers.ouvrir(titre, corps);
     },
+    ouvrirBilan: (m) => { const b = (S.base.bilans || []).find((x) => x.mois === m); if (b) window.Courriers.ouvrir(`Bilan de ${nomMois(m)}`, rapportBilan(b, S.cfg.bailleur?.noms)); },
     exportCsv: () => { exportCsv(S, S.anBureau); toast("Fichier Excel (CSV) téléchargé"); },
     courrierBureau: (type) => { const nom = document.getElementById("locB")?.value; if (!nom) return toast("Aucun locataire actif."); window.courrier(type, nom); },
   };
