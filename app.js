@@ -842,6 +842,10 @@ ACTIONS.reglerChambre = (x) => { const c = chambreRel(x); if (!c) return;
     { id: "prolonge", label: "Finalement le locataire actuel reste (ne plus relouer)", type: "case", valeur: false },
   ], (v) => modifier([{ action: "definir", chemin: ["relocations", c.cle, "loyer_vise"], valeur: v.loyer_vise }, { action: "definir", chemin: ["relocations", c.cle, "provision_charges"], valeur: v.provision_charges },
     ...(v.prolonge ? [{ action: "definir", chemin: ["relocations", c.cle, "decision"], valeur: "prolonge" }] : [])], "Relocation " + c.nom)); };
+ACTIONS.renomEnvoye = (x) => { const c = chambreRel(x); if (!c) return;
+  formulaire("Renom envoyé – " + c.nom, [{ id: "date", label: "Date d'envoi du recommandé", type: "date", valeur: aujourdhui(), requis: true }, { id: "suivi", label: "Suivre l'accusé de réception (Réponses attendues)", type: "case", valeur: true }],
+    (v) => modifier([{ action: "definir", chemin: ["baux", c.locataire, "conge_envoye"], valeur: v.date },
+      ...(v.suivi ? [{ action: "ajouter", chemin: ["suivis"], valeur: { id: nouvelId(), a: c.locataire, objet: "Renom (recommandé) – accusé de réception", date_envoi: v.date, relance: ajoutJours(v.date, 7), statut: "attente" } }] : [])], "Renom " + c.nom)); };
 ACTIONS.ajouterCandidatCh = (x) => { const c = chambreRel(x); if (!c) return;
   formulaire("Candidat – " + c.nom, champsCandidat(), (v) => modifier([{ action: "ajouter", chemin: ["relocations", c.cle, "candidats"], valeur: { id: nouvelId(), date: aujourdhui(), ...v } }], "Candidat " + c.nom)); };
 ACTIONS.modifierCandidatCh = (x) => { const [k, j] = x.split(":"); const c = chambreRel(k); if (!c) return; const cd = c.R.candidats[+j];
