@@ -135,6 +135,7 @@ export function vueBureau(S) {
       <button class="btn" data-a="courrierBureau" data-x="rappel">Rappel de loyer</button>
       <button class="btn" data-a="courrierBureau" data-x="demeure">Mise en demeure</button>
       <button class="btn" data-a="courrierBureau" data-x="decompte">Décompte de charges</button>
+      <button class="btn" data-a="courrierBureau" data-x="indexation">Indexation</button>
     </div>
     <p class="gris petit">Le courrier est préparé avec les vrais montants ; rien n'est envoyé au locataire : tu l'imprimes ou l'envoies toi-même.</p>
   </div>
