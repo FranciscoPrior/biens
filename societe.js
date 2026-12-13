@@ -45,6 +45,8 @@ export function societe(S) {
   const finissants = S.res.baux.filter((b) => !b.termine && b.bail.fin && b.relocation?.gain > 0 && b.bail.fin >= AUJ && joursEntre(AUJ, b.bail.fin) <= (S.cfg.alertes?.jours_avant_fin_bail || 120));
   if (finissants.length) dit("location", "directeur", `Au changement de locataire, je remettrai le loyer à l'indice : ${finissants.map((b) => `${b.bail.chambre} ${eur(b.relocation.base)} → ${eur(b.relocation.loyer)} (fin du bail le ${dateFr(b.bail.fin)})`).join(" ; ")}. Soit ${eur(finissants.reduce((t, b) => t + b.relocation.gain, 0) * 12)} de plus par an.`);
   for (const c of chambresARelouer(S)) {
+    if (c.sansRenom) { const lim = new Date(Date.parse(c.bail.fin) - 99 * 864e5).toISOString().slice(0, 10);
+      dit("location", "directeur", `Renom de ${c.nom} pas encore envoyé : à poster en recommandé au plus tard le ${dateFr(lim)} (il doit arriver 3 mois avant la fin du bail, le ${dateFr(c.bail.fin)}). Sans renom, le bail continue et la chambre ne se libère pas.`, AUJ >= new Date(Date.parse(lim) - 14 * 864e5).toISOString().slice(0, 10) ? "rouge" : "orange"); }
     const j = c.libre ? 0 : joursEntre(AUJ, c.libreLe), ok = (c.R.candidats || []).some((x) => x.statut === "Retenu");
     if (ok) continue;
     if (j <= 60) dit("location", "directeur", `${c.nom} ${c.libre ? "est libre" : `se libère le ${dateFr(c.libreLe)}`} : il faut publier l'annonce maintenant (${eur(c.loyer)} + charges). Le texte est prêt dans Société → Chambres à relouer.`, "orange");
@@ -277,7 +279,8 @@ export function chambresARelouer(S) {
     else if (actuel?.bail.fin && !suivant && joursEntre(AUJ, actuel.bail.fin) <= jMax) libreLe = new Date(Date.parse(actuel.bail.fin) + 864e5).toISOString().slice(0, 10);
     else continue;
     const conseil = ref?.relocation?.loyer || ref?.bail.loyer_base || 0;
-    out.push({ bien: b, cle: ch.cle, nom: `${b.nom.split(" – ")[0]} – ${ch.nom}`, libre, libreLe, R: rel, conseil, loyer: rel.loyer_vise || conseil, charges: rel.provision_charges ?? ref?.bail.provision_charges ?? 0, ancien: ref?.bail.loyer_base });
+    const sansRenom = !libre && actuel && !actuel.bail.conge_envoye && !actuel.bail.conge_locataire;
+    out.push({ bien: b, cle: ch.cle, sansRenom, bail: actuel?.bail, locataire: actuel?.nom, nom: `${b.nom.split(" – ")[0]} – ${ch.nom}`, libre, libreLe, R: rel, conseil, loyer: rel.loyer_vise || conseil, charges: rel.provision_charges ?? ref?.bail.provision_charges ?? 0, ancien: ref?.bail.loyer_base });
   }
   return out;
 }
@@ -304,6 +307,7 @@ function blocChambres(S) {
     const cands = (c.R.candidats || []).map((x, j) => ({ ...x, j })).sort((a, b) => noteCandidat(b, Lc).ratio - noteCandidat(a, Lc).ratio);
     const k = encodeURIComponent(c.cle);
     return `<div class="carte"><div class="ligne"><h4 style="margin:0">${h(c.nom)}</h4><span class="badge ${c.libre ? "rouge" : "orange"}">${c.libre ? "libre" : "libre le " + dateFr(c.libreLe)}</span></div>
+    ${c.sansRenom ? `<p style="margin:6px 0"><span class="badge rouge">renom pas envoyé</span> <button class="btn petit" data-a="renomEnvoye" data-x="${k}">Renom envoyé</button></p>` : c.bail?.conge_envoye ? `<div class="gris petit">Renom envoyé le ${dateFr(c.bail.conge_envoye)}.</div>` : ""}
     <div class="gris petit">Loyer visé ${eur(c.loyer)} + ${eur(c.charges)} de charges${c.ancien && c.ancien !== c.loyer ? ` (avant : ${eur(c.ancien)})` : ""}${c.conseil && c.loyer !== c.conseil ? ` · conseillé : ${eur(c.conseil)}` : ""}</div>
     <div class="boutons" style="margin:8px 0"><button class="btn petit" data-a="annonceChambre" data-x="${k}">Annonce</button><button class="btn petit" data-a="ajouterCandidatCh" data-x="${k}">+ Candidat</button><button class="btn petit" data-a="reglerChambre" data-x="${k}">Régler</button></div>
     ${cands.length ? cands.map((x) => { const n = noteCandidat(x, Lc); return `<div class="ligne" style="padding:6px 0;border-bottom:1px solid #eee"><div><b>${h(x.nom)}</b> <span class="badge ${n.niveau}">${n.ratio ? n.ratio.toFixed(1).replace(".", ",") + " × le loyer" : "revenus ?"}</span><div class="gris petit">${h(x.statut || "Nouveau")}${x.visite ? " · visite le " + dateFr(x.visite) : ""}${x.garant ? " · garant" : ""}</div></div><button class="btn petit" data-a="modifierCandidatCh" data-x="${k}:${x.j}">✎</button></div>`; }).join("") : `<p class="gris petit">Aucun candidat noté.</p>`}
