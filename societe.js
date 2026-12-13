@@ -2,7 +2,7 @@
 // Les échanges sont produits chaque fois à partir des données (règles), pas inventés.
 // Aucune donnée dans ce fichier.
 import { eur, dateFr, joursEntre } from "./calcul.js";
-import { capacite, avisAchat } from "./comptable.js";
+import { capacite, avisAchat , abonnements } from "./comptable.js";
 
 const h = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const ICO = {
@@ -44,6 +44,8 @@ export function societe(S) {
   if (idx.length && S.cfg.alertes?.indexer_locataires_en_place) dit("secretaire", "comptable", `Indexation à envoyer : ${idx.map((b) => `${b.nom} +${eur(b.indexation.gain)}/mois`).join(", ")}, soit ${eur(idx.reduce((t, b) => t + b.indexation.gain, 0) * 12)} de plus par an. La lettre est prête (Bureau → Courriers → Indexation).`, "orange");
   const finissants = S.res.baux.filter((b) => !b.termine && b.bail.fin && b.relocation?.gain > 0 && b.bail.fin >= AUJ && joursEntre(AUJ, b.bail.fin) <= (S.cfg.alertes?.jours_avant_fin_bail || 120));
   if (finissants.length) dit("location", "directeur", `Au changement de locataire, je remettrai le loyer à l'indice : ${finissants.map((b) => `${b.bail.chambre} ${eur(b.relocation.base)} → ${eur(b.relocation.loyer)} (fin du bail le ${dateFr(b.bail.fin)})`).join(" ; ")}. Soit ${eur(finissants.reduce((t, b) => t + b.relocation.gain, 0) * 12)} de plus par an.`);
+  for (const a of abonnements(S.res).filter((a) => a.hausse))
+    dit("comptable", "directeur", `${a.nom.split(" – ")[0]}, ${a.poste.toLowerCase()} (${a.fournisseur}) : +${Math.round(a.evol6 * 100)} % sur les 6 derniers mois par rapport à l'an passé (${eur(a.recent)} sur 12 mois). À faire : ${a.conseil}.`, "orange");
   for (const p of (S.cfg.procedures || []).filter((p) => p.statut !== "terminée")) {
     const suite = (p.etapes || []).find((e) => !e.fait), b = S.res.baux.find((x) => x.nom === p.locataire);
     const jA = p.audience ? joursEntre(AUJ, p.audience) : null;
@@ -162,6 +164,7 @@ export function vueSociete(S) {
 
   ${blocSuivis(S)}
   ${R.biens.filter((b) => b.location && !b.loue).map(blocLocation).join("")}
+  ${blocAbonnements(S)}
   ${blocProcedures(S)}
   ${blocChambres(S)}
 
@@ -331,4 +334,16 @@ function blocProcedures(S) {
     ${p.note ? `<p class="gris petit">${h(p.note)}</p>` : ""}
     ${et.map((e, j) => `<label style="display:flex;gap:8px;align-items:flex-start;padding:3px 0"><input type="checkbox" data-a="etapeProcedure" data-x="${p.i}:${j}" ${e.fait ? "checked" : ""}><span>${h(e.libelle)}${e.quand ? ` <span class="gris petit">(${h(e.quand)})</span>` : ""}${e.fait && e.date ? ` <span class="gris petit">– fait le ${dateFr(e.date)}</span>` : ""}</span></label>`).join("")}
     <div class="boutons" style="margin-top:8px"><button class="btn petit" data-a="reglerProcedure" data-x="${p.i}">Régler</button><button class="btn petit" data-a="decompteAudience" data-x="${h(p.locataire)}">Décompte pour l'audience</button></div></div>`; }).join("")}`;
+}
+
+// ---------- Comptable : abonnements et contrats ----------
+function blocAbonnements(S) {
+  const L = abonnements(S.res);
+  if (!L.length) return "";
+  const pc = (x) => (x == null ? "–" : (x > 0 ? "+" : "") + Math.round(x * 100) + " %");
+  const tot = L.reduce((t, a) => t + a.recent, 0);
+  return `<h2>Abonnements et contrats</h2><div class="carte"><div class="tableau"><table><tr><th>Bien · poste</th><th class="n">12 derniers mois</th><th class="n">Tendance</th></tr>
+  ${L.map((a) => `<tr><td>${h(a.nom.split(" – ")[0])} · ${h(a.poste)}<div class="gris petit">${h(a.fournisseur)} · ~${eur(a.mois)}/mois</div></td><td class="n">${eur(a.recent)}</td><td class="n ${a.hausse ? "neg" : ""}">${pc(a.evol6)}${a.hausse ? " ⚠" : ""}</td></tr>`).join("")}
+  <tr><td><b>Total</b></td><td class="n"><b>${eur(tot)}</b></td><td></td></tr></table></div>
+  <p class="gris petit">Tendance : 6 derniers mois comparés aux mêmes 6 mois de l'an passé, d'après les paiements reconnus. ⚠ = hausse de plus de 15 % : le Comptable te propose quoi faire dans ses messages.</p></div>`;
 }
