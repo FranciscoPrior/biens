@@ -5,6 +5,7 @@ import { calculer, decompte, appliquerChangement, eur, dateFr, nomMois, MOIS, aj
 import { chiffrer, dechiffrer } from "./crypto.js";
 import { DepotGitHub, DepotLocal } from "./stockage.js";
 import { vueBureau, actionsBureau } from "./bureau.js";
+import { vueSociete } from "./societe.js";
 
 const $ = (s) => document.querySelector(s);
 const h = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -183,9 +184,10 @@ const ICONES = {
   charges: '<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 8h6M9 12h6M9 16h3"/>',
   biens: '<path d="M4 21V8l8-5 8 5v13"/><path d="M9 21v-6h6v6"/><path d="M9 10h.01M15 10h.01"/>',
   suivi: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  societe: '<circle cx="12" cy="6" r="2.5"/><circle cx="5" cy="17" r="2.5"/><circle cx="12" cy="17" r="2.5"/><circle cx="19" cy="17" r="2.5"/><path d="M12 8.5v6M12 11.5H5v3M12 11.5h7v3"/>',
   bureau: '<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2M3 13h18"/>',
 };
-const VUES = [["accueil", "Accueil"], ["locataires", "Locataires"], ["charges", "Charges"], ["biens", "Biens"], ["suivi", "Suivi"], ["bureau", "Bureau"]];
+const VUES = [["accueil", "Accueil"], ["locataires", "Locataires"], ["charges", "Charges"], ["biens", "Biens"], ["suivi", "Suivi"], ["bureau", "Bureau"], ["societe", "Société"]];
 function aller(vue, fiche = null) { S.vue = vue; S.fiche = fiche; rendre(); window.scrollTo(0, 0); }
 window.aller = aller;
 $("#bReglages").onclick = () => aller("reglages");
@@ -195,8 +197,8 @@ function rendre() {
   $("#onglets").innerHTML = VUES.map(([v, l]) => `<button class="${S.vue === v ? "actif" : ""}" data-v="${v}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${ICONES[v]}</svg>${l}</button>`).join("");
   $("#onglets").querySelectorAll("button").forEach((b) => (b.onclick = () => aller(b.dataset.v)));
   etatSynchro();
-  const vues = { accueil: vueAccueil, locataires: S.fiche ? vueFiche : vueLocataires, charges: vueCharges, biens: vueBiens, suivi: vueSuivi, bureau: () => vueBureau(S), reglages: vueReglages, attribution: vueAttribution };
-  $("#titre").textContent = { accueil: "Biens", locataires: S.fiche || "Locataires", charges: "Charges", biens: "Biens et crédits", suivi: "Suivi", bureau: "Bureau", reglages: "Réglages", attribution: "Mes fournisseurs" }[S.vue];
+  const vues = { accueil: vueAccueil, locataires: S.fiche ? vueFiche : vueLocataires, charges: vueCharges, biens: vueBiens, suivi: vueSuivi, bureau: () => vueBureau(S), societe: () => vueSociete(S), reglages: vueReglages, attribution: vueAttribution };
+  $("#titre").textContent = { accueil: "Biens", locataires: S.fiche || "Locataires", charges: "Charges", biens: "Biens et crédits", suivi: "Suivi", bureau: "Bureau", societe: "Ma société", reglages: "Réglages", attribution: "Mes fournisseurs" }[S.vue];
   $("#contenu").innerHTML = vues[S.vue]();
   brancher();
 }
