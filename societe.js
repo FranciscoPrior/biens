@@ -41,7 +41,9 @@ export function societe(S) {
   if (attenteS.length) dit("secretaire", "directeur", `J'attends ${attenteS.length} réponse(s)${enRetard.length ? `, dont ${enRetard.length} à relancer : ${enRetard.map((x) => x.a).join(", ")}` : `. Prochaine relance : ${attenteS.filter((x) => x.relance).sort((a, b) => a.relance.localeCompare(b.relance))[0]?.a || "–"} le ${dateFr(attenteS.filter((x) => x.relance).sort((a, b) => a.relance.localeCompare(b.relance))[0]?.relance || AUJ)}`}.`, enRetard.length ? "orange" : "");
   const proches = rappels.filter((e) => joursEntre(AUJ, e.rappel) <= 7);
   const idx = S.res.baux.filter((b) => !b.termine && b.indexation && b.indexation.loyer && !b.indexation.dejaFait && b.indexation.gain > 0);
-  if (idx.length) dit("secretaire", "comptable", `Indexation à envoyer : ${idx.map((b) => `${b.nom} +${eur(b.indexation.gain)}/mois`).join(", ")}, soit ${eur(idx.reduce((t, b) => t + b.indexation.gain, 0) * 12)} de plus par an. La lettre est prête (Bureau → Courriers → Indexation).`, "orange");
+  if (idx.length && S.cfg.alertes?.indexer_locataires_en_place) dit("secretaire", "comptable", `Indexation à envoyer : ${idx.map((b) => `${b.nom} +${eur(b.indexation.gain)}/mois`).join(", ")}, soit ${eur(idx.reduce((t, b) => t + b.indexation.gain, 0) * 12)} de plus par an. La lettre est prête (Bureau → Courriers → Indexation).`, "orange");
+  const finissants = S.res.baux.filter((b) => !b.termine && b.bail.fin && b.relocation?.gain > 0 && b.bail.fin >= AUJ && joursEntre(AUJ, b.bail.fin) <= (S.cfg.alertes?.jours_avant_fin_bail || 120));
+  if (finissants.length) dit("location", "directeur", `Au changement de locataire, je remettrai le loyer à l'indice : ${finissants.map((b) => `${b.bail.chambre} ${eur(b.relocation.base)} → ${eur(b.relocation.loyer)} (fin du bail le ${dateFr(b.bail.fin)})`).join(" ; ")}. Soit ${eur(finissants.reduce((t, b) => t + b.relocation.gain, 0) * 12)} de plus par an.`);
   if (proches.length) dit("secretaire", "directeur", `${proches.length} rappel(s) cette semaine : ${proches.map((e) => `${dateFr(e.rappel)} (${e.locataire || e.type || "note"})`).join(" ; ")}.`);
 
   // --- Archiviste ---
