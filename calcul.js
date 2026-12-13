@@ -250,6 +250,8 @@ export function calculer(entrees, auj) {
     ajoute(`banque-vieille:${AUJ}`, "orange", `Aucune nouvelle opération bancaire depuis le ${dateFr(derniereOperation)} : la mise à jour du matin fonctionne-t-elle ?`);
   for (const [quoi, d] of Object.entries(entrees.expirations || {}))
     if (d && joursEntre(AUJ, d) <= 30) ajoute(`expire:${quoi}:${d}`, "orange", `${quoi} expire le ${dateFr(d)} : en créer de nouveaux sur GitHub et relancer « configurer-gsm ».`, d);
+  const dernierBilan = (entrees.bilans || []).slice(-1)[0];
+  if (dernierBilan && joursEntre(dernierBilan.genere, AUJ) <= 5) ajoute(`bilan:${dernierBilan.mois}`, "bleu", `Bilan de ${nomMois(dernierBilan.mois)} prêt : résultat des biens loués ${eur(dernierBilan.total.resultat)}. Voir Bureau → Bilans du mois.`, dernierBilan.genere);
   const ch = entrees.chasseur;
   if (ch && ch.date) {
     const neufs = (ch.go || []).filter((x) => (ch.nouveauxGo || []).includes(x.id));
