@@ -181,11 +181,21 @@ export function calculer(entrees, auj) {
       const cash = r2(travaux.filter((t) => t.statut === "Payé" && /cash/i.test(t.note || "")).reduce((s2, t) => s2 + (+t.montant || 0), 0));
       chantier = { ...b.chantier, versements: versements.map((o) => ({ date: o.date, montant: o.montant })), preleve, resteAPrelever: r2(b.chantier.budget - preleve), paye, cash, resteBudget: r2(b.chantier.budget - paye) };
     }
+    // Valeur : dernière expertise (valeur actuelle tant que le chantier n'est pas loué, puis valeur après travaux), sinon ton estimation.
+    const ex = b.expertise;
+    const valeur = ex ? ((b.chantier && !loue) ? ex.valeur : (ex.apres_travaux || ex.valeur)) : (b.valeur || 0);
+    const valeurSource = ex ? `Expertise ${ex.source || ""} ${ex.date ? "(" + ex.date.split("-").reverse().join("/") + ")" : ""}${(b.chantier && !loue) ? " – avant travaux" : ex.apres_travaux ? " – après travaux" : ""}`.replace(/\s+/g, " ").trim() : "Ton estimation";
+    const ageExpertise = ex && ex.date ? joursEntre(ex.date.length === 7 ? ex.date + "-01" : ex.date, AUJ) : null;
+    // Ce que le bien a coûté : prix + frais + travaux
+    const ac = b.achat;
+    const coutTotal = ac ? r2((+ac.prix || 0) + (+ac.frais || 0) + (+ac.travaux || 0)) : null;
+    const base = coutTotal || valeur;
     return {
-      ...b, credits, chambres, nbActifs: actifs.length, loyerAttendu, provisions, loyerHorsCharges: loyerAttendu - provisions, recu12: r2(recu12),
+      ...b, valeur, valeurSource, ageExpertise, coutTotal, plusValue: coutTotal ? r2(valeur - coutTotal) : null, credits, chambres, nbActifs: actifs.length, loyerAttendu, provisions, loyerHorsCharges: loyerAttendu - provisions, recu12: r2(recu12),
       totalCredits: r2(totalCredits), capital, charges, loue,
       cashflow: r2((loue ? loyerAttendu : 0) - totalCredits - charges),
-      rendementBrut: loue ? ((loyerAttendu - provisions) * 12) / b.valeur : b.loyer_prevu ? (b.loyer_prevu * 12) / b.valeur : null,
+      rendementBrut: loue ? ((loyerAttendu - provisions) * 12) / base : b.loyer_prevu ? (b.loyer_prevu * 12) / base : null,
+      rendementSurCout: !!coutTotal,
       rendementPrevu: !loue && !!b.loyer_prevu,
       arriere: r2(bauxBien.reduce((s, x) => s + x.totalDu, 0)),
       totalTravaux: r2(travaux.reduce((s, t) => s + (t.montant || 0), 0) + facturesTravaux.reduce((s, f) => s + f.montant, 0)),
@@ -255,6 +265,7 @@ export function calculer(entrees, auj) {
   }
   for (const [banque, d] of Object.entries(entrees.accesBanque || {}))
     if (joursEntre(AUJ, d) <= A.jours_avant_fin_acces_banque) ajoute(`acces:${banque}:${d}`, "orange", `L'accès bancaire ${banque} expire le ${dateFr(d)} : relancer la liaison (itsme).`, d);
+  for (const b of biens) if (b.ageExpertise > 3 * 365) ajoute(`expertise:${b.id}:${b.expertise.date}`, "bleu", `${b.nom} : la dernière expertise date de plus de 3 ans (${b.expertise.date}). La valeur retenue n'est peut-être plus juste.`);
   const ordre = { rouge: 0, orange: 1, bleu: 2 };
   alertes.sort((a, b) => ordre[a.niveau] - ordre[b.niveau] || a.quand.localeCompare(b.quand));
 
