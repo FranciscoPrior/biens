@@ -5,7 +5,7 @@ import { calculer, decompte, appliquerChangement, eur, dateFr, nomMois, MOIS, aj
 import { chiffrer, dechiffrer } from "./crypto.js";
 import { DepotGitHub, DepotLocal } from "./stockage.js";
 import { vueBureau, actionsBureau } from "./bureau.js";
-import { vueSociete, annonceTexte, PHOTOS } from "./societe.js";
+import { vueSociete, annonceTexte, PHOTOS, chambresARelouer, annonceChambre } from "./societe.js";
 
 const $ = (s) => document.querySelector(s);
 const h = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -830,6 +830,22 @@ const champsCandidat = (c = {}) => [
 ACTIONS.ajouterCandidat = (id) => { const i = indexBien(id); formulaire("Nouveau candidat", champsCandidat(), (v) => { if (!Array.isArray(S.cfg.biens[i].location.candidats)) S.cfg.biens[i].location.candidats = []; modifier([{ action: "ajouter", chemin: ["biens", i, "location", "candidats"], valeur: { id: nouvelId(), date: aujourdhui(), ...v } }], "Candidat locataire"); }); };
 ACTIONS.modifierCandidat = (x) => { const [id, j] = x.split(":"); const i = indexBien(id); const c = S.cfg.biens[i].location.candidats[+j];
   formulaire("Candidat", champsCandidat(c), (v) => modifier([{ action: "definir", chemin: ["biens", i, "location", "candidats", +j], valeur: { ...c, ...v } }], "Candidat locataire")); };
+const chambreRel = (x) => chambresARelouer(S).find((c) => c.cle === decodeURIComponent(x));
+ACTIONS.annonceChambre = (x) => { const c = chambreRel(x); if (!c) return;
+  formulaire("Annonce – " + c.nom, [{ id: "annonce_texte", label: "Texte (à copier sur Facebook, Kotplanet, Immoweb…)", type: "textarea", valeur: c.R.annonce_texte || annonceChambre(c), aide: "Préparé par l'Agent de location. Vérifie les espaces communs et modifie librement. Rien n'est publié automatiquement." }],
+    (v) => modifier([{ action: "definir", chemin: ["relocations", c.cle, "annonce_texte"], valeur: v.annonce_texte }], "Annonce " + c.nom));
+  setTimeout(() => { const t = document.querySelector("#f_annonce_texte"); if (t) t.rows = 16; }, 0); };
+ACTIONS.reglerChambre = (x) => { const c = chambreRel(x); if (!c) return;
+  formulaire("Régler – " + c.nom, [
+    { id: "loyer_vise", label: "Loyer visé hors charges", type: "number", valeur: c.loyer, aide: `Conseillé : ${eur(c.conseil)} (ancien loyer remis à l'indice).` },
+    { id: "provision_charges", label: "Provision de charges", type: "number", valeur: c.charges },
+    { id: "prolonge", label: "Finalement le locataire actuel reste (ne plus relouer)", type: "case", valeur: false },
+  ], (v) => modifier([{ action: "definir", chemin: ["relocations", c.cle, "loyer_vise"], valeur: v.loyer_vise }, { action: "definir", chemin: ["relocations", c.cle, "provision_charges"], valeur: v.provision_charges },
+    ...(v.prolonge ? [{ action: "definir", chemin: ["relocations", c.cle, "decision"], valeur: "prolonge" }] : [])], "Relocation " + c.nom)); };
+ACTIONS.ajouterCandidatCh = (x) => { const c = chambreRel(x); if (!c) return;
+  formulaire("Candidat – " + c.nom, champsCandidat(), (v) => modifier([{ action: "ajouter", chemin: ["relocations", c.cle, "candidats"], valeur: { id: nouvelId(), date: aujourdhui(), ...v } }], "Candidat " + c.nom)); };
+ACTIONS.modifierCandidatCh = (x) => { const [k, j] = x.split(":"); const c = chambreRel(k); if (!c) return; const cd = c.R.candidats[+j];
+  formulaire("Candidat – " + c.nom, champsCandidat(cd), (v) => modifier([{ action: "definir", chemin: ["relocations", c.cle, "candidats", +j], valeur: { ...cd, ...v } }], "Candidat " + c.nom)); };
 ACTIONS.ecrireDirecteur = () => formulaire("Écrire au directeur", [
   { id: "texte", label: "Ton message", type: "textarea", requis: true, aide: "Une info (« j'ai payé 1 000 € à l'entrepreneur »), une question ou une consigne. Le directeur la lit chaque matin et la transmet à l'employé concerné. Rien n'est envoyé à personne sans ton accord." },
 ], (v) => {
