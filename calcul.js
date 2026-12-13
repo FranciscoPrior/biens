@@ -266,6 +266,7 @@ export function calculer(entrees, auj) {
   for (const [banque, d] of Object.entries(entrees.accesBanque || {}))
     if (joursEntre(AUJ, d) <= A.jours_avant_fin_acces_banque) ajoute(`acces:${banque}:${d}`, "orange", `L'accès bancaire ${banque} expire le ${dateFr(d)} : relancer la liaison (itsme).`, d);
   for (const b of biens) if (b.ageExpertise > 3 * 365) ajoute(`expertise:${b.id}:${b.expertise.date}`, "bleu", `${b.nom} : la dernière expertise date de plus de 3 ans (${b.expertise.date}). La valeur retenue n'est peut-être plus juste.`);
+  for (const s of cfg.suivis || []) if (s.statut === "attente" && s.relance && s.relance <= AUJ) ajoute(`suivi:${s.id}:${s.relance}`, "orange", `Pas encore de réponse de ${s.a} (${s.objet}) : relancer ou clôturer dans Société → Réponses attendues.`, s.relance);
   const ordre = { rouge: 0, orange: 1, bleu: 2 };
   alertes.sort((a, b) => ordre[a.niveau] - ordre[b.niveau] || a.quand.localeCompare(b.quand));
 
