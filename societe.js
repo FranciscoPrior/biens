@@ -156,7 +156,7 @@ export function vueSociete(S) {
     location: "Prépare les mises en location : annonces, photos, candidats, chambres à relouer.",
   };
   const sous = S.ssoc || "equipe";
-  const travaille = (a) => a === "archiviste" ? (E.archiviste?.date || "") >= R.AUJ : a === "chasseur" ? (E.chasseur?.date || "") >= R.AUJ : true;
+  const travaille = () => true; // tout le monde est au travail, 24 h/24 et 7 j/7
   const seg = `<div class="segments">${[["equipe", "Le bureau"], ["jour", "Aujourd'hui"], ["dossiers", "Dossiers"], ["finances", "Finances"]].map(([v, l]) => `<button class="${v === sous ? "actif" : ""}" data-a="segSoc" data-x="${v}">${l}</button>`).join("")}</div>`;
   const consignes = (a) => (S.cfg.messages_directeur || []).filter((m) => m.destinataire === a).sort((x, y) => y.date.localeCompare(x.date)).slice(0, 5);
   const etatMsg = { nouveau: ["orange", "en attente"], lu: ["bleu", "en cours"], fait: ["vert", "fait"] };
@@ -437,14 +437,14 @@ function personnage(a, actif) {
   </svg>`;
 }
 function momentJournee(d = new Date()) {
+  // L'équipe travaille 24 h/24, 7 j/7 : seule l'ambiance change avec l'heure.
   const hr = d.getHours(), we = d.getDay() === 0 || d.getDay() === 6;
-  if (hr >= 22 || hr < 6) return { cle: "nuit", titre: "Bureau fermé · bonne nuit", ouvert: false };
-  if (hr < 8) return { cle: "aube", titre: "Le bureau ouvre bientôt", ouvert: false };
-  if (we) return { cle: "jour", titre: "Week-end · l'équipe assure la permanence", ouvert: true };
-  if (hr < 12) return { cle: "jour", titre: "Bonjour · l'équipe est au travail", ouvert: true };
-  if (hr < 14) return { cle: "jour", titre: "Pause de midi · ça tourne au ralenti", ouvert: true };
-  if (hr < 19) return { cle: "jour", titre: "Après-midi · l'équipe est au travail", ouvert: true };
-  return { cle: "soir", titre: "Fin de journée · derniers dossiers", ouvert: true };
+  if (hr >= 22 || hr < 6) return { cle: "nuit", titre: "Équipe de nuit · tout le monde bosse", ouvert: true };
+  if (hr < 8) return { cle: "aube", titre: "Petit matin · l'équipe prépare ta journée", ouvert: true };
+  if (hr < 12) return { cle: "jour", titre: (we ? "Week-end · " : "") + "Matinée · l'équipe est au travail", ouvert: true };
+  if (hr < 14) return { cle: "jour", titre: (we ? "Week-end · " : "") + "Midi · on mange au bureau, ça continue", ouvert: true };
+  if (hr < 19) return { cle: "jour", titre: (we ? "Week-end · " : "") + "Après-midi · l'équipe est au travail", ouvert: true };
+  return { cle: "soir", titre: "Soirée · l'équipe continue", ouvert: true };
 }
 function prioritesDuJour(note) {
   if (!note.length) return `<div class="prio calme"><span class="pastille-av" style="background:${PERSOS.directeur.habit}">M</span><div><b>Marc</b><div class="petit">Rien d'urgent aujourd'hui, la société tourne.</div></div></div>`;
