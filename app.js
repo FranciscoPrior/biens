@@ -988,3 +988,13 @@ ACTIONS.ecrireDirecteur = () => formulaire("Écrire au directeur", [
 
 // Horloge du bureau de la société, mise à jour en direct
 setInterval(() => { const b = document.querySelector(".horloge b"); if (b) b.textContent = new Date().toTimeString().slice(0, 5); }, 20000);
+
+// Bulles du bureau : chaque employé fait défiler ses tâches, avec un petit « … » comme s'il tapait
+setInterval(() => {
+  const B = [...document.querySelectorAll(".bulle[data-taches]")]; if (!B.length || document.hidden) return;
+  const b = B[Math.floor(Math.random() * B.length)], t = b.querySelector(".txt"); let L; try { L = JSON.parse(b.dataset.taches); } catch { return; }
+  if (!t || L.length < 2) return;
+  const i = ((+b.dataset.i || 0) + 1) % L.length; b.dataset.i = i;
+  t.classList.add("tape"); t.textContent = "…";
+  setTimeout(() => { t.textContent = L[i]; t.classList.remove("tape"); }, 900);
+}, 3500);
