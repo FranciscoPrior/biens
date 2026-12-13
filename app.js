@@ -498,8 +498,17 @@ function illuBien(b, i) {
     : `<path d="M16 38 45 14l29 24" fill="none" stroke="${c}" stroke-width="3" stroke-linejoin="round"/><rect x="22" y="36" width="46" height="34" rx="3" fill="#1b2030" stroke="${c}" stroke-opacity=".5"/>${fen(30, 44)}${fen(51, 44)}<rect x="40" y="56" width="10" height="14" rx="1.5" fill="${c}"/>`;
   return `<svg class="illu-bien" viewBox="0 0 90 76" aria-hidden="true"><ellipse cx="45" cy="71" rx="34" ry="3" fill="rgba(0,0,0,.35)"/>${corps}</svg>`;
 }
+function resumeCredits() {
+  const L = S.res.biens.flatMap((b) => b.credits.filter((c) => c.montant_initial > 0 && c.capital_restant != null).map((c) => ({ b, c })));
+  if (!L.length) return "";
+  const ini = L.reduce((t, x) => t + x.c.montant_initial, 0), rest = L.reduce((t, x) => t + x.c.capital_restant, 0), p = Math.max(0, Math.round(100 * (1 - rest / ini)));
+  return `<div class="carte"><div class="ligne"><h3 style="margin:0">Tes crédits</h3><b>${p} % remboursé</b></div>
+    <div class="gris petit">${eur(ini - rest)} remboursés sur ${eur(ini)} empruntés · reste ${eur(rest)}</div>
+    <div class="barre" style="margin:8px 0 12px;height:9px"><span style="width:${p}%"></span></div>
+    ${L.map(({ b, c }) => { const q = Math.max(0, Math.min(100, Math.round(100 * (1 - c.capital_restant / c.montant_initial)))); return `<div class="cred"><div class="ligne petit"><span>${h(b.nom.split(" – ")[0])} · ${h(c.nom)}</span><b>${q} %</b></div><div class="barre"><span style="width:${q}%"></span></div><div class="gris petit">Reste ${eur(c.capital_restant)}${c.fin ? ` · fini en ${String(c.fin).slice(0, 4)}` : ""}${c.taux ? ` · ${String(c.taux).replace(".", ",")} %` : ""}</div></div>`; }).join("")}</div>`;
+}
 function vueBiens() {
-  return S.res.biens.map((b, i) => { const part = b.valeur > 0 ? Math.max(0, Math.min(100, Math.round(100 * (b.valeur - (b.capital || 0)) / b.valeur))) : null; return `<div class="carte">
+  return resumeCredits() + S.res.biens.map((b, i) => { const part = b.valeur > 0 ? Math.max(0, Math.min(100, Math.round(100 * (b.valeur - (b.capital || 0)) / b.valeur))) : null; return `<div class="carte">
     <div class="bien-tete">${illuBien(b, i)}<div style="flex:1;min-width:0"><div class="ligne" style="flex-wrap:nowrap;align-items:flex-start"><h2 style="margin:0">${h(b.nom)}</h2><button class="btn petit" data-a="modifierBien" data-x="${i}" aria-label="Modifier" style="flex:0 0 auto">✎</button></div>
     <div class="gris">${h(b.type || "")}${b.adresse ? " · " + h(b.adresse.join(", ")) : ""}</div>
     ${part != null ? `<div class="part"><div class="ligne petit"><span class="gris">Part à toi (valeur − crédit)</span><b>${part} %</b></div><div class="barre"><span style="width:${part}%"></span></div></div>` : ""}${jaugeRendement(b)}</div></div>
