@@ -111,6 +111,53 @@ details summary{cursor:pointer;color:var(--gris);margin:10px 0}
 .tuiles{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}
 .tuile{background:linear-gradient(180deg,var(--carte2),var(--carte));border:1px solid var(--bord);border-radius:var(--rayon);padding:14px}
 .tuile small{display:block;color:var(--gris);font-size:12px}.tuile strong{display:block;font-size:20px;font-weight:650;letter-spacing:-.02em;margin-top:4px;font-variant-numeric:tabular-nums}
+.open-space{position:relative;border:1px solid var(--bord);border-radius:24px;padding:14px 12px 12px;background:radial-gradient(500px 220px at 50% 0,rgba(124,156,255,.14),transparent 70%),repeating-linear-gradient(90deg,rgba(255,255,255,.025) 0 1px,transparent 1px 40px),repeating-linear-gradient(0deg,rgba(255,255,255,.025) 0 1px,transparent 1px 40px),linear-gradient(180deg,#141824,#0e1118);overflow:hidden}
+.bureau-dir{display:flex;justify-content:center;margin-bottom:6px;padding-bottom:10px;border-bottom:1px dashed rgba(255,255,255,.08)}
+.bureau-dir .poste{max-width:220px;width:100%;background:linear-gradient(180deg,rgba(124,156,255,.08),rgba(124,156,255,.02));border-color:rgba(124,156,255,.25)}
+.postes{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+@media(min-width:700px){.postes{grid-template-columns:repeat(3,1fr)}}
+.poste{position:relative;border:1px solid rgba(255,255,255,.06);border-radius:18px;padding:8px 8px 10px;background:rgba(255,255,255,.015);transition:transform .2s,border-color .2s}
+.poste:hover{transform:translateY(-2px);border-color:rgba(124,156,255,.35)}
+.poste .scene{width:100%;height:auto;display:block}
+.poste .nom{display:flex;flex-direction:column;align-items:center;line-height:1.25;margin-top:6px}
+.poste .nom b{font-size:14px}.poste .nom span{font-size:11.5px;color:var(--gris)}
+.bulle{display:flex;gap:6px;align-items:flex-start;background:var(--doux);border:1px solid var(--bord);border-radius:12px;padding:6px 8px;font-size:11.5px;line-height:1.35;color:#c9cdd8;min-height:38px}
+.bulle span:last-child{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.statut{flex:0 0 7px;width:7px;height:7px;border-radius:50%;background:#555c6e;margin-top:4px}
+.statut.on{background:var(--vert);animation:pouls 1.8s infinite}
+.poste.pause .scene{filter:saturate(.35) brightness(.75)}
+.fiche-agent .scene{width:100%;max-width:300px;display:block;margin:-4px auto 8px}
+.scene .yeux{transform-box:fill-box;transform-origin:center;animation:cligne 4.5s infinite}
+.scene .respire{animation:respire 3.6s ease-in-out infinite}
+.scene .vapeur{animation:vapeur 2.6s ease-out infinite}
+.scene.actif .bras-g{animation:tape .28s ease-in-out infinite alternate}
+.scene.actif .bras-d{animation:tape .28s ease-in-out infinite alternate-reverse}
+.scene.actif .lueur{animation:lueur 2.2s ease-in-out infinite}
+.scene.actif .logo{animation:clign 2.4s infinite}
+.scene.actif .tete{transform-box:fill-box;transform-origin:50% 100%;animation:hoche 6s ease-in-out infinite}
+.scene.actif .vole{animation:vole 3.2s ease-in-out infinite}
+.scene.actif .balaie{animation:balaie 2.4s ease-in-out infinite}
+.scene.actif .balance{transform-box:fill-box;transform-origin:50% 0;animation:balance 1.8s ease-in-out infinite}
+.scene.actif .tiroir{animation:tiroir 3s ease-in-out infinite}
+.scene.actif .ecran-calc,.scene.actif .ecran-tel{animation:clign 1.2s infinite}
+.scene.actif .queue{transform-box:fill-box;transform-origin:0 0;animation:balance 2.6s ease-in-out infinite}
+@keyframes cligne{0%,94%,100%{transform:scaleY(1)}97%{transform:scaleY(.1)}}
+@keyframes respire{0%,100%{transform:translateY(0)}50%{transform:translateY(-1.2px)}}
+@keyframes tape{from{transform:translateY(0)}to{transform:translateY(-2.2px)}}
+@keyframes lueur{0%,100%{opacity:.04}50%{opacity:.16}}
+@keyframes clign{0%,100%{opacity:1}50%{opacity:.35}}
+@keyframes hoche{0%,40%,100%{transform:rotate(0)}45%{transform:rotate(-4deg)}55%{transform:rotate(3deg)}60%{transform:rotate(0)}}
+@keyframes vapeur{0%{opacity:0;transform:translateY(2px)}30%{opacity:.8}100%{opacity:0;transform:translateY(-6px)}}
+@keyframes vole{0%,100%{transform:translate(112px,70px) rotate(0)}50%{transform:translate(114px,62px) rotate(-8deg)}}
+@keyframes balaie{0%,100%{transform:translate(116px,72px)}50%{transform:translate(110px,68px)}}
+@keyframes balance{0%,100%{transform:rotate(-10deg)}50%{transform:rotate(10deg)}}
+@keyframes tiroir{0%,100%{transform:translateX(0)}50%{transform:translateX(4px)}}
+@keyframes pouls{0%{box-shadow:0 0 0 0 rgba(61,220,151,.6)}70%{box-shadow:0 0 0 6px rgba(61,220,151,0)}100%{box-shadow:0 0 0 0 rgba(61,220,151,0)}}
+.fil{display:grid;gap:8px}
+.evt{display:flex;gap:10px;align-items:flex-start;background:var(--carte);border:1px solid var(--bord);border-radius:14px;padding:10px 12px;font-size:13.5px;line-height:1.4;opacity:0;animation:apparait .5s ease-out forwards}
+.pastille-av{flex:0 0 28px;height:28px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:13px;color:#0a0c11}
+@keyframes apparait{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+@media(prefers-reduced-motion:reduce){.scene *,.evt,.statut{animation:none!important;opacity:1}}
 </style>
 </head>
 <body>
