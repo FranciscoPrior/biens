@@ -5,7 +5,7 @@ import { calculer, decompte, appliquerChangement, eur, dateFr, nomMois, MOIS, aj
 import { chiffrer, dechiffrer } from "./crypto.js";
 import { DepotGitHub, DepotLocal } from "./stockage.js";
 import { vueBureau, actionsBureau } from "./bureau.js";
-import { vueSociete } from "./societe.js";
+import { vueSociete, annonceTexte, PHOTOS } from "./societe.js";
 
 const $ = (s) => document.querySelector(s);
 const h = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -794,6 +794,26 @@ ACTIONS.ajouterSuivi = () => { const d = new Date(); d.setDate(d.getDate() + 10)
   { id: "a", label: "De qui ?", requis: true }, { id: "objet", label: "Quoi ?", requis: true },
   { id: "date_envoi", label: "Demandé le", type: "date", valeur: aujourdhui() }, { id: "relance", label: "Relancer le", type: "date", valeur: d.toISOString().slice(0, 10) },
 ], (v) => { if (!Array.isArray(S.cfg.suivis)) S.cfg.suivis = []; modifier([{ action: "ajouter", chemin: ["suivis"], valeur: { id: nouvelId(), statut: "attente", ...v } }], "Réponse attendue"); }); };
+const indexBien = (id) => S.cfg.biens.findIndex((b) => b.id === id);
+ACTIONS.annonceLocation = (id) => {
+  const i = indexBien(id), b = S.res.biens.find((x) => x.id === id), L = S.cfg.biens[i].location;
+  formulaire("Annonce de location", [
+    { id: "annonce_texte", label: "Texte (à copier sur Immoweb, Facebook…)", type: "textarea", valeur: L.annonce_texte || annonceTexte(b), aide: "Préparé par l'Agent de location à partir de la fiche. Modifie-le librement : la version enregistrée est gardée. Rien n'est publié automatiquement." },
+  ], (v) => { modifier([{ action: "definir", chemin: ["biens", i, "location", "annonce_texte"], valeur: v.annonce_texte }], "Annonce de location"); });
+  setTimeout(() => { const t = document.querySelector("#f_annonce_texte"); if (t) t.rows = 18; }, 0);
+};
+ACTIONS.photosLocation = () => formulaire("Photos à prendre", [{ type: "texte-libre", label: PHOTOS.map((p) => "• " + h(p)).join("<br>") + "<br><br>Conseils : de jour, lumières allumées, fenêtres ouvertes, pièces vides et propres, téléphone à hauteur de poitrine, en mode paysage." }], () => true, { valider: "OK" });
+const champsCandidat = (c = {}) => [
+  { id: "nom", label: "Nom", requis: true, valeur: c.nom }, { id: "telephone", label: "Téléphone", type: "tel", valeur: c.telephone }, { id: "email", label: "E-mail", type: "email", valeur: c.email },
+  { id: "menage", label: "Composition du ménage", valeur: c.menage }, { id: "revenus", label: "Revenus nets du ménage / mois", type: "number", valeur: c.revenus },
+  { id: "garant", label: "A un garant", type: "case", valeur: c.garant }, { id: "revenus_garant", label: "Revenus nets du garant / mois", type: "number", valeur: c.revenus_garant },
+  { id: "dossier_complet", label: "Dossier complet (identité, revenus, preuve des loyers précédents)", type: "case", valeur: c.dossier_complet },
+  { id: "visite", label: "Visite le", type: "date", valeur: c.visite }, { id: "statut", label: "Statut", type: "select", options: ["Nouveau", "Visite prévue", "Dossier reçu", "Retenu", "Refusé"], valeur: c.statut || "Nouveau" },
+  { id: "note", label: "Note", type: "textarea", valeur: c.note },
+];
+ACTIONS.ajouterCandidat = (id) => { const i = indexBien(id); formulaire("Nouveau candidat", champsCandidat(), (v) => { if (!Array.isArray(S.cfg.biens[i].location.candidats)) S.cfg.biens[i].location.candidats = []; modifier([{ action: "ajouter", chemin: ["biens", i, "location", "candidats"], valeur: { id: nouvelId(), date: aujourdhui(), ...v } }], "Candidat locataire"); }); };
+ACTIONS.modifierCandidat = (x) => { const [id, j] = x.split(":"); const i = indexBien(id); const c = S.cfg.biens[i].location.candidats[+j];
+  formulaire("Candidat", champsCandidat(c), (v) => modifier([{ action: "definir", chemin: ["biens", i, "location", "candidats", +j], valeur: { ...c, ...v } }], "Candidat locataire")); };
 ACTIONS.ecrireDirecteur = () => formulaire("Écrire au directeur", [
   { id: "texte", label: "Ton message", type: "textarea", requis: true, aide: "Une info (« j'ai payé 1 000 € à l'entrepreneur »), une question ou une consigne. Le directeur la lit chaque matin et la transmet à l'employé concerné. Rien n'est envoyé à personne sans ton accord." },
 ], (v) => {
