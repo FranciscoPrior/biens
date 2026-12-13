@@ -44,6 +44,12 @@ export function societe(S) {
   if (idx.length && S.cfg.alertes?.indexer_locataires_en_place) dit("secretaire", "comptable", `Indexation à envoyer : ${idx.map((b) => `${b.nom} +${eur(b.indexation.gain)}/mois`).join(", ")}, soit ${eur(idx.reduce((t, b) => t + b.indexation.gain, 0) * 12)} de plus par an. La lettre est prête (Bureau → Courriers → Indexation).`, "orange");
   const finissants = S.res.baux.filter((b) => !b.termine && b.bail.fin && b.relocation?.gain > 0 && b.bail.fin >= AUJ && joursEntre(AUJ, b.bail.fin) <= (S.cfg.alertes?.jours_avant_fin_bail || 120));
   if (finissants.length) dit("location", "directeur", `Au changement de locataire, je remettrai le loyer à l'indice : ${finissants.map((b) => `${b.bail.chambre} ${eur(b.relocation.base)} → ${eur(b.relocation.loyer)} (fin du bail le ${dateFr(b.bail.fin)})`).join(" ; ")}. Soit ${eur(finissants.reduce((t, b) => t + b.relocation.gain, 0) * 12)} de plus par an.`);
+  for (const c of chambresARelouer(S)) {
+    const j = c.libre ? 0 : joursEntre(AUJ, c.libreLe), ok = (c.R.candidats || []).some((x) => x.statut === "Retenu");
+    if (ok) continue;
+    if (j <= 60) dit("location", "directeur", `${c.nom} ${c.libre ? "est libre" : `se libère le ${dateFr(c.libreLe)}`} : il faut publier l'annonce maintenant (${eur(c.loyer)} + charges). Le texte est prêt dans Société → Chambres à relouer.`, "orange");
+    else if (j <= 120) dit("location", "directeur", `${c.nom} se libère le ${dateFr(c.libreLe)}. Je publierai l'annonce vers le ${dateFr(new Date(Date.parse(c.libreLe) - 60 * 864e5).toISOString().slice(0, 10))}, à ${eur(c.loyer)} + charges.`);
+  }
   if (proches.length) dit("secretaire", "directeur", `${proches.length} rappel(s) cette semaine : ${proches.map((e) => `${dateFr(e.rappel)} (${e.locataire || e.type || "note"})`).join(" ; ")}.`);
 
   // --- Archiviste ---
@@ -148,6 +154,7 @@ export function vueSociete(S) {
 
   ${blocSuivis(S)}
   ${R.biens.filter((b) => b.location && !b.loue).map(blocLocation).join("")}
+  ${blocChambres(S)}
 
   <h2>Échanges entre agents</h2>
   <div style="display:grid;gap:8px">${msgs.map((x) => `<div class="carte" style="margin:0;padding:9px 12px;${x.niveau === "rouge" ? "border-left:4px solid var(--rouge);border-radius:0" : x.niveau === "orange" ? "border-left:4px solid var(--orange);border-radius:0" : x.niveau === "vert" ? "border-left:4px solid var(--vert);border-radius:0" : ""}"><b>${NOMS[x.de]} → ${NOMS[x.a]}</b> · ${h(x.texte)}</div>`).join("") || `<p class="gris">Calme plat.</p>`}</div>
@@ -254,4 +261,51 @@ function blocPlancher(b) {
   const loyers = [...new Set([L.loyer_vise + 100, L.loyer_vise, L.loyer_vise - 50, L.loyer_vise - 100, p.regle25].map((x) => Math.round(x / 10) * 10))].sort((a, b2) => b2 - a);
   return `<h4 style="margin:10px 0 4px">Quel loyer reste rentable ?</h4><div class="tableau"><table><tr><th>Loyer</th><th class="n">Rendement sur le coût</th><th class="n">Après crédits</th><th class="n">Après crédits et 25 % de frais</th></tr>${loyers.map(ligne).join("")}</table></div>
   <p class="gris petit">Crédits du bien : ${eur(p.mens)}/mois (mensualités pleines après le différé). Les « 25 % de frais » couvrent précompte, entretien, assurance et vide locatif. En dessous de ${eur(p.regle25)}, le bien ne se paie plus entièrement tout seul.</p>`;
+}
+
+// ---------- Agent de location : chambres de colocation à relouer ----------
+export function chambresARelouer(S) {
+  const R = S.res, AUJ = R.AUJ, jMax = S.cfg.alertes?.jours_avant_fin_bail || 120, out = [];
+  for (const b of R.biens) for (const ch of b.chambres || []) {
+    const baux = R.baux.filter((x) => x.bail.chambre === ch.cle && !x.termine);
+    const suivant = baux.some((x) => x.bail.debut > AUJ);
+    const actuel = baux.find((x) => x.bail.debut <= AUJ);
+    const rel = S.cfg.relocations?.[ch.cle] || {};
+    if (rel.decision === "prolonge") continue;
+    let libreLe = null, libre = false, ref = actuel;
+    if (!actuel && !suivant) { libre = true; libreLe = AUJ; ref = R.baux.filter((x) => x.bail.chambre === ch.cle).sort((a, c) => (c.bail.fin || "").localeCompare(a.bail.fin || ""))[0]; }
+    else if (actuel?.bail.fin && !suivant && joursEntre(AUJ, actuel.bail.fin) <= jMax) libreLe = new Date(Date.parse(actuel.bail.fin) + 864e5).toISOString().slice(0, 10);
+    else continue;
+    const conseil = ref?.relocation?.loyer || ref?.bail.loyer_base || 0;
+    out.push({ bien: b, cle: ch.cle, nom: `${b.nom.split(" – ")[0]} – ${ch.nom}`, libre, libreLe, R: rel, conseil, loyer: rel.loyer_vise || conseil, charges: rel.provision_charges ?? ref?.bail.provision_charges ?? 0, ancien: ref?.bail.loyer_base });
+  }
+  return out;
+}
+export function annonceChambre(c) {
+  const ville = (c.bien.adresse || [])[1]?.replace(/^\d+\s*/, "") || "";
+  const nb = (c.bien.chambres || []).length;
+  return [
+    `CHAMBRE À LOUER – ${ville} : colocation de ${nb} chambres`,
+    "",
+    `Chambre disponible ${c.libre ? "immédiatement" : "à partir du " + dateFr(c.libreLe)} dans une colocation de ${nb} personnes.`,
+    "Espaces communs partagés : cuisine équipée, séjour, salle de bain.",
+    "",
+    `Loyer : ${eur(c.loyer)} par mois + ${eur(c.charges)} de provision de charges (chauffage, électricité et internet des communs).`,
+    "Garantie locative : 2 mois de loyer.",
+    "Bail d'un an, renouvelable.",
+    "",
+    "Idéal pour étudiant(e) ou jeune travailleur(se). Visites sur rendez-vous : merci de vous présenter en quelques mots (études ou travail, date d'arrivée souhaitée).",
+  ].join("\n");
+}
+function blocChambres(S) {
+  const L = chambresARelouer(S);
+  if (!L.length) return "";
+  return `<h2>Chambres à relouer</h2>${L.map((c) => { const Lc = { loyer_vise: c.loyer, provision_charges: c.charges };
+    const cands = (c.R.candidats || []).map((x, j) => ({ ...x, j })).sort((a, b) => noteCandidat(b, Lc).ratio - noteCandidat(a, Lc).ratio);
+    const k = encodeURIComponent(c.cle);
+    return `<div class="carte"><div class="ligne"><h4 style="margin:0">${h(c.nom)}</h4><span class="badge ${c.libre ? "rouge" : "orange"}">${c.libre ? "libre" : "libre le " + dateFr(c.libreLe)}</span></div>
+    <div class="gris petit">Loyer visé ${eur(c.loyer)} + ${eur(c.charges)} de charges${c.ancien && c.ancien !== c.loyer ? ` (avant : ${eur(c.ancien)})` : ""}${c.conseil && c.loyer !== c.conseil ? ` · conseillé : ${eur(c.conseil)}` : ""}</div>
+    <div class="boutons" style="margin:8px 0"><button class="btn petit" data-a="annonceChambre" data-x="${k}">Annonce</button><button class="btn petit" data-a="ajouterCandidatCh" data-x="${k}">+ Candidat</button><button class="btn petit" data-a="reglerChambre" data-x="${k}">Régler</button></div>
+    ${cands.length ? cands.map((x) => { const n = noteCandidat(x, Lc); return `<div class="ligne" style="padding:6px 0;border-bottom:1px solid #eee"><div><b>${h(x.nom)}</b> <span class="badge ${n.niveau}">${n.ratio ? n.ratio.toFixed(1).replace(".", ",") + " × le loyer" : "revenus ?"}</span><div class="gris petit">${h(x.statut || "Nouveau")}${x.visite ? " · visite le " + dateFr(x.visite) : ""}${x.garant ? " · garant" : ""}</div></div><button class="btn petit" data-a="modifierCandidatCh" data-x="${k}:${x.j}">✎</button></div>`; }).join("") : `<p class="gris petit">Aucun candidat noté.</p>`}
+    </div>`; }).join("")}<p class="gris petit">Pour un étudiant, compte les revenus du garant (parents) dans la fiche. Rien n'est publié ni envoyé automatiquement.</p>`;
 }
