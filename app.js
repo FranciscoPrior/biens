@@ -187,19 +187,22 @@ const ICONES = {
   societe: '<circle cx="12" cy="6" r="2.5"/><circle cx="5" cy="17" r="2.5"/><circle cx="12" cy="17" r="2.5"/><circle cx="19" cy="17" r="2.5"/><path d="M12 8.5v6M12 11.5H5v3M12 11.5h7v3"/>',
   bureau: '<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2M3 13h18"/>',
 };
-const VUES = [["accueil", "Accueil"], ["locataires", "Locataires"], ["charges", "Charges"], ["biens", "Biens"], ["suivi", "Suivi"], ["bureau", "Bureau"], ["societe", "Société"]];
+const VUES = [["accueil", "Accueil"], ["locataires", "Locataires"], ["biens", "Biens"], ["bureau", "Bureau"], ["societe", "Société"]];
+const GROUPE = { charges: "biens", suivi: "bureau", reglages: "", attribution: "biens" };
+const SEGMENTS = { biens: [["biens", "Biens et crédits"], ["charges", "Charges"]], bureau: [["bureau", "Rapports et courriers"], ["suivi", "Suivi"]] };
+const segments = (vue) => { const g = GROUPE[vue] ?? vue, L = SEGMENTS[g]; return L ? `<div class="segments">${L.map(([v, l]) => `<button class="${v === vue ? "actif" : ""}" data-a="seg" data-x="${v}">${l}</button>`).join("")}</div>` : ""; };
 function aller(vue, fiche = null) { S.vue = vue; S.fiche = fiche; rendre(); window.scrollTo(0, 0); }
 window.aller = aller;
 $("#bReglages").onclick = () => aller("reglages");
 
 function rendre() {
   if (!S.res) return;
-  $("#onglets").innerHTML = VUES.map(([v, l]) => `<button class="${S.vue === v ? "actif" : ""}" data-v="${v}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${ICONES[v]}</svg>${l}</button>`).join("");
+  $("#onglets").innerHTML = VUES.map(([v, l]) => `<button class="${(GROUPE[S.vue] ?? S.vue) === v ? "actif" : ""}" data-v="${v}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${ICONES[v]}</svg>${l}</button>`).join("");
   $("#onglets").querySelectorAll("button").forEach((b) => (b.onclick = () => aller(b.dataset.v)));
   etatSynchro();
   const vues = { accueil: vueAccueil, locataires: S.fiche ? vueFiche : vueLocataires, charges: vueCharges, biens: vueBiens, suivi: vueSuivi, bureau: () => vueBureau(S), societe: () => vueSociete(S), reglages: vueReglages, attribution: vueAttribution };
-  $("#titre").textContent = { accueil: "Biens", locataires: S.fiche || "Locataires", charges: "Charges", biens: "Biens et crédits", suivi: "Suivi", bureau: "Bureau", societe: "Ma société", reglages: "Réglages", attribution: "Mes fournisseurs" }[S.vue];
-  $("#contenu").innerHTML = vues[S.vue]();
+  $("#titre").textContent = { accueil: "Aujourd’hui", locataires: S.fiche || "Locataires", charges: "Biens", biens: "Biens", suivi: "Bureau", bureau: "Bureau", societe: "Ma société", reglages: "Réglages", attribution: "Mes fournisseurs" }[S.vue];
+  $("#contenu").innerHTML = (S.vue === "locataires" && S.fiche ? "" : segments(S.vue)) + vues[S.vue]();
   brancher();
 }
 // Les boutons portent data-a="action" data-x="argument"
@@ -864,6 +867,15 @@ ACTIONS.ajouterCandidatCh = (x) => { const c = chambreRel(x); if (!c) return;
   formulaire("Candidat – " + c.nom, champsCandidat(), (v) => modifier([{ action: "ajouter", chemin: ["relocations", c.cle, "candidats"], valeur: { id: nouvelId(), date: aujourdhui(), ...v } }], "Candidat " + c.nom)); };
 ACTIONS.modifierCandidatCh = (x) => { const [k, j] = x.split(":"); const c = chambreRel(k); if (!c) return; const cd = c.R.candidats[+j];
   formulaire("Candidat – " + c.nom, champsCandidat(cd), (v) => modifier([{ action: "definir", chemin: ["relocations", c.cle, "candidats", +j], valeur: { ...cd, ...v } }], "Candidat " + c.nom)); };
+ACTIONS.seg = (v) => aller(v);
+ACTIONS.segSoc = (v) => { S.ssoc = v; S.agent = null; rendre(); window.scrollTo(0, 0); };
+ACTIONS.voirAgent = (a) => { S.ssoc = "equipe"; S.agent = a || null; rendre(); window.scrollTo(0, 0); };
+ACTIONS.consigneAgent = (a) => formulaire("Consigne – " + ({ directeur: "Directeur", comptable: "Comptable", secretaire: "Secrétaire", archiviste: "Archiviste", chasseur: "Chasseur", location: "Agent de location" }[a] || a), [
+  { id: "texte", label: "Ta consigne", type: "textarea", requis: true, aide: "Exemples : « surveille le paiement de Justin », « prépare l'annonce de la chambre 1 », « cherche des immeubles de rapport sous 250 000 € ». Le directeur la transmet demain matin. Rien n'est envoyé à personne sans ton accord." },
+], (v) => {
+  if (!Array.isArray(S.cfg.messages_directeur)) S.cfg.messages_directeur = [];
+  modifier([{ action: "ajouter", chemin: ["messages_directeur"], valeur: { id: nouvelId(), date: new Date().toISOString().slice(0, 16).replace("T", " "), texte: v.texte, destinataire: a, statut: "nouveau" } }], "Consigne envoyée");
+}, { valider: "Envoyer la consigne" });
 ACTIONS.ecrireDirecteur = () => formulaire("Écrire au directeur", [
   { id: "texte", label: "Ton message", type: "textarea", requis: true, aide: "Une info (« j'ai payé 1 000 € à l'entrepreneur »), une question ou une consigne. Le directeur la lit chaque matin et la transmet à l'employé concerné. Rien n'est envoyé à personne sans ton accord." },
 ], (v) => {
