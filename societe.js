@@ -60,6 +60,9 @@ export function societe(S) {
     }
   }
 
+  const attente = (S.cfg.messages_directeur || []).filter((m) => m.statut === "nouveau");
+  if (attente.length) dit("patron", "directeur", `${attente.length} message(s) de toi en attente : « ${attente[0].texte.slice(0, 90)}${attente[0].texte.length > 90 ? "…" : ""} »`);
+
   // --- Directeur → toi : 3 points maximum ---
   const note = [];
   const dejaLoc = new Set();
@@ -86,6 +89,9 @@ export function vueSociete(S) {
   <div class="carte" style="max-width:340px;margin:6px auto 10px;text-align:center;background:#e8eef9;border-color:#c9d6ee"><div style="color:var(--marine)">${icone("directeur")}</div><h4>Directeur</h4><div class="gris petit">coordonne et te fait la note du matin</div></div>
   <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px">${["comptable", "secretaire", "archiviste", "chasseur"].map(carte).join("")}</div>
 
+  <div class="ligne"><h2>Toi et le directeur</h2><button class="btn principal petit" data-a="ecrireDirecteur">Écrire au directeur</button></div>
+  ${filDirecteur(S)}
+
   <h2>Note du directeur</h2>
   <div class="carte">${note.length ? `<ol style="margin:0;padding-left:20px">${note.map((t) => `<li style="margin:4px 0">${h(t)}</li>`).join("")}</ol>` : `<p style="margin:0">Rien d'urgent aujourd'hui. La société tourne.</p>`}</div>
 
@@ -108,4 +114,14 @@ export function vueSociete(S) {
   <h2>Échanges entre agents</h2>
   <div style="display:grid;gap:8px">${msgs.map((x) => `<div class="carte" style="margin:0;padding:9px 12px;${x.niveau === "rouge" ? "border-left:4px solid var(--rouge);border-radius:0" : x.niveau === "orange" ? "border-left:4px solid var(--orange);border-radius:0" : x.niveau === "vert" ? "border-left:4px solid var(--vert);border-radius:0" : ""}"><b>${NOMS[x.de]} → ${NOMS[x.a]}</b> · ${h(x.texte)}</div>`).join("") || `<p class="gris">Calme plat.</p>`}</div>
   <p class="gris petit">Les agents ne contactent personne et ne paient rien : tout ce qui sort de la société passe par toi.</p>`;
+}
+
+function filDirecteur(S) {
+  const liste = (S.cfg.messages_directeur || []).slice().sort((a, b) => b.date.localeCompare(a.date)).slice(0, 8);
+  if (!liste.length) return `<p class="gris petit">Écris ici une info, une question ou une consigne : le directeur la lit chaque matin et la transmet au bon employé.</p>`;
+  const etat = { nouveau: ["orange", "en attente"], lu: ["bleu", "en cours"], fait: ["vert", "fait"] };
+  return `<div style="display:grid;gap:8px">${liste.map((m) => { const [c, t] = etat[m.statut] || etat.nouveau; return `<div class="carte" style="margin:0;padding:9px 12px">
+    <div class="ligne"><b>Toi</b><span class="badge ${c}">${t}</span></div><div class="gris petit">${h(m.date)}</div><div style="margin-top:4px">${h(m.texte)}</div>
+    ${m.reponse ? `<div style="margin-top:8px;padding-top:8px;border-top:1px solid var(--bord, #e5e5e5)"><b>Directeur</b>${m.pour ? ` → ${h(NOMS[m.pour] || m.pour)}` : ""}<div class="gris petit">${h(m.reponse_date || "")}</div><div style="margin-top:4px">${h(m.reponse)}</div></div>` : `<div class="gris petit" style="margin-top:6px">Le directeur le lira demain matin.</div>`}
+  </div>`; }).join("")}</div>`;
 }
