@@ -220,20 +220,35 @@ const toutesChambres = () => S.cfg.biens.flatMap((b) => (b.chambres || []).map((
 const bienDeChambre = (cle) => S.cfg.biens.find((b) => (b.chambres || []).some((c) => c.cle === cle));
 
 // ---------- Accueil ----------
+function heroAccueil(R, t) {
+  const COUL = ["#7c9cff", "#3ddc97", "#f5b75b", "#b18cff", "#ff8fab"];
+  const net = t.valeur - t.capital, biens = R.biens.filter((b) => b.valeur > 0);
+  const tot = biens.reduce((s, b) => s + b.valeur, 0) || 1;
+  const mois = []; for (let i = 11; i >= 0; i--) mois.push(ajoutMois(R.AUJ.slice(0, 7) + "-01", -i).slice(0, 7));
+  const parMois = mois.map((m) => R.paiements.filter((p) => (p.date || "").startsWith(m)).reduce((s, p) => s + (+p.montant || 0), 0));
+  const max = Math.max(...parMois, 1), W = 300, H = 70, bw = W / 12;
+  const barres = parMois.map((v, i) => { const hh = Math.max(2, Math.round((v / max) * (H - 6))); return `<rect x="${(i * bw + bw * 0.18).toFixed(1)}" y="${H - hh}" width="${(bw * 0.64).toFixed(1)}" height="${hh}" rx="3" fill="${i === 11 ? "url(#gA)" : "rgba(124,156,255,.35)"}"><title>${nomMois(mois[i])} : ${eur(v)}</title></rect>`; }).join("");
+  const lettres = mois.map((m, i) => `<text x="${(i * bw + bw / 2).toFixed(1)}" y="${H + 13}" text-anchor="middle" font-size="9" fill="#6f7586">${"JFMAMJJASOND"[+m.slice(5) - 1]}</text>`).join("");
+  const moy = parMois.slice(0, 11).reduce((s, v) => s + v, 0) / 11;
+  return `<div class="hero"><small>Patrimoine net</small><div class="gros">${eur(net)}</div>
+    <div class="sous">${eur(t.valeur)} de biens · ${eur(t.capital)} de crédits</div>
+    <div class="alloc">${biens.map((b, i) => `<span style="width:${(100 * b.valeur / tot).toFixed(1)}%;background:${COUL[i % 5]}"></span>`).join("")}</div>
+    <div class="legende">${biens.map((b, i) => `<span><i style="background:${COUL[i % 5]}"></i>${h(b.nom.split(" – ")[0])} · ${Math.round(100 * b.valeur / tot)} %</span>`).join("")}</div>
+    <div class="graphe"><div class="ligne"><small>Loyers encaissés · 12 mois</small><small>moy. ${eur(Math.round(moy))}/mois</small></div>
+    <svg viewBox="0 0 ${W} ${H + 16}" preserveAspectRatio="none"><defs><linearGradient id="gA" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#b18cff"/><stop offset="1" stop-color="#7c9cff"/></linearGradient></defs>${barres}${lettres}</svg></div></div>
+  <div class="tuiles">
+    <div class="tuile"><small>Cash-flow / mois</small><strong class="${t.cashflowLocatif >= 0 ? "pos" : "neg"}">${eur(t.cashflowLocatif)}</strong></div>
+    <div class="tuile"><small>Arriérés</small><strong class="${t.arriere ? "neg" : "pos"}">${eur(t.arriere)}</strong></div>
+    <div class="tuile"><small>Loyers attendus / mois</small><strong>${eur(t.attendu)}</strong></div>
+    <div class="tuile"><small>Crédits / mois</small><strong>${eur(t.credits)}</strong></div>
+  </div>`;
+}
 function vueAccueil() {
   const R = S.res, t = R.total;
-  return `${S.horsLigne ? `<div class="carte" style="background:#fdf1dc">Pas de connexion : tu vois la dernière copie enregistrée sur ce GSM.</div>` : ""}
-  <h2 style="margin-top:8px">À faire${R.alertes.length ? ` · ${R.alertes.length}` : ""}</h2>
+  return `${S.horsLigne ? `<div class="carte" style="border-color:var(--orange);color:var(--orange)">Pas de connexion : tu vois la dernière copie enregistrée sur ce GSM.</div>` : ""}
+  ${heroAccueil(R, t)}
+  <h2>À faire${R.alertes.length ? ` · ${R.alertes.length}` : ""}</h2>
   ${R.alertes.length ? (() => { const rang = { rouge: 0, orange: 1 }; const L = R.alertes.map((a, i) => [a, i]).sort((x, y) => ((rang[x[0].niveau] ?? 2) - (rang[y[0].niveau] ?? 2)) || x[1] - y[1]).map((x) => x[0]); const li = (a) => `<li tabindex="0" class="${a.niveau}" ${a.locataire ? `data-a="voirLoc" data-x="${h(a.locataire)}"` : ""}><span>${h(a.texte)}</span></li>`; return `<div class="alertes" style="padding:0"><ul class="alertes" style="border:0;border-radius:0">${L.slice(0, 4).map(li).join("")}</ul>${L.length > 4 ? `<details class="plus"><summary>Voir les ${L.length - 4} autres</summary><ul class="alertes">${L.slice(4).map(li).join("")}</ul></details>` : ""}</div>`; })() : `<div class="ok">Rien à signaler : loyers à jour, aucune échéance proche.</div>`}
-  <h2>Vue d'ensemble</h2>
-  <div class="carte"><div class="kpis">
-    <div><small>Loyers attendus / mois</small><strong>${eur(t.attendu)}</strong></div>
-    <div><small>Arriérés</small><strong class="${t.arriere ? "neg" : ""}">${eur(t.arriere)}</strong></div>
-    <div><small>Cash-flow des biens loués</small><strong class="${t.cashflowLocatif >= 0 ? "pos" : "neg"}">${eur(t.cashflowLocatif)}</strong></div>
-    <div><small>Crédits / mois</small><strong>${eur(t.credits)}</strong></div>
-    <div><small>Valeur des biens</small><strong>${eur(t.valeur)}</strong></div>
-    <div><small>Patrimoine net</small><strong>${eur(t.valeur - t.capital)}</strong></div>
-  </div></div>
   <h2>Chambres</h2>
   <div class="grille">${R.biens.filter((b) => b.chambres.length).flatMap((b) => b.chambres.map((ch) => ch.bail
     ? `<div class="carte cliquable" data-a="voirLoc" data-x="${h(ch.bail.nom)}"><div class="ligne"><h4>${h(ch.nom)} · ${h(ch.bail.nom)}</h4>${etatBail(ch.bail)}</div>${grilleMois(ch.bail, 6)}<div class="gris petit">${eur(ch.bail.loyerActuel)} / mois · bail jusqu'au ${dateFr(ch.bail.bail.fin)}</div></div>`
