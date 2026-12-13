@@ -426,18 +426,30 @@ function personnage(a, actif) {
     ${objet(p.accessoire)}
   </svg>`;
 }
+function momentJournee(d = new Date()) {
+  const hr = d.getHours(), we = d.getDay() === 0 || d.getDay() === 6;
+  if (hr >= 22 || hr < 6) return { cle: "nuit", titre: "Bureau fermé · bonne nuit", ouvert: false };
+  if (hr < 8) return { cle: "aube", titre: "Le bureau ouvre bientôt", ouvert: false };
+  if (we) return { cle: "jour", titre: "Week-end · l'équipe assure la permanence", ouvert: true };
+  if (hr < 12) return { cle: "jour", titre: "Bonjour · l'équipe est au travail", ouvert: true };
+  if (hr < 14) return { cle: "jour", titre: "Pause de midi · ça tourne au ralenti", ouvert: true };
+  if (hr < 19) return { cle: "jour", titre: "Après-midi · l'équipe est au travail", ouvert: true };
+  return { cle: "soir", titre: "Fin de journée · derniers dossiers", ouvert: true };
+}
 function bureauVivant(S, msgs, etat, aujourdhuiTravaille) {
+  const mj = momentJournee();
   const ordre = ["comptable", "secretaire", "archiviste", "chasseur", "location"];
   const tache = (a) => { const m = msgs.find((x) => x.de === a); return m ? m.texte : ACTIVITE[a]; };
   const poste = (a, grand) => {
-    const actif = aujourdhuiTravaille(a), p = PERSOS[a];
+    const actif = mj.ouvert && aujourdhuiTravaille(a), p = PERSOS[a];
+    const repos = mj.ouvert ? "En pause · " + etat[a] : mj.cle === "nuit" ? "Rentré · " + (aujourdhuiTravaille(a) ? "travail du jour fait" : "rien aujourd'hui") : "Arrive vers 8 h";
     return `<div class="poste${grand ? " grand" : ""}${actif ? "" : " pause"} cliquable" data-a="voirAgent" data-x="${a}">
       ${personnage(a, actif)}
-      <div class="bulle"><span class="statut ${actif ? "on" : ""}"></span><span>${h(actif ? tache(a) : "En pause · " + etat[a])}</span></div>
+      <div class="bulle"><span class="statut ${actif ? "on" : ""}"></span><span>${h(actif ? tache(a) : repos)}</span></div>
       <div class="nom"><b>${p.prenom}</b><span>${NOMS[a]}</span></div>
     </div>`;
   };
-  return `<div class="open-space">
+  return `<div class="open-space ${mj.cle}"><div class="horloge"><span class="lampe"></span>${mj.titre}<b>${new Date().toTimeString().slice(0, 5)}</b></div>
     <div class="bureau-dir">${poste("directeur", true)}</div>
     <div class="postes">${ordre.map((a) => poste(a)).join("")}</div>
   </div>`;
