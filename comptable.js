@@ -13,12 +13,22 @@ export const mensualite = (capital, P) => { const t = P.taux / 12, n = P.duree_a
 export function capacite(res, entrees) {
   const P = { ...DEFAUT, ...(res.cfg.capacite || {}) };
   const AUJ = res.AUJ, mois = AUJ.slice(0, 7);
-  // Revenus du travail : moyenne mensuelle sur les N derniers mois complets (13e mois et pécule compris)
+  // Revenus du travail, par personne : moyenne mensuelle sur les N derniers mois complets (primes et 13e mois compris),
+  // comptée seulement depuis le premier salaire vu sur ce compte (un salaire qui a changé de banque n'est pas sous-estimé).
+  // Les virements entre vous et les dons de la famille ne sont jamais des revenus (seuls les motifs listés comptent).
   const debut = ajoutMois(mois, -P.mois_revenus);
-  const motifs = P.revenus_motifs.map((m) => m.toLowerCase());
-  const salaires = res.operations.filter((o) => o.montant > 0 && o.date.slice(0, 7) >= debut && o.date.slice(0, 7) < mois && motifs.some((m) => o.texte.includes(m)));
-  const moisVus = new Set(res.operations.filter((o) => o.date.slice(0, 7) >= debut && o.date.slice(0, 7) < mois).map((o) => o.date.slice(0, 7))).size;
-  const revenus = moisVus ? r2(salaires.reduce((s, o) => s + o.montant, 0) / moisVus) : 0;
+  const sources = P.revenus_sources?.length ? P.revenus_sources : [{ nom: "Revenus", motifs: P.revenus_motifs, comptes: [] }];
+  const exclus = (P.revenus_exclus || []).map((m) => m.toLowerCase());
+  const parPersonne = sources.map((src) => {
+    const motifs = (src.motifs || []).map((m) => m.toLowerCase());
+    const ops = res.operations.filter((o) => o.montant > 0 && o.date.slice(0, 7) >= debut && o.date.slice(0, 7) < mois
+      && (!src.comptes?.length || src.comptes.includes(o.compte)) && motifs.some((m) => o.texte.includes(m)) && !exclus.some((m) => o.texte.includes(m)));
+    const premier = ops.reduce((m2, o) => (o.date.slice(0, 7) < m2 ? o.date.slice(0, 7) : m2), mois);
+    let n = 0; for (let x = premier; x < mois; x = ajoutMois(x, 1)) n++;
+    return { nom: src.nom, moyenne: n ? r2(ops.reduce((s, o) => s + o.montant, 0) / n) : 0, mois: n, depuis: premier };
+  });
+  const moisVus = Math.max(0, ...parPersonne.map((p) => p.mois));
+  const revenus = r2(parPersonne.reduce((s, p) => s + p.moyenne, 0));
   // Loyers actuels (hors provisions de charges) et loyers prévus des biens pas encore loués
   const loyers = r2(res.biens.reduce((s, b) => s + (b.loue ? b.loyerHorsCharges : 0), 0));
   const loyersPrevus = r2(res.biens.reduce((s, b) => s + (!b.loue && b.loyer_prevu ? b.loyer_prevu : 0), 0));
@@ -55,7 +65,7 @@ export function capacite(res, entrees) {
     { ok: maintenant.budget > 0, texte: maintenant.budget > 0 ? `Capacité d'achat : ${maintenant.budget.toLocaleString("fr-BE")} € tout compris.` : "Plus de capacité d'emprunt pour l'instant." },
   ];
   const feu = regles.every((r) => r.ok) ? "vert" : "rouge";
-  return { P, revenus, moisVus, loyers, loyersPrevus, mensualites, dettes, valeur, epargne, reserve, epargneDispo, tauxActuel, maintenant, apres, regles, feu, credits };
+  return { P, revenus, parPersonne, moisVus, loyers, loyersPrevus, mensualites, dettes, valeur, epargne, reserve, epargneDispo, tauxActuel, maintenant, apres, regles, feu, credits };
 }
 
 // Avis du comptable sur un bien repéré par le chasseur
