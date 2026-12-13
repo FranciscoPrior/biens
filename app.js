@@ -272,7 +272,8 @@ function vueFiche() {
   </div>
   ${!b.termine ? `<div class="carte"><h3 style="margin-top:0">Courriers</h3><div class="boutons">
     <button class="btn" data-a="courrier" data-x="rappel">Rappel</button><button class="btn" data-a="courrier" data-x="demeure">Mise en demeure</button>
-    <button class="btn" data-a="courrier" data-x="quittance">Quittance</button><button class="btn" data-a="courrier" data-x="decompte">Décompte de charges</button></div></div>` : ""}
+    <button class="btn" data-a="courrier" data-x="quittance">Quittance</button><button class="btn" data-a="courrier" data-x="decompte">Décompte de charges</button><button class="btn" data-a="courrier" data-x="indexation">Indexation</button></div>
+    ${b.indexation && b.indexation.loyer && !b.indexation.dejaFait && b.indexation.gain > 0 ? `<p class="gris petit" style="margin-top:8px">Indexation possible depuis l'anniversaire du ${dateFr(b.indexation.anniv)} : ${eur(b.indexation.base)} → <b>${eur(b.indexation.loyer)}</b> (+${eur(b.indexation.gain)}/mois). Une fois la lettre envoyée : <button class="btn petit" data-a="appliquerIndexation">Indexation envoyée</button></p>` : ""}</div>` : ""}
   ${b.mois.length ? `<div class="carte"><h3 style="margin-top:0">Loyers mois par mois</h3>${grilleMois(b, 24)}
     ${b.impayes.length ? `<p class="neg">Impayé : ${b.impayes.map((m) => `${nomMois(m.mois)} (${eur(m.du - m.recu)})`).join(", ")}</p>` : ""}
     ${b.avance > 0 ? `<p class="gris">Payé d'avance : ${eur(b.avance)}</p>` : ""}</div>` : ""}
@@ -563,6 +564,20 @@ const ACTIONS = {
         { action: "definir", chemin: ["baux", nom, "supplement"], valeur: v.supplement || 0 },
         { action: "definir", chemin: ["baux", nom, "provision_charges"], valeur: v.provision_charges || 0 },
       ], `Loyer ${nom} : ${eur(total)} dès ${v.depuis}`);
+    });
+  },
+  appliquerIndexation: () => {
+    const nom = S.fiche, bl = S.cfg.baux[nom], X = S.res.baux.find((b) => b.nom === nom).indexation;
+    formulaire("Indexation envoyée", [
+      { type: "texte-libre", label: `Le loyer hors charges passe de ${eur(X.base)} à ${eur(X.loyer)}. Le loyer attendu change à partir du mois choisi (celui de la lettre).` },
+      { id: "depuis", label: "À partir du mois", type: "month", valeur: ajoutMois((S.res.AUJ > X.anniv ? S.res.AUJ : X.anniv).slice(0, 7), 1), requis: true },
+    ], (v) => {
+      const total = r2(X.loyer + (bl.supplement || 0) + (bl.provision_charges || 0));
+      const loyers = (bl.loyers || []).filter((l) => l.depuis < v.depuis).concat([{ depuis: v.depuis, montant: total }]);
+      modifier([
+        { action: "definir", chemin: ["baux", nom, "loyers"], valeur: loyers },
+        { action: "definir", chemin: ["baux", nom, "indexations"], valeur: [...(bl.indexations || []), { anniv: X.anniv, de: X.base, a: X.loyer, depuis: v.depuis, envoye: S.res.AUJ }] },
+      ], `Indexation ${nom} : ${eur(total)} dès ${v.depuis}`);
     });
   },
   departLoc: () => {
