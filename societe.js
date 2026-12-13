@@ -343,7 +343,7 @@ function blocAbonnements(S) {
   const pc = (x) => (x == null ? "–" : (x > 0 ? "+" : "") + Math.round(x * 100) + " %");
   const tot = L.reduce((t, a) => t + a.recent, 0);
   return `<h2>Abonnements et contrats</h2><div class="carte"><div class="tableau"><table><tr><th>Bien · poste</th><th class="n">12 derniers mois</th><th class="n">Tendance</th></tr>
-  ${L.map((a) => `<tr><td>${h(a.nom.split(" – ")[0])} · ${h(a.poste)}<div class="gris petit">${h(a.fournisseur)} · ~${eur(a.mois)}/mois</div></td><td class="n">${eur(a.recent)}</td><td class="n ${a.hausse ? "neg" : ""}">${pc(a.evol6)}${a.hausse ? " ⚠" : ""}</td></tr>`).join("")}
+  ${L.map((a) => `<tr><td>${h(a.nom.split(" – ")[0])} · ${h(a.poste)}<div class="gris petit">${h(a.fournisseur)} · ~${eur(a.mois)}/mois${a.refacture ? ` · hors ${eur(a.refacture)} refacturés au locataire` : ""}</div></td><td class="n">${eur(a.recent)}</td><td class="n ${a.hausse ? "neg" : ""}">${pc(a.evol6)}${a.hausse ? " ⚠" : ""}</td></tr>`).join("")}
   <tr><td><b>Total</b></td><td class="n"><b>${eur(tot)}</b></td><td></td></tr></table></div>
-  <p class="gris petit">Tendance : 6 derniers mois comparés aux mêmes 6 mois de l'an passé, d'après les paiements reconnus. ⚠ = hausse de plus de 15 % : le Comptable te propose quoi faire dans ses messages.</p></div>`;
+  <p class="gris petit">Tendance : 6 derniers mois comparés aux mêmes 6 mois de l'an passé, d'après les paiements reconnus, remboursements du fournisseur déduits. ⚠ = hausse de plus de 15 % : le Comptable te propose quoi faire dans ses messages.</p></div>`;
 }
