@@ -1,0 +1,111 @@
+// Onglet « Société » : le directeur, les employés (agents) et ce qu'ils se disent.
+// Les échanges sont produits chaque fois à partir des données (règles), pas inventés.
+// Aucune donnée dans ce fichier.
+import { eur, dateFr, joursEntre } from "./calcul.js";
+import { capacite, avisAchat } from "./comptable.js";
+
+const h = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const ICO = {
+  directeur: '<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/>',
+  comptable: '<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M8 7h8M8 11h2M12 11h2M16 11h0M8 15h2M12 15h2M8 18h6"/>',
+  secretaire: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/>',
+  archiviste: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
+  chasseur: '<circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/>',
+};
+const NOMS = { directeur: "Directeur", comptable: "Comptable", secretaire: "Secrétaire", archiviste: "Archiviste", chasseur: "Chasseur", patron: "toi" };
+const icone = (a) => `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${ICO[a]}</svg>`;
+
+export function societe(S) {
+  const R = S.res, E = S.base, AUJ = R.AUJ;
+  const cap = capacite(R, E);
+  const msgs = [];
+  const dit = (de, a, texte, niveau = "") => msgs.push({ de, a, texte, niveau });
+
+  // --- Comptable ---
+  const m = cap.maintenant, ap = cap.apres;
+  dit("comptable", "directeur", cap.feu === "vert"
+    ? `Feu vert pour un achat : jusqu'à ${eur(m.budget)} tout compris (emprunt ${eur(m.emprunt)} + épargne ${eur(cap.epargneDispo)}).`
+    : `Pas d'achat pour l'instant. ${cap.regles.filter((r) => !r.ok).map((r) => r.texte).join(" ")}${cap.loyersPrevus && ap.budget > m.budget ? ` Quand les loyers prévus arriveront, la capacité montera à environ ${eur(ap.budget)}.` : ""}`, cap.feu === "vert" ? "vert" : "orange");
+  for (const b of R.baux.filter((x) => !x.termine && x.totalDu > 0))
+    dit("comptable", "secretaire", `${b.nom} doit ${eur(b.totalDu)} (${b.impayes.length} mois). Où en est le suivi ?`, "rouge");
+
+  // --- Secrétaire ---
+  const rappels = (S.cfg.evenements || []).filter((e) => e.rappel && !e.fait).sort((a, b) => a.rappel.localeCompare(b.rappel));
+  for (const b of R.baux.filter((x) => !x.termine && x.totalDu > 0)) {
+    const r = rappels.find((e) => e.locataire === b.nom);
+    dit("secretaire", "comptable", r ? `Prévu le ${dateFr(r.rappel)} : ${r.texte}` : `Rien de prévu pour ${b.nom} : je propose un rappel de loyer (à faire valider par Francisco).`);
+  }
+  const proches = rappels.filter((e) => joursEntre(AUJ, e.rappel) <= 7);
+  if (proches.length) dit("secretaire", "directeur", `${proches.length} rappel(s) cette semaine : ${proches.map((e) => `${dateFr(e.rappel)} (${e.locataire || e.type || "note"})`).join(" ; ")}.`);
+
+  // --- Archiviste ---
+  const ar = E.archiviste;
+  if (ar && ar.date) {
+    for (const t of ar.urgents || []) dit("archiviste", "secretaire", t, "orange");
+    if (!ar.urgents?.length) dit("archiviste", "directeur", `Contrôle du ${dateFr(ar.date)} : ${ar.fichiers} fichiers, rien d'urgent${ar.bleu ? `, ${ar.bleu} petits points de rangement` : ""}.`);
+  }
+
+  // --- Chasseur ↔ Comptable ---
+  const ch = E.chasseur;
+  const avis = {};
+  if (ch && ch.date) {
+    const go = (ch.go || []).slice(0, 3);
+    if (!go.length) dit("chasseur", "directeur", `Passage du ${dateFr(ch.date)} : ${ch.lus} annonces lues, rien à 10 % ou plus pour l'instant.`);
+    for (const b of go) {
+      const v = avisAchat(cap, b); avis[b.id] = v;
+      dit("chasseur", "comptable", `${b.ville} : ${b.titre || "bien"} à ${eur(b.prix)}, rendement estimé ${String(b.rendement).replace(".", ",")} %, budget tout compris ~${eur(v.budget)}. On peut se positionner ?`);
+      dit("comptable", "chasseur", v.ok
+        ? `Oui, c'est dans nos moyens${v.cfNouveau != null ? ` (cash-flow estimé ${eur(v.cfNouveau)}/mois)` : ""}. Je préviens le directeur.`
+        : `Pas maintenant : ${v.raisons.join(" ")}`, v.ok ? "vert" : "");
+    }
+  }
+
+  // --- Directeur → toi : 3 points maximum ---
+  const note = [];
+  const dejaLoc = new Set();
+  for (const a of R.alertes.filter((x) => x.niveau === "rouge")) { if (note.length >= 2) break; if (a.locataire && dejaLoc.has(a.locataire)) continue; if (a.locataire) dejaLoc.add(a.locataire); note.push(a.texte); }
+  const okAchat = Object.entries(avis).find(([, v]) => v.ok);
+  if (okAchat) { const b = ch.go.find((x) => String(x.id) === okAchat[0]); note.push(`Achat possible : ${b.ville}, ${eur(b.prix)} (${String(b.rendement).replace(".", ",")} % estimé). Demande-moi l'analyse complète avant de visiter.`); }
+  for (const a of R.alertes.filter((x) => x.niveau === "orange")) { if (note.length >= 3) break; if (a.locataire && dejaLoc.has(a.locataire)) continue; note.push(a.texte); }
+  if (note.length < 3 && cap.feu !== "vert") note.push(`Capacité d'achat : en pause (${cap.regles.filter((r) => !r.ok).length} règle(s) bloquent). Le comptable surveille.`);
+  return { cap, msgs, note: note.slice(0, 3), avis };
+}
+
+// ---------- Vue ----------
+export function vueSociete(S) {
+  const { cap, msgs, note } = societe(S);
+  const E = S.base, R = S.res;
+  const etat = {
+    directeur: "chaque matin", comptable: `à jour le ${dateFr(R.genere?.slice(0, 10) || R.AUJ)}`, secretaire: `à jour le ${dateFr(R.genere?.slice(0, 10) || R.AUJ)}`,
+    archiviste: E.archiviste?.date ? `contrôle du ${dateFr(E.archiviste.date)}` : "pas encore passé", chasseur: E.chasseur?.date ? `passage du ${dateFr(E.chasseur.date)}` : "pas encore passé",
+  };
+  const role = { comptable: "loyers, crédits, capacité", secretaire: "courriers, rappels", archiviste: "documents", chasseur: "annonces Immoweb, Biddit" };
+  const carte = (a) => `<div class="carte" style="text-align:center;margin:0;padding:10px"><div style="color:var(--marine)">${icone(a)}</div><h4>${NOMS[a]}</h4><div class="gris petit">${role[a]}</div><div class="petit" style="color:var(--vert);margin-top:4px">${etat[a]}</div></div>`;
+  const m = cap.maintenant, ap = cap.apres, pctT = (x) => (x == null ? "–" : (x * 100).toFixed(0) + " %");
+  return `<div style="text-align:center" class="gris petit">Toi, le patron</div>
+  <div class="carte" style="max-width:340px;margin:6px auto 10px;text-align:center;background:#e8eef9;border-color:#c9d6ee"><div style="color:var(--marine)">${icone("directeur")}</div><h4>Directeur</h4><div class="gris petit">coordonne et te fait la note du matin</div></div>
+  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px">${["comptable", "secretaire", "archiviste", "chasseur"].map(carte).join("")}</div>
+
+  <h2>Note du directeur</h2>
+  <div class="carte">${note.length ? `<ol style="margin:0;padding-left:20px">${note.map((t) => `<li style="margin:4px 0">${h(t)}</li>`).join("")}</ol>` : `<p style="margin:0">Rien d'urgent aujourd'hui. La société tourne.</p>`}</div>
+
+  <h2>Capacité d'achat <span class="badge ${cap.feu === "vert" ? "vert" : "orange"}">${cap.feu === "vert" ? "feu vert" : "en pause"}</span></h2>
+  <div class="carte">
+    <div class="kpis">
+      <div><small>Budget possible aujourd'hui</small><strong>${eur(m.budget)}</strong></div>
+      <div><small>Quand les loyers prévus arrivent</small><strong>${eur(ap.budget)}</strong></div>
+      <div><small>Revenus du travail / mois</small><strong>${eur(cap.revenus)}</strong></div>
+      <div><small>Loyers / mois (hors charges)</small><strong>${eur(cap.loyers)}</strong></div>
+      <div><small>Mensualités / mois</small><strong>${eur(cap.mensualites)}</strong></div>
+      <div><small>Taux d'endettement</small><strong class="${(cap.tauxActuel || 0) > cap.P.taux_endettement_max ? "neg" : ""}">${pctT(cap.tauxActuel)}</strong></div>
+      <div><small>Dettes / valeur des biens</small><strong>${pctT(cap.dettes / cap.valeur)}</strong></div>
+      <div><small>Épargne (dont réserve)</small><strong>${eur(cap.epargne)}</strong></div>
+    </div>
+    <ul class="petit" style="margin:10px 0 0;padding-left:18px">${cap.regles.map((r) => `<li class="${r.ok ? "pos" : "neg"}">${h(r.texte)}</li>`).join("")}</ul>
+    <p class="gris petit">Calcul du comptable, à la manière d'une banque : toutes les mensualités ≤ ${pctT(cap.P.taux_endettement_max)} des revenus (loyers comptés à ${pctT(cap.P.part_loyers)}, loyer du futur bien compris à ${pctT(cap.P.rendement_nouveau)} de rendement), dettes ≤ ${pctT(cap.P.ltv_max)} de la valeur des biens, réserve de ${cap.P.reserve_mois} mois de mensualités gardée sur l'épargne. Le plus bas des deux plafonds l'emporte (aujourd'hui : ${m.limite}). Crédits en différé comptés à leur mensualité pleine. Estimation, pas une décision de banque.</p>
+  </div>
+
+  <h2>Échanges entre agents</h2>
+  <div style="display:grid;gap:8px">${msgs.map((x) => `<div class="carte" style="margin:0;padding:9px 12px;${x.niveau === "rouge" ? "border-left:4px solid var(--rouge);border-radius:0" : x.niveau === "orange" ? "border-left:4px solid var(--orange);border-radius:0" : x.niveau === "vert" ? "border-left:4px solid var(--vert);border-radius:0" : ""}"><b>${NOMS[x.de]} → ${NOMS[x.a]}</b> · ${h(x.texte)}</div>`).join("") || `<p class="gris">Calme plat.</p>`}</div>
+  <p class="gris petit">Les agents ne contactent personne et ne paient rien : tout ce qui sort de la société passe par toi.</p>`;
+}
