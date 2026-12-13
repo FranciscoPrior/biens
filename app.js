@@ -842,6 +842,16 @@ ACTIONS.reglerChambre = (x) => { const c = chambreRel(x); if (!c) return;
     { id: "prolonge", label: "Finalement le locataire actuel reste (ne plus relouer)", type: "case", valeur: false },
   ], (v) => modifier([{ action: "definir", chemin: ["relocations", c.cle, "loyer_vise"], valeur: v.loyer_vise }, { action: "definir", chemin: ["relocations", c.cle, "provision_charges"], valeur: v.provision_charges },
     ...(v.prolonge ? [{ action: "definir", chemin: ["relocations", c.cle, "decision"], valeur: "prolonge" }] : [])], "Relocation " + c.nom)); };
+ACTIONS.etapeProcedure = (x) => { const [i, j] = x.split(":").map(Number); const e = S.cfg.procedures[i].etapes[j];
+  modifier([{ action: "definir", chemin: ["procedures", i, "etapes", j], valeur: { ...e, fait: !e.fait, date: !e.fait ? aujourdhui() : undefined } },
+    ...(S.cfg.procedures[i].statut === "en attente" && !e.fait ? [{ action: "definir", chemin: ["procedures", i, "statut"], valeur: "en cours" }] : [])], `Procédure : ${e.libelle} ${e.fait ? "à refaire" : "fait"}`); };
+ACTIONS.reglerProcedure = (x) => { const i = +x, p = S.cfg.procedures[i];
+  formulaire("Procédure – " + p.locataire, [
+    { id: "statut", label: "Statut", type: "select", options: ["en attente", "en cours", "terminée"], valeur: p.statut },
+    { id: "audience", label: "Date de l'audience (sur la convocation)", type: "date", valeur: p.audience },
+    { id: "note", label: "Note", type: "textarea", valeur: p.note },
+  ], (v) => modifier([{ action: "definir", chemin: ["procedures", i], valeur: { ...p, ...v } }], "Procédure " + p.locataire)); };
+ACTIONS.decompteAudience = (nom) => window.courrier("audience", nom);
 ACTIONS.renomEnvoye = (x) => { const c = chambreRel(x); if (!c) return;
   formulaire("Renom envoyé – " + c.nom, [{ id: "date", label: "Date d'envoi du recommandé", type: "date", valeur: aujourdhui(), requis: true }, { id: "suivi", label: "Suivre l'accusé de réception (Réponses attendues)", type: "case", valeur: true }],
     (v) => modifier([{ action: "definir", chemin: ["baux", c.locataire, "conge_envoye"], valeur: v.date },
