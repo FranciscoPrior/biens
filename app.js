@@ -774,6 +774,20 @@ let y0 = null;
 window.addEventListener("touchstart", (e) => { y0 = window.scrollY === 0 ? e.touches[0].clientY : null; }, { passive: true });
 window.addEventListener("touchend", (e) => { if (y0 != null && e.changedTouches[0].clientY - y0 > 120 && S.res) ACTIONS.recharger(); y0 = null; });
 Object.assign(ACTIONS, actionsBureau(S, { rendre, toast }));
+window.__S = S;
+ACTIONS.etapeLocation = (x, el) => {
+  const [id, j] = x.split(":"); const i = S.cfg.biens.findIndex((b) => b.id === id); const e = S.cfg.biens[i].location.etapes[+j];
+  modifier([{ action: "definir", chemin: ["biens", i, "location", "etapes", +j, "fait"], valeur: !e.fait }], `Location : ${e.libelle.split(" (")[0]} ${e.fait ? "à refaire" : "fait"}`);
+};
+ACTIONS.reglerLocation = (id) => {
+  const i = S.cfg.biens.findIndex((b) => b.id === id); const L = S.cfg.biens[i].location;
+  formulaire("Location : réglages", [
+    { id: "loyer_vise", label: "Loyer visé (hors charges)", type: "number", valeur: L.loyer_vise, requis: true },
+    { id: "fin_travaux_prevue", label: "Fin des travaux prévue", type: "date", valeur: L.fin_travaux_prevue },
+    { id: "chambres", label: "Nombre de chambres", type: "number", valeur: L.chambres },
+    { id: "surface", label: "Surface habitable (m²)", type: "number", valeur: L.surface },
+  ], (v) => modifier(Object.entries(v).map(([k, val]) => ({ action: "definir", chemin: ["biens", i, "location", k], valeur: val === "" ? null : val })), "Réglages de location"));
+};
 ACTIONS.ecrireDirecteur = () => formulaire("Écrire au directeur", [
   { id: "texte", label: "Ton message", type: "textarea", requis: true, aide: "Une info (« j'ai payé 1 000 € à l'entrepreneur »), une question ou une consigne. Le directeur la lit chaque matin et la transmet à l'employé concerné. Rien n'est envoyé à personne sans ton accord." },
 ], (v) => {
