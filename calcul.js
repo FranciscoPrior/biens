@@ -146,6 +146,11 @@ export function calculer(entrees, auj) {
     for (const [a, b] of Object.entries(ALIAS_FOURNISSEURS)) if (nom.includes(a)) nom += " " + b;
     const r = cfg.regles.find((x) => regleCorrespond(x, { texte: nom, montant: -o.montant }));
     if (!r) continue;
+    // Plausible seulement si ce n'est pas plus de 3 fois la plus grosse dépense du même poste sur les 18 mois précédents
+    // (sinon c'est un autre virement de la même personne : salaire, prêt, etc.)
+    const depuis = ajoutMois(o.date.slice(0, 7) + "-01", -18) + "-01";
+    const maxDep = Math.max(0, ...auto.filter((f) => f.montant > 0 && f.bien === r.bien && f.poste === r.poste && f.date >= depuis && f.date <= o.date).map((f) => f.montant));
+    if (!maxDep || o.montant > 3 * maxDep) continue;
     auto.push({ id: o.id, auto: true, bien: r.bien, date: o.date, poste: r.poste, libelle: o.contrepartie || r.cherche, montant: r2(-o.montant * (r.part ?? 100) / 100), note: "Remboursement" });
   }
   const factures = cfg.factures.map((f) => ({ ...f, auto: false })).concat(auto).sort((a, b) => b.date.localeCompare(a.date));
