@@ -40,6 +40,8 @@ export function societe(S) {
   const enRetard = attenteS.filter((x) => x.relance && x.relance <= AUJ);
   if (attenteS.length) dit("secretaire", "directeur", `J'attends ${attenteS.length} réponse(s)${enRetard.length ? `, dont ${enRetard.length} à relancer : ${enRetard.map((x) => x.a).join(", ")}` : `. Prochaine relance : ${attenteS.filter((x) => x.relance).sort((a, b) => a.relance.localeCompare(b.relance))[0]?.a || "–"} le ${dateFr(attenteS.filter((x) => x.relance).sort((a, b) => a.relance.localeCompare(b.relance))[0]?.relance || AUJ)}`}.`, enRetard.length ? "orange" : "");
   const proches = rappels.filter((e) => joursEntre(AUJ, e.rappel) <= 7);
+  const idx = S.res.baux.filter((b) => !b.termine && b.indexation && b.indexation.loyer && !b.indexation.dejaFait && b.indexation.gain > 0);
+  if (idx.length) dit("secretaire", "comptable", `Indexation à envoyer : ${idx.map((b) => `${b.nom} +${eur(b.indexation.gain)}/mois`).join(", ")}, soit ${eur(idx.reduce((t, b) => t + b.indexation.gain, 0) * 12)} de plus par an. La lettre est prête (Bureau → Courriers → Indexation).`, "orange");
   if (proches.length) dit("secretaire", "directeur", `${proches.length} rappel(s) cette semaine : ${proches.map((e) => `${dateFr(e.rappel)} (${e.locataire || e.type || "note"})`).join(" ; ")}.`);
 
   // --- Archiviste ---
