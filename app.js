@@ -248,6 +248,7 @@ function agenda(R) {
     if (bl.fin && bl.fin >= R.AUJ && bl.fin <= ajoutJours(R.AUJ, 120)) L.push({ d: bl.fin, t: "Fin du bail", k: "Bail", x: b.nom });
     for (const ec of bl.echeances || []) if (ec.date >= R.AUJ && ec.date <= fin) L.push({ d: ec.date, t: ec.libelle, k: "Échéance", x: b.nom }); }
   for (const p of (S.cfg.procedures || []).filter((x) => x.statut !== "terminée")) for (const e of p.etapes || []) if (/^\d{4}-\d{2}-\d{2}/.test(e.quand || "") && e.quand >= R.AUJ && e.quand <= fin) L.push({ d: e.quand.slice(0, 10), t: e.libelle, k: p.type || "Procédure", x: p.locataire });
+  for (const e of S.base?.archiviste?.echeances || []) if (e.fin <= fin) L.push({ d: e.fin, t: e.quoi, k: "Assurance / contrat", x: e.bien || "" });
   for (const x of (S.cfg.suivis || []).filter((x) => x.statut !== "clos" && x.relance && x.relance <= fin)) L.push({ d: x.relance, t: "Relance : " + x.objet, k: "Courrier", x: x.a || "" });
   const jour1 = ajoutMois(R.AUJ.slice(0, 7) + "-01", 1) + "-01"; if (jour1 <= fin) L.push({ d: jour1, t: "Loyers attendus (" + eur(R.total.attendu) + ")", k: "Loyers" });
   L.sort((a, b) => a.d.localeCompare(b.d));
