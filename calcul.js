@@ -88,6 +88,25 @@ export function appliquerChangement(cfg, ch) {
 export const regleCorrespond = (x, o) => !!x.cherche && o.texte.includes(sansAccent(x.cherche)) && (x.max == null || x.max === "" || -o.montant <= +x.max) && (x.min == null || x.min === "" || -o.montant >= +x.min);
 
 // ---------- Calcul principal ----------
+// Indexation (Wallonie) : loyer de base × indice santé du mois avant l'anniversaire / indice du mois avant la signature.
+const moisAvant = (d) => { const [a, m] = d.slice(0, 7).split("-").map(Number); return m === 1 ? `${a - 1}-12` : `${a}-${String(m - 1).padStart(2, "0")}`; };
+const joursPlus = (d, n) => new Date(Date.parse(d) + n * 864e5).toISOString().slice(0, 10);
+export function indexation(bail, indices, AUJ) {
+  const S = indices?.sante; if (!S || !bail.loyer_base || !bail.debut) return null;
+  const limite = joursPlus(AUJ, 45);
+  let anniv = null;
+  for (let a = +bail.debut.slice(0, 4) + 1; a <= +AUJ.slice(0, 4) + 1; a++) { const d = a + bail.debut.slice(4); if (d <= limite && (!bail.fin || d <= bail.fin)) anniv = d; }
+  if (!anniv) return null;
+  const depart = moisAvant(bail.date_signature || bail.debut), nouveau = moisAvant(anniv);
+  const iD = S[depart], iN = S[nouveau];
+  const base = r2(bail.loyer_base);
+  const r = { anniv, depart, nouveau, iD, iN, base, dejaFait: (bail.indexations || []).some((x) => x.anniv === anniv) };
+  if (!iD || !iN) return { ...r, enAttente: true };
+  r.loyer = r2(Math.round(base * iN / iD * 100) / 100); r.gain = r2(r.loyer - base);
+  // rétroactif : 3 mois maximum avant la demande écrite
+  r.retroDebut = anniv > AUJ ? anniv : (joursEntre(anniv, AUJ) > 92 ? joursPlus(AUJ, -92) : anniv);
+  return r;
+}
 export function calculer(entrees, auj) {
   const AUJ = auj || aujourdhui();
   const MOIS_COURANT = AUJ.slice(0, 7);
@@ -224,8 +243,14 @@ export function calculer(entrees, auj) {
           `Bail de ${b.nom} (${b.bail.chambre}) : fin le ${dateFr(b.bail.fin)}${b.bail.fin_a_confirmer ? " (date à confirmer)" : ""}. ` +
           (conge >= AUJ ? `Congé à envoyer au plus tard le ${dateFr(conge)} (3 mois avant) si tu ne veux pas le prolonger.` : `Le délai de congé de 3 mois est passé : vérifier si le bail est prolongé.`), b.bail.fin, b.nom);
     }
+    const ix = indexation(b.bail, entrees.indices, AUJ);
+    b.indexation = ix;
+    if (ix && !ix.dejaFait && !ix.enAttente && ix.gain > 0 && joursEntre(ix.anniv, AUJ) <= 92)
+      ajoute(`indexation:${b.nom}:${ix.anniv}`, "orange", `Indexation du loyer de ${b.nom} possible ${ix.anniv > AUJ ? "dès le " + dateFr(ix.anniv) : "depuis le " + dateFr(ix.anniv)} : ${eur(ix.base)} → ${eur(ix.loyer)} (+${eur(ix.gain)}/mois, indice santé). Lettre prête : fiche du locataire → Courriers → Indexation.`, ix.anniv, b.nom);
+    else if (ix && ix.enAttente && !ix.dejaFait && joursEntre(AUJ, ix.anniv) <= 30)
+      ajoute(`indexation:${b.nom}:${ix.anniv}`, "bleu", `Anniversaire du bail de ${b.nom} le ${dateFr(ix.anniv)} : indexation possible dès que l'indice santé de ${nomMois(ix.nouveau)} sera publié.`, ix.anniv, b.nom);
     const anniv = AUJ.slice(0, 4) + b.bail.debut.slice(4);
-    for (const a of [anniv, String(+anniv.slice(0, 4) + 1) + anniv.slice(4)]) {
+    for (const a of entrees.indices ? [] : [anniv, String(+anniv.slice(0, 4) + 1) + anniv.slice(4)]) {
       const j = joursEntre(AUJ, a);
       if (A.jours_avant_indexation > 0 && a > b.bail.debut && j >= 0 && j <= A.jours_avant_indexation && (!b.bail.fin || a <= b.bail.fin))
         ajoute(`index:${b.nom}:${a}`, "bleu", `Anniversaire du bail de ${b.nom} le ${dateFr(a)} : indexation du loyer possible (sur demande écrite).`, a, b.nom);
@@ -291,7 +316,7 @@ export function calculer(entrees, auj) {
         ...b.bail, adresse: bien?.adresse || [], chambreNom: b.bail.chambre_courrier || (bien?.chambres || []).find((c) => c.cle === b.bail.chambre)?.nom,
         loyerActuel: b.loyerActuel, impayes: b.impayes.map((m) => ({ mois: m.mois, reste: r2(m.du - m.recu) })),
         dettes: b.dettes.filter((d) => d.reste > 0), moisPayes: b.mois.filter((m) => m.statut === "paye").map((m) => ({ mois: m.mois, montant: m.du })),
-        dernierPaiement: b.dernierPaiement,
+        dernierPaiement: b.dernierPaiement, indexation: b.indexation,
       }];
     })),
   };
