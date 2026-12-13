@@ -33,7 +33,7 @@ export function societe(S) {
   const rappels = (S.cfg.evenements || []).filter((e) => e.rappel && !e.fait).sort((a, b) => a.rappel.localeCompare(b.rappel));
   for (const b of R.baux.filter((x) => !x.termine && x.totalDu > 0)) {
     const r = rappels.find((e) => e.locataire === b.nom);
-    dit("secretaire", "comptable", r ? `Prévu le ${dateFr(r.rappel)} : ${r.texte}` : `Rien de prévu pour ${b.nom} : je propose un rappel de loyer (à faire valider par Francisco).`);
+    dit("secretaire", "comptable", r ? `Prévu le ${dateFr(r.rappel)} : ${r.texte}` : `Rien de prévu pour ${b.nom} : je propose un rappel de loyer (à te faire valider).`);
   }
   const proches = rappels.filter((e) => joursEntre(AUJ, e.rappel) <= 7);
   if (proches.length) dit("secretaire", "directeur", `${proches.length} rappel(s) cette semaine : ${proches.map((e) => `${dateFr(e.rappel)} (${e.locataire || e.type || "note"})`).join(" ; ")}.`);
