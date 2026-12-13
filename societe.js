@@ -170,7 +170,7 @@ export function vueSociete(S) {
     <h2>Ce qu'il dit</h2>${mm.length ? `<div class="equipe">${mm.map((x) => `<div class="agent"><div class="qui"><span class="gris petit">${NOMS[x.de] || x.de} → ${NOMS[x.a] || x.a}</span><span>${h(x.texte)}</span></div></div>`).join("")}</div>` : `<p class="gris petit">Rien à signaler aujourd'hui.</p>`}
     ${extra}`;
   }
-  if (sous === "equipe") return seg + bureauVivant(S, msgs, etat, travaille) + `<p class="gris petit" style="text-align:center">Touche un employé pour voir son travail et lui donner une consigne.</p>` + filActivite(S, msgs);
+  if (sous === "equipe") return seg + prioritesDuJour(note) + bureauVivant(S, msgs, etat, travaille) + `<p class="gris petit" style="text-align:center">Touche un employé pour voir son travail et lui donner une consigne.</p>` + filActivite(S, msgs);
   if (sous === "dossiers") {
     const d = blocProcedures(S) + R.biens.filter((b) => b.location && !b.loue).map(blocLocation).join("") + blocChambres(S) + blocSuivis(S);
     return seg + (d.trim() ? d : `<p class="gris">Aucun dossier en cours.</p>`);
@@ -445,6 +445,11 @@ function momentJournee(d = new Date()) {
   if (hr < 14) return { cle: "jour", titre: "Pause de midi · ça tourne au ralenti", ouvert: true };
   if (hr < 19) return { cle: "jour", titre: "Après-midi · l'équipe est au travail", ouvert: true };
   return { cle: "soir", titre: "Fin de journée · derniers dossiers", ouvert: true };
+}
+function prioritesDuJour(note) {
+  if (!note.length) return `<div class="prio calme"><span class="pastille-av" style="background:${PERSOS.directeur.habit}">M</span><div><b>Marc</b><div class="petit">Rien d'urgent aujourd'hui, la société tourne.</div></div></div>`;
+  return `<div class="prio"><div class="prio-tete"><span class="pastille-av" style="background:${PERSOS.directeur.habit}">M</span><div><b>Les priorités de Marc</b><div class="petit gris">Ce que tu dois regarder aujourd'hui</div></div></div>
+    <ol>${note.map((t, i) => `<li><span class="num">${i + 1}</span><span>${h(t)}</span></li>`).join("")}</ol></div>`;
 }
 function bureauVivant(S, msgs, etat, aujourdhuiTravaille) {
   const mj = momentJournee();
