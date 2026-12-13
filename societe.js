@@ -36,6 +36,9 @@ export function societe(S) {
     const r = rappels.find((e) => e.locataire === b.nom);
     dit("secretaire", "comptable", r ? `Prévu le ${dateFr(r.rappel)} : ${r.texte}` : `Rien de prévu pour ${b.nom} : je propose un rappel de loyer (à te faire valider).`);
   }
+  const attenteS = (S.cfg.suivis || []).filter((x) => x.statut === "attente");
+  const enRetard = attenteS.filter((x) => x.relance && x.relance <= AUJ);
+  if (attenteS.length) dit("secretaire", "directeur", `J'attends ${attenteS.length} réponse(s)${enRetard.length ? `, dont ${enRetard.length} à relancer : ${enRetard.map((x) => x.a).join(", ")}` : `. Prochaine relance : ${attenteS.filter((x) => x.relance).sort((a, b) => a.relance.localeCompare(b.relance))[0]?.a || "–"} le ${dateFr(attenteS.filter((x) => x.relance).sort((a, b) => a.relance.localeCompare(b.relance))[0]?.relance || AUJ)}`}.`, enRetard.length ? "orange" : "");
   const proches = rappels.filter((e) => joursEntre(AUJ, e.rappel) <= 7);
   if (proches.length) dit("secretaire", "directeur", `${proches.length} rappel(s) cette semaine : ${proches.map((e) => `${dateFr(e.rappel)} (${e.locataire || e.type || "note"})`).join(" ; ")}.`);
 
@@ -128,6 +131,7 @@ export function vueSociete(S) {
     <p class="gris petit">Calcul du comptable, à la manière d'une banque : toutes les mensualités ≤ ${pctT(cap.P.taux_endettement_max)} des revenus (loyers comptés à ${pctT(cap.P.part_loyers)}, loyer du futur bien compris à ${pctT(cap.P.rendement_nouveau)} de rendement), dettes ≤ ${pctT(cap.P.ltv_max)} de la valeur des biens, réserve de ${cap.P.reserve_mois} mois de mensualités gardée sur l'épargne. Le plus bas des deux plafonds l'emporte (aujourd'hui : ${m.limite}). Crédits en différé comptés à leur mensualité pleine. Estimation, pas une décision de banque.</p>
   </div>
 
+  ${blocSuivis(S)}
   ${R.biens.filter((b) => b.location && !b.loue).map(blocLocation).join("")}
 
   <h2>Échanges entre agents</h2>
@@ -166,4 +170,14 @@ function blocJournal(S) {
     ${msgsDuJour(j.date).map((m) => `<p class="petit" style="margin:6px 0"><b>Toi</b> : ${h(m.texte)}${m.reponse ? `<br><b>Directeur</b> : ${h(m.reponse)}` : ""}</p>`).join("")}
     <p class="petit" style="margin:8px 0 4px"><b>Échanges</b></p>${j.msgs.map((m) => `<div class="petit" style="margin:3px 0">${NOMS[m.de] || m.de} → ${NOMS[m.a] || m.a} : ${h(m.texte)}</div>`).join("")}
   </details>`).join("")}`;
+}
+
+function blocSuivis(S) {
+  const AUJ = S.res.AUJ;
+  const liste = (S.cfg.suivis || []).map((x, i) => ({ ...x, i })).filter((x) => x.statut === "attente").sort((a, b) => (a.relance || "9").localeCompare(b.relance || "9"));
+  return `<div class="ligne"><h2>Réponses attendues</h2><button class="btn petit" data-a="ajouterSuivi">+ Ajouter</button></div>
+  ${liste.length ? `<div style="display:grid;gap:8px">${liste.map((x) => { const retard = x.relance && x.relance <= AUJ; return `<div class="carte" style="margin:0;padding:9px 12px;${retard ? "border-left:4px solid var(--orange);border-radius:0" : ""}">
+    <div class="ligne"><b>${h(x.a)}</b><span class="badge ${retard ? "orange" : "bleu"}">${retard ? "à relancer" : x.relance ? "relance le " + dateFr(x.relance) : "en attente"}</span></div>
+    <div style="margin:4px 0">${h(x.objet)}</div><div class="gris petit">${x.date_envoi ? "Envoyé le " + dateFr(x.date_envoi) : ""}</div>
+    <div class="boutons" style="margin-top:6px"><button class="btn petit" data-a="suiviRecu" data-x="${x.i}">Réponse reçue</button><button class="btn petit" data-a="suiviRelance" data-x="${x.i}">Relancé</button></div></div>`; }).join("")}</div>` : `<p class="gris petit">Aucune réponse attendue.</p>`}`;
 }
