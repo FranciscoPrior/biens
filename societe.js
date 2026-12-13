@@ -44,6 +44,12 @@ export function societe(S) {
   if (idx.length && S.cfg.alertes?.indexer_locataires_en_place) dit("secretaire", "comptable", `Indexation à envoyer : ${idx.map((b) => `${b.nom} +${eur(b.indexation.gain)}/mois`).join(", ")}, soit ${eur(idx.reduce((t, b) => t + b.indexation.gain, 0) * 12)} de plus par an. La lettre est prête (Bureau → Courriers → Indexation).`, "orange");
   const finissants = S.res.baux.filter((b) => !b.termine && b.bail.fin && b.relocation?.gain > 0 && b.bail.fin >= AUJ && joursEntre(AUJ, b.bail.fin) <= (S.cfg.alertes?.jours_avant_fin_bail || 120));
   if (finissants.length) dit("location", "directeur", `Au changement de locataire, je remettrai le loyer à l'indice : ${finissants.map((b) => `${b.bail.chambre} ${eur(b.relocation.base)} → ${eur(b.relocation.loyer)} (fin du bail le ${dateFr(b.bail.fin)})`).join(" ; ")}. Soit ${eur(finissants.reduce((t, b) => t + b.relocation.gain, 0) * 12)} de plus par an.`);
+  for (const p of (S.cfg.procedures || []).filter((p) => p.statut !== "terminée")) {
+    const suite = (p.etapes || []).find((e) => !e.fait), b = S.res.baux.find((x) => x.nom === p.locataire);
+    const jA = p.audience ? joursEntre(AUJ, p.audience) : null;
+    if (jA != null && jA >= 0 && jA <= 7) dit("secretaire", "directeur", `Audience ${p.type} pour ${p.locataire} le ${dateFr(p.audience)} : imprimer le décompte à jour (${eur((b?.arriere || 0) + (b?.dettesDues || 0))}) et emporter les originaux des pièces.`, "rouge");
+    else if (suite) dit("secretaire", "directeur", `Procédure ${p.locataire} : prochaine étape « ${suite.libelle} »${suite.quand ? " (" + suite.quand + ")" : ""}.${b?.arriere ? ` Dû aujourd'hui : ${eur(b.arriere + (b.dettesDues || 0))}.` : ""}`, p.statut === "en attente" ? "" : "orange");
+  }
   for (const c of chambresARelouer(S)) {
     if (c.sansRenom) { const lim = new Date(Date.parse(c.bail.fin) - 99 * 864e5).toISOString().slice(0, 10);
       dit("location", "directeur", `Renom de ${c.nom} pas encore envoyé : à poster en recommandé au plus tard le ${dateFr(lim)} (il doit arriver 3 mois avant la fin du bail, le ${dateFr(c.bail.fin)}). Sans renom, le bail continue et la chambre ne se libère pas.`, AUJ >= new Date(Date.parse(lim) - 14 * 864e5).toISOString().slice(0, 10) ? "rouge" : "orange"); }
@@ -156,6 +162,7 @@ export function vueSociete(S) {
 
   ${blocSuivis(S)}
   ${R.biens.filter((b) => b.location && !b.loue).map(blocLocation).join("")}
+  ${blocProcedures(S)}
   ${blocChambres(S)}
 
   <h2>Échanges entre agents</h2>
@@ -312,4 +319,16 @@ function blocChambres(S) {
     <div class="boutons" style="margin:8px 0"><button class="btn petit" data-a="annonceChambre" data-x="${k}">Annonce</button><button class="btn petit" data-a="ajouterCandidatCh" data-x="${k}">+ Candidat</button><button class="btn petit" data-a="reglerChambre" data-x="${k}">Régler</button></div>
     ${cands.length ? cands.map((x) => { const n = noteCandidat(x, Lc); return `<div class="ligne" style="padding:6px 0;border-bottom:1px solid #eee"><div><b>${h(x.nom)}</b> <span class="badge ${n.niveau}">${n.ratio ? n.ratio.toFixed(1).replace(".", ",") + " × le loyer" : "revenus ?"}</span><div class="gris petit">${h(x.statut || "Nouveau")}${x.visite ? " · visite le " + dateFr(x.visite) : ""}${x.garant ? " · garant" : ""}</div></div><button class="btn petit" data-a="modifierCandidatCh" data-x="${k}:${x.j}">✎</button></div>`; }).join("") : `<p class="gris petit">Aucun candidat noté.</p>`}
     </div>`; }).join("")}<p class="gris petit">Pour un étudiant, compte les revenus du garant (parents) dans la fiche. Rien n'est publié ni envoyé automatiquement.</p>`;
+}
+
+// ---------- Secrétaire : procédures (juge de paix) ----------
+function blocProcedures(S) {
+  const P = (S.cfg.procedures || []).map((p, i) => ({ ...p, i })).filter((p) => p.statut !== "terminée");
+  if (!P.length) return "";
+  return `<h2>Procédures en cours</h2>${P.map((p) => { const et = p.etapes || [], faits = et.filter((e) => e.fait).length, b = S.res.baux.find((x) => x.nom === p.locataire);
+    return `<div class="carte"><div class="ligne"><h4 style="margin:0">${h(p.type)} – ${h(p.locataire)}</h4><span class="badge ${p.statut === "en attente" ? "gris" : "orange"}">${h(p.statut)}</span></div>
+    <div class="gris petit">${faits} / ${et.length} étapes${p.audience ? " · audience le " + dateFr(p.audience) : ""}${b ? " · dû aujourd'hui " + eur(b.arriere + (b.dettesDues || 0)) : ""}</div>
+    ${p.note ? `<p class="gris petit">${h(p.note)}</p>` : ""}
+    ${et.map((e, j) => `<label style="display:flex;gap:8px;align-items:flex-start;padding:3px 0"><input type="checkbox" data-a="etapeProcedure" data-x="${p.i}:${j}" ${e.fait ? "checked" : ""}><span>${h(e.libelle)}${e.quand ? ` <span class="gris petit">(${h(e.quand)})</span>` : ""}${e.fait && e.date ? ` <span class="gris petit">– fait le ${dateFr(e.date)}</span>` : ""}</span></label>`).join("")}
+    <div class="boutons" style="margin-top:8px"><button class="btn petit" data-a="reglerProcedure" data-x="${p.i}">Régler</button><button class="btn petit" data-a="decompteAudience" data-x="${h(p.locataire)}">Décompte pour l'audience</button></div></div>`; }).join("")}`;
 }
