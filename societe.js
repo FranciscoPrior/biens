@@ -62,6 +62,14 @@ export function societe(S) {
     dit("location", "directeur", travaux.length
       ? `${b.nom} pas encore prêt : ${travaux.length} étape(s) de travaux (${travaux.map((e) => e.libelle.split(" (")[0].toLowerCase()).join(", ")}) et ${oblig.length} obligation(s) avant de louer. ${L.fin_travaux_prevue ? `Fin prévue le ${dateFr(L.fin_travaux_prevue)} : je lance l'annonce ${L.semaines_avant || 4} semaines avant.` : "Il me faut une date de fin de travaux prévue pour planifier l'annonce."}`
       : `${b.nom} : travaux finis. Reste ${reste.length} étape(s) pour louer : ${reste.slice(0, 3).map((e) => e.libelle.split(" (")[0].toLowerCase()).join(", ")}.`, travaux.length ? "" : "vert");
+    if (L.fin_travaux_prevue) {
+      const jAvant = joursEntre(AUJ, L.fin_travaux_prevue) - 7 * (L.semaines_avant || 4);
+      const annonce = et.find((e) => e.id === "annonce");
+      if (jAvant <= 0 && annonce && !annonce.fait) dit("location", "directeur", `C'est le moment de publier l'annonce de ${b.nom} (fin des travaux le ${dateFr(L.fin_travaux_prevue)}). Le texte est prêt dans Société → Location → Annonce ; il faut les photos.`, "orange");
+      else if (jAvant > 0 && jAvant <= 21) dit("location", "directeur", `Dans ${jAvant} jour(s), je voudrais publier l'annonce de ${b.nom} : prévoir les photos.`);
+    }
+    const cands = L.candidats || [];
+    if (cands.length) { const bons = cands.filter((c) => c.statut !== "Refusé" && noteCandidat(c, L).niveau === "vert"); dit("location", "directeur", `${cands.length} candidat(s) pour ${b.nom}, dont ${bons.length} avec des revenus d'au moins 3 fois le loyer.`); }
     if (et.find((e) => e.id === "assurance" && !e.fait)) dit("location", "secretaire", "Sans attestation d'assurance incendie de l'immeuble, je ne peux pas louer : le brouillon au syndic attend le feu vert du patron.");
   }
 
@@ -157,7 +165,9 @@ function blocLocation(b) {
   return `<h2>Location : ${h(b.nom)}</h2><div class="carte">
     <div class="ligne"><span>${faits} / ${et.length} étapes</span><button class="btn petit" data-a="reglerLocation" data-x="${b.id}">Régler</button></div>
     <div style="height:8px;background:#e6e6e6;border-radius:4px;margin:6px 0 10px"><div style="height:8px;width:${Math.round(100 * faits / (et.length || 1))}%;background:var(--vert);border-radius:4px"></div></div>
-    <div class="gris petit">Loyer visé ${eur(L.loyer_vise)} · fin des travaux prévue : ${L.fin_travaux_prevue ? dateFr(L.fin_travaux_prevue) : "à fixer"}</div>
+    <div class="gris petit">Loyer visé ${eur(L.loyer_vise)} + ${eur(L.provision_charges ?? b.charges ?? 0)} de charges · fin des travaux prévue : ${L.fin_travaux_prevue ? dateFr(L.fin_travaux_prevue) : "à fixer"}</div>
+    <div class="boutons" style="margin:8px 0"><button class="btn petit" data-a="annonceLocation" data-x="${b.id}">Annonce</button><button class="btn petit" data-a="photosLocation" data-x="${b.id}">Photos à prendre</button><button class="btn petit" data-a="ajouterCandidat" data-x="${b.id}">+ Candidat</button></div>
+    ${blocCandidats(b)}
     ${groupes.map((g) => `<h4 style="margin:10px 0 4px">${h(g)}</h4>${et.map((e, j) => e.groupe !== g ? "" : `<div class="case"><input type="checkbox" id="et_${b.id}_${j}" data-a="etapeLocation" data-x="${b.id}:${j}"${e.fait ? " checked" : ""}><label for="et_${b.id}_${j}" style="margin:0${e.fait ? ";text-decoration:line-through;color:#888" : ""}">${h(e.libelle)}</label></div>`).join("")}`).join("")}
   </div>`;
 }
@@ -180,4 +190,47 @@ function blocSuivis(S) {
     <div class="ligne"><b>${h(x.a)}</b><span class="badge ${retard ? "orange" : "bleu"}">${retard ? "à relancer" : x.relance ? "relance le " + dateFr(x.relance) : "en attente"}</span></div>
     <div style="margin:4px 0">${h(x.objet)}</div><div class="gris petit">${x.date_envoi ? "Envoyé le " + dateFr(x.date_envoi) : ""}</div>
     <div class="boutons" style="margin-top:6px"><button class="btn petit" data-a="suiviRecu" data-x="${x.i}">Réponse reçue</button><button class="btn petit" data-a="suiviRelance" data-x="${x.i}">Relancé</button></div></div>`; }).join("")}</div>` : `<p class="gris petit">Aucune réponse attendue.</p>`}`;
+}
+
+// ---------- Agent de location : annonce et candidats ----------
+export function annonceTexte(b) {
+  const L = b.location, ch = L.provision_charges ?? b.charges ?? 0;
+  const ville = (b.adresse || [])[1] || "";
+  const dispo = L.fin_travaux_prevue ? "à partir du " + dateFr(L.fin_travaux_prevue) : "rapidement";
+  return [
+    `À LOUER – ${ville.replace(/^\d+\s*/, "")} : appartement entièrement rénové de ${L.surface} m², ${L.chambres || "?"} chambres`,
+    "",
+    `Situé ${L.situation || "au rez-de-chaussée d'une petite résidence avec ascenseur"}.`,
+    "",
+    "L'appartement vient d'être entièrement rénové : électricité neuve, salle de bain neuve, nouveaux châssis, nouveaux sols, cuisine équipée neuve.",
+    "",
+    "Il comprend :",
+    "- un séjour lumineux avec cuisine équipée ;",
+    `- ${L.chambres || "?"} chambres ;`,
+    "- une salle de bain neuve ;",
+    "- un chauffage central (consommation individuelle mesurée).",
+    "",
+    `Loyer : ${eur(L.loyer_vise)} par mois + ${eur(ch)} de provision de charges (chauffage, communs, ascenseur). Eau et électricité à charge du locataire.`,
+    "Garantie locative : 2 mois de loyer.",
+    `Disponible ${dispo}.`,
+    `PEB : ${L.peb || "en cours (nouveau certificat après travaux)"}.`,
+    "",
+    "Visites sur rendez-vous. Merci d'indiquer dans votre message votre composition de ménage et votre situation professionnelle.",
+  ].join("\n");
+}
+export const PHOTOS = ["Séjour (2 angles, lumière du jour)", "Cuisine (vue d'ensemble + plan de travail)", "Chaque chambre", "Salle de bain", "Hall et rangements", "Façade et entrée de la résidence", "Vue depuis les fenêtres", "Compteurs (pour l'état des lieux, pas pour l'annonce)"];
+export function noteCandidat(c, L) {
+  const total = (+c.revenus || 0) + (c.garant ? (+c.revenus_garant || 0) * 0.5 : 0);
+  const loyer = (L.loyer_vise || 0) + (L.provision_charges || 0);
+  const ratio = loyer ? total / loyer : 0;
+  const niveau = ratio >= 3 && c.dossier_complet ? "vert" : ratio >= 2.5 ? "orange" : "rouge";
+  return { ratio, niveau };
+}
+function blocCandidats(b) {
+  const L = b.location, cands = (L.candidats || []).map((c, j) => ({ ...c, j })).sort((a, b2) => noteCandidat(b2, L).ratio - noteCandidat(a, L).ratio);
+  if (!cands.length) return "";
+  return `<h4 style="margin:10px 0 4px">Candidats</h4>${cands.map((c) => { const n = noteCandidat(c, L); return `<div class="ligne" style="padding:6px 0;border-bottom:1px solid #eee">
+    <div><b>${h(c.nom)}</b> <span class="badge ${n.niveau}">${n.ratio ? n.ratio.toFixed(1).replace(".", ",") + " × le loyer" : "revenus ?"}</span><div class="gris petit">${h(c.statut || "Nouveau")}${c.visite ? " · visite le " + dateFr(c.visite) : ""}${c.dossier_complet ? " · dossier complet" : " · dossier incomplet"}${c.garant ? " · garant" : ""}</div></div>
+    <button class="btn petit" data-a="modifierCandidat" data-x="${b.id}:${c.j}">✎</button></div>`; }).join("")}
+  <p class="gris petit">Revenus nets du ménage comparés au loyer + charges (garant compté à moitié). On ne demande que ce que la loi permet : identité, composition de ménage, montant des revenus, preuve de paiement des loyers précédents.</p>`;
 }
