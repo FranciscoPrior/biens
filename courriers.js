@@ -126,6 +126,24 @@ window.courrier=function(type,nom){
       tableau([["Loyer",mt-prov],["Provision pour charges",prov]],mt)+
       "<p>Cette quittance est délivrée sous réserve de tous nos droits et ne libère le locataire que pour la période indiquée.</p><p class=\"sig\">"+h(b.noms)+"</p>"};});
   }
+  if(type==="indexation"){
+    const X=L.indexation;
+    if(!X||X.enAttente||!X.loyer){alert("Pas d'indexation calculable pour "+nom+" (anniversaire hors bail ou indice pas encore publié).");return;}
+    const n2=x=>String(x.toFixed(2)).replace(".",",");
+    const premier=d=>{const [a,m]=d.slice(0,7).split("-").map(Number);return (m===12?(a+1)+"-01":a+"-"+String(m+1).padStart(2,"0"))+"-01";};
+    const defaut=D.aujourdhui<X.anniv?(X.anniv.slice(8)==="01"?X.anniv:premier(X.anniv)):premier(D.aujourdhui);
+    boite("Indexation du loyer – "+nom,'<label>Nouveau loyer applicable à partir du</label><input type="date" id="dx" value="'+defaut+'">'+
+      '<p class="gris">Loyer de base '+eur(X.base)+" × "+n2(X.iN)+" / "+n2(X.iD)+" = <b>"+eur(X.loyer)+"</b>. Tu peux réclamer au plus 3 mois en arrière à partir de cette lettre ; ici le loyer indexé démarre au premier mois qui suit.</p>",()=>{
+      const dx=document.getElementById("dx").value, prov=L.provision_charges||0, sup=L.supplement||0, tot=X.loyer+sup+prov;
+      return {type:"Indexation du loyer",nom,details:eur(X.base)+" → "+eur(X.loyer)+" dès le "+dFr(dx),html:entete(L,false)+"<p><b>Objet : indexation du loyer – "+h(objetBail(L))+"</b></p><p>"+h(L.civilite)+" "+h(nomFamille(L))+",</p>"+
+      "<p>Votre bail a pris effet le "+dLong(L.debut)+". Comme le permet la réglementation wallonne sur le bail d'habitation, nous vous informons de l'indexation annuelle de votre loyer à la date anniversaire du bail ("+dLong(X.anniv)+").</p>"+
+      "<p>Le calcul se fait avec l'indice santé publié par Statbel (base 2013) :</p>"+
+      tableau([["Loyer de base prévu au bail",X.base],["Indice de départ ("+nomMois(X.depart)+", mois précédant la conclusion du bail)",n2(X.iD)],["Nouvel indice ("+nomMois(X.nouveau)+", mois précédant l'anniversaire)",n2(X.iN)],["Loyer indexé : "+eur(X.base)+" × "+n2(X.iN)+" / "+n2(X.iD),X.loyer]])+
+      "<p>À partir du "+dLong(dx)+", le montant mensuel à verser sur le compte "+h(b.compte_loyers)+" sera donc de :</p>"+
+      tableau([["Loyer indexé",X.loyer],...(sup?[["Supplément (inchangé)",sup]]:[]),["Provision pour charges (inchangée)",prov]],tot)+
+      "<p>Nous vous remercions d'adapter votre ordre permanent en conséquence. Toutes les autres conditions du bail restent inchangées.</p>"+
+      "<p>Nous restons bien entendu à votre disposition pour toute question.</p>"+signature(L)};});
+  }
   if(type==="decompte"){
     if(window.ouvrirDecompteAppli){window.ouvrirDecompteAppli(nom);return;}
     alert("Le décompte de charges se prépare dans l'application (onglet Charges), qui répartit les factures au prorata des jours de présence.");
