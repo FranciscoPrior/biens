@@ -475,6 +475,11 @@ function vueDecompte() {
 }
 
 // ---------- Biens ----------
+function jaugeRendement(b) {
+  const r = b.rendementBrut; if (r == null || !isFinite(r) || r <= 0) return "";
+  const obj = 0.10, max = 0.15, w = Math.min(100, (r / max) * 100), c = r >= obj ? "var(--vert)" : r >= 0.08 ? "var(--orange)" : "var(--rouge)";
+  return `<div class="jauge"><div class="ligne petit"><span class="gris">Rendement brut${b.rendementPrevu ? " prévu" : ""} · objectif 10 %</span><b style="color:${c}">${pct(r)}</b></div><div class="barre"><span style="width:${w.toFixed(1)}%;background:${c}"></span><i class="cible" style="left:${(obj / max * 100).toFixed(1)}%"></i></div></div>`;
+}
 function illuBien(b, i) {
   const c = ["#7c9cff", "#3ddc97", "#f5b75b", "#b18cff"][i % 4], t = (b.type || b.nom || "").toLowerCase();
   const immeuble = /coloc|immeuble|appart/.test(t);
@@ -488,7 +493,7 @@ function vueBiens() {
   return S.res.biens.map((b, i) => { const part = b.valeur > 0 ? Math.max(0, Math.min(100, Math.round(100 * (b.valeur - (b.capital || 0)) / b.valeur))) : null; return `<div class="carte">
     <div class="bien-tete">${illuBien(b, i)}<div style="flex:1;min-width:0"><div class="ligne" style="flex-wrap:nowrap;align-items:flex-start"><h2 style="margin:0">${h(b.nom)}</h2><button class="btn petit" data-a="modifierBien" data-x="${i}" aria-label="Modifier" style="flex:0 0 auto">✎</button></div>
     <div class="gris">${h(b.type || "")}${b.adresse ? " · " + h(b.adresse.join(", ")) : ""}</div>
-    ${part != null ? `<div class="part"><div class="ligne petit"><span class="gris">Part à toi (valeur − crédit)</span><b>${part} %</b></div><div class="barre"><span style="width:${part}%"></span></div></div>` : ""}</div></div>
+    ${part != null ? `<div class="part"><div class="ligne petit"><span class="gris">Part à toi (valeur − crédit)</span><b>${part} %</b></div><div class="barre"><span style="width:${part}%"></span></div></div>` : ""}${jaugeRendement(b)}</div></div>
     <div class="kpis" style="margin-top:10px">
       ${b.loue ? `<div><small>Loyers attendus</small><strong>${eur(b.loyerAttendu)}</strong></div><div><small>Reçus sur 12 mois</small><strong>${eur(b.recu12)}</strong></div>` : b.loyer_prevu ? `<div><small>Loyer prévu</small><strong>${eur(b.loyer_prevu)}</strong></div>` : ""}
       <div><small>Crédits / mois</small><strong>${eur(b.totalCredits)}</strong></div>
