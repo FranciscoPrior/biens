@@ -37,6 +37,7 @@ export function capacite(res, entrees) {
   const mensualites = r2(credits.reduce((s, c) => s + c.mens, 0));
   const dettes = r2(credits.reduce((s, c) => s + c.capital, 0));
   const valeur = res.biens.reduce((s, b) => s + (b.valeur || 0), 0);
+  const valeurApres = res.biens.reduce((s, b) => s + (b.expertise?.apres_travaux && b.chantier && !b.loue ? b.expertise.apres_travaux : (b.valeur || 0)), 0);
   // Épargne : comptes d'épargne (dernier solde connu) moins une réserve de N mois de mensualités
   const soldes = entrees.soldes || [];
   const epargne = r2(soldes.filter((x) => x.type === "ESTIME").reduce((s, x) => s + x.solde, 0));
@@ -48,7 +49,7 @@ export function capacite(res, entrees) {
   function plafonds(avecPrevus) {
     const base = revenus + P.part_loyers * (loyers + (avecPrevus ? loyersPrevus : 0));
     const dsti = (P.taux_endettement_max * base - mensualites) / (a - P.taux_endettement_max * P.part_loyers * loyerParEuro);
-    const ltv = (P.ltv_max * valeur - dettes) / (1 - P.ltv_max / (1 + P.frais_achat));
+    const ltv = (P.ltv_max * (avecPrevus ? valeurApres : valeur) - dettes) / (1 - P.ltv_max / (1 + P.frais_achat));
     const emprunt = Math.max(0, Math.floor(Math.min(dsti, ltv) / 1000) * 1000);
     return { base: r2(base), dsti: Math.round(dsti), ltv: Math.round(ltv), emprunt, budget: Math.floor((emprunt + epargneDispo) / 1000) * 1000, limite: dsti <= ltv ? "endettement" : "garantie" };
   }
