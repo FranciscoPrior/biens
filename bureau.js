@@ -137,6 +137,7 @@ export function vueBureau(S) {
     </div>
     <p class="gris petit">Le courrier est préparé avec les vrais montants ; rien n'est envoyé au locataire : tu l'imprimes ou l'envoies toi-même.</p>
   </div>
+  ${blocChasseur(S.base.chasseur)}
   <h2>Contrôle des dossiers</h2>
   <div class="carte">${ar && ar.date ? `<div class="ligne"><h4>Archiviste – ${dateFr(ar.date)}</h4>
       <span>${ar.rouge ? `<span class="badge rouge">${ar.rouge} urgent</span> ` : ""}${ar.orange ? `<span class="badge orange">${ar.orange} à voir</span> ` : ""}<span class="badge bleu">${ar.bleu} rangement</span></span></div>
@@ -157,4 +158,31 @@ export function actionsBureau(S, { rendre, toast }) {
     exportCsv: () => { exportCsv(S, S.anBureau); toast("Fichier Excel (CSV) téléchargé"); },
     courrierBureau: (type) => { const nom = document.getElementById("locB")?.value; if (!nom) return toast("Aucun locataire actif."); window.courrier(type, nom); },
   };
+}
+
+// ---------- Chasseur de biens ----------
+const COULEUR = { GO: "vert", "À SURVEILLER": "orange", "À ESTIMER": "gris" };
+const TYPES = { APARTMENT: "Appartement", HOUSE: "Maison", APARTMENT_BLOCK: "Immeuble de rapport", MIXED_USE_BUILDING: "Immeuble mixte", FLAT_STUDIO: "Studio", DUPLEX: "Duplex", TRIPLEX: "Triplex", PENTHOUSE: "Penthouse", GROUND_FLOOR: "Rez-de-chaussée", TOWN_HOUSE: "Maison de ville", VILLA: "Villa", FARMHOUSE: "Ferme", MANSION: "Maison de maître", BUILDING: "Immeuble" };
+const pctB = (n) => (n == null ? "?" : String(n).replace(".", ",") + " %");
+function carteBien(b) {
+  return `<div class="carte"><div class="ligne"><h4>${h(b.ville)} · ${h(TYPES[b.soustype] || TYPES[b.type] || b.soustype || "")}</h4><span class="badge ${COULEUR[b.verdict] || "gris"}">${h(b.verdict)} ${b.rendement != null ? pctB(b.rendement) : ""}</span></div>
+    <div class="gris petit">${h(b.titre || "")}</div>
+    <div class="kpis" style="margin-top:8px">
+      <div><small>Prix demandé${b.mise_a_prix ? " (mise à prix)" : ""}</small><strong>${eur(b.prix)}</strong></div>
+      <div><small>Prix max à miser</small><strong>${b.prix_max ? eur(b.prix_max) : "?"}</strong></div>
+      <div><small>Loyer estimé / mois</small><strong>${b.loyer ? eur(b.loyer) : "?"}</strong></div>
+      <div><small>Travaux estimés</small><strong>${b.travaux != null ? eur(b.travaux) : "?"}</strong></div>
+      <div><small>Cash-flow / mois</small><strong class="${(b.cashflow || 0) >= 0 ? "pos" : "neg"}">${b.cashflow != null ? eur(b.cashflow) : "?"}</strong></div>
+    </div>
+    <p class="gris petit">${b.km} km de chez toi · ${b.surface ? b.surface + " m²" : "surface ?"}${b.chambres ? " · " + b.chambres + " ch." : ""} · PEB ${h(b.peb || "?")} · vu le ${dateFr(b.vu)}${b.hors_budget ? " · au-dessus des 300 000 € tout compris" : ""}${b.vente_publique ? " · vente publique" : ""}</p>
+    <div class="boutons"><a class="btn petit" href="${h(b.lien)}" target="_blank" rel="noopener">Voir l'annonce</a></div></div>`;
+}
+function blocChasseur(c) {
+  if (!c || !c.date) return `<h2>Chasseur de biens</h2><div class="carte"><p class="gris">Le chasseur n'a pas encore tourné (chaque matin).</p></div>`;
+  const liste = (c.go || []).concat(c.surveiller || []);
+  return `<h2>Chasseur de biens</h2>
+  <div class="carte"><p style="margin:0">Passage du ${dateFr(c.date)} : ${c.lus} annonces lues sur Immoweb, ${c.nouveaux} nouvelles dans ta zone. <b>${(c.go || []).length}</b> à 10 % ou plus, ${(c.surveiller || []).length} à surveiller (sur les 45 derniers jours).</p>
+  <p class="gris petit">Loyers et travaux sont des estimations automatiques (loyers des annonces à louer du coin, travaux selon le PEB). Avant toute offre, demande-moi l'analyse complète du bien.</p></div>
+  ${liste.length ? `<div class="grille">${liste.map(carteBien).join("")}</div>` : ""}
+  ${(c.estimer || []).length ? `<details><summary>À estimer à la main (${c.estimer.length})</summary><div class="grille">${c.estimer.map(carteBien).join("")}</div></details>` : ""}`;
 }
