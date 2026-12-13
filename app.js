@@ -886,7 +886,7 @@ ACTIONS.seg = (v) => aller(v);
 ACTIONS.segSoc = (v) => { S.ssoc = v; S.agent = null; rendre(); window.scrollTo(0, 0); };
 ACTIONS.voirAgent = (a) => { S.ssoc = "equipe"; S.agent = a || null; rendre(); window.scrollTo(0, 0); };
 ACTIONS.consigneAgent = (a) => formulaire("Consigne – " + ({ directeur: "Directeur", comptable: "Comptable", secretaire: "Secrétaire", archiviste: "Archiviste", chasseur: "Chasseur", location: "Agent de location" }[a] || a), [
-  { id: "texte", label: "Ta consigne", type: "textarea", requis: true, aide: "Exemples : « surveille le paiement de Justin », « prépare l'annonce de la chambre 1 », « cherche des immeubles de rapport sous 250 000 € ». Le directeur la transmet demain matin. Rien n'est envoyé à personne sans ton accord." },
+  { id: "texte", label: "Ta consigne", type: "textarea", requis: true, aide: "Exemples : « surveille le paiement de la chambre 1 », « prépare l'annonce de la chambre 1 », « cherche des immeubles de rapport sous 250 000 € ». Le directeur la transmet demain matin. Rien n'est envoyé à personne sans ton accord." },
 ], (v) => {
   if (!Array.isArray(S.cfg.messages_directeur)) S.cfg.messages_directeur = [];
   modifier([{ action: "ajouter", chemin: ["messages_directeur"], valeur: { id: nouvelId(), date: new Date().toISOString().slice(0, 16).replace("T", " "), texte: v.texte, destinataire: a, statut: "nouveau" } }], "Consigne envoyée");
