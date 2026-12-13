@@ -788,6 +788,12 @@ ACTIONS.reglerLocation = (id) => {
     { id: "surface", label: "Surface habitable (m²)", type: "number", valeur: L.surface },
   ], (v) => modifier(Object.entries(v).map(([k, val]) => ({ action: "definir", chemin: ["biens", i, "location", k], valeur: val === "" ? null : val })), "Réglages de location"));
 };
+ACTIONS.suiviRecu = (i) => modifier([{ action: "definir", chemin: ["suivis", +i, "statut"], valeur: "reçu" }, { action: "definir", chemin: ["suivis", +i, "recu_le"], valeur: aujourdhui() }], "Réponse reçue");
+ACTIONS.suiviRelance = (i) => { const d = new Date(); d.setDate(d.getDate() + 7); modifier([{ action: "definir", chemin: ["suivis", +i, "relance"], valeur: d.toISOString().slice(0, 10) }, { action: "definir", chemin: ["suivis", +i, "derniere_relance"], valeur: aujourdhui() }], "Relance faite"); };
+ACTIONS.ajouterSuivi = () => { const d = new Date(); d.setDate(d.getDate() + 10); formulaire("Réponse attendue", [
+  { id: "a", label: "De qui ?", requis: true }, { id: "objet", label: "Quoi ?", requis: true },
+  { id: "date_envoi", label: "Demandé le", type: "date", valeur: aujourdhui() }, { id: "relance", label: "Relancer le", type: "date", valeur: d.toISOString().slice(0, 10) },
+], (v) => { if (!Array.isArray(S.cfg.suivis)) S.cfg.suivis = []; modifier([{ action: "ajouter", chemin: ["suivis"], valeur: { id: nouvelId(), statut: "attente", ...v } }], "Réponse attendue"); }); };
 ACTIONS.ecrireDirecteur = () => formulaire("Écrire au directeur", [
   { id: "texte", label: "Ton message", type: "textarea", requis: true, aide: "Une info (« j'ai payé 1 000 € à l'entrepreneur »), une question ou une consigne. Le directeur la lit chaque matin et la transmet à l'employé concerné. Rien n'est envoyé à personne sans ton accord." },
 ], (v) => {
