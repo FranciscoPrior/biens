@@ -220,8 +220,8 @@ const bienDeChambre = (cle) => S.cfg.biens.find((b) => (b.chambres || []).some((
 function vueAccueil() {
   const R = S.res, t = R.total;
   return `${S.horsLigne ? `<div class="carte" style="background:#fdf1dc">Pas de connexion : tu vois la dernière copie enregistrée sur ce GSM.</div>` : ""}
-  <h2 style="margin-top:4px">À faire</h2>
-  ${R.alertes.length ? `<ul class="alertes">${R.alertes.map((a) => `<li class="${a.niveau}" ${a.locataire ? `data-a="voirLoc" data-x="${h(a.locataire)}"` : ""}>${h(a.texte)}</li>`).join("")}</ul>` : `<div class="ok">Rien à signaler : loyers à jour, aucune échéance proche.</div>`}
+  <h2 style="margin-top:8px">À faire${R.alertes.length ? ` · ${R.alertes.length}` : ""}</h2>
+  ${R.alertes.length ? (() => { const rang = { rouge: 0, orange: 1 }; const L = R.alertes.map((a, i) => [a, i]).sort((x, y) => ((rang[x[0].niveau] ?? 2) - (rang[y[0].niveau] ?? 2)) || x[1] - y[1]).map((x) => x[0]); const li = (a) => `<li tabindex="0" class="${a.niveau}" ${a.locataire ? `data-a="voirLoc" data-x="${h(a.locataire)}"` : ""}><span>${h(a.texte)}</span></li>`; return `<div class="alertes" style="padding:0"><ul class="alertes" style="border:0;border-radius:0">${L.slice(0, 4).map(li).join("")}</ul>${L.length > 4 ? `<details class="plus"><summary>Voir les ${L.length - 4} autres</summary><ul class="alertes">${L.slice(4).map(li).join("")}</ul></details>` : ""}</div>`; })() : `<div class="ok">Rien à signaler : loyers à jour, aucune échéance proche.</div>`}
   <h2>Vue d'ensemble</h2>
   <div class="carte"><div class="kpis">
     <div><small>Loyers attendus / mois</small><strong>${eur(t.attendu)}</strong></div>
@@ -235,7 +235,7 @@ function vueAccueil() {
   <div class="grille">${R.biens.filter((b) => b.chambres.length).flatMap((b) => b.chambres.map((ch) => ch.bail
     ? `<div class="carte cliquable" data-a="voirLoc" data-x="${h(ch.bail.nom)}"><div class="ligne"><h4>${h(ch.nom)} · ${h(ch.bail.nom)}</h4>${etatBail(ch.bail)}</div>${grilleMois(ch.bail, 6)}<div class="gris petit">${eur(ch.bail.loyerActuel)} / mois · bail jusqu'au ${dateFr(ch.bail.bail.fin)}</div></div>`
     : `<div class="carte vide"><div class="ligne"><h4>${h(ch.nom)}</h4><span class="badge orange">Libre</span></div><div class="boutons"><button class="btn petit" data-a="nouveauLoc" data-x="${h(ch.cle)}">+ Nouveau locataire</button></div></div>`)).join("")}</div>
-  <p class="gris petit">Données préparées par le PC le ${dateFr(S.base.genere.slice(0, 10))} · dernière opération bancaire : ${dateFr(R.derniereOperation)}.
+  <p class="gris petit pied">Données préparées par le PC le ${dateFr(S.base.genere.slice(0, 10))} · dernière opération bancaire : ${dateFr(R.derniereOperation)}.
   Tirer vers le bas ou <a href="#" data-a="recharger">actualiser</a>.</p>`;
 }
 
