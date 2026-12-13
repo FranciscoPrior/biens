@@ -262,13 +262,14 @@ function vueFiche() {
       <dt>Chambre</dt><dd>${h(bl.chambre)}</dd>
       <dt>Bail</dt><dd>${dateFr(bl.debut)} → ${dateFr(bl.fin)}${jours != null && jours >= 0 && !b.termine ? ` <span class="gris">(${jours} j)</span>` : ""}${bl.fin_a_confirmer ? ' <span class="badge orange">à confirmer</span>' : ""}</dd>
       ${!bl.archive ? `<dt>Loyer</dt><dd>${eur(b.loyerActuel)} <span class="gris">(${eur(bl.loyer_base)}${bl.supplement ? " + " + eur(bl.supplement) : ""} + ${eur(bl.provision_charges)} charges)</span></dd>` : ""}
+      ${bl.enregistre ? `<dt>Enregistré</dt><dd>le ${dateFr(bl.enregistre)}</dd>` : ""}
       <dt>Caution</dt><dd>${bl.caution ? eur(bl.caution) : "–"} ${b.cautionVersee ? `<span class="gris">versée (${eur(b.cautionVersee)})</span>` : bl.caution ? '<span class="badge orange">pas vue en banque</span>' : ""}${bl.caution_rendue ? ` · rendue ${eur(bl.caution_rendue)}` : ""}</dd>
       ${bl.telephone ? `<dt>Téléphone</dt><dd><a href="tel:${h(bl.telephone)}">${h(bl.telephone)}</a></dd>` : ""}
       ${bl.email ? `<dt>E-mail</dt><dd><a href="mailto:${h(bl.email)}">${h(bl.email)}</a></dd>` : ""}
       <dt>Reconnu en banque par</dt><dd>« ${h(bl.cherche || sansAccent(b.nom))} »</dd>
     </dl>
     ${bl.statut ? `<p class="gris">${h(bl.statut)}</p>` : ""}
-    <div class="boutons"><button class="btn" data-a="modifierLoc">Modifier le bail</button>${!b.termine ? `<button class="btn" data-a="nouveauLoyer">Changer le loyer</button><button class="btn" data-a="departLoc">Départ du locataire</button>` : ""}</div>
+    <div class="boutons"><button class="btn" data-a="modifierLoc">Modifier le bail</button>${!b.termine && !bl.enregistre && (S.cfg.alertes?.enregistrement_depuis || "9") <= (bl.date_signature || bl.debut) ? `<button class="btn" data-a="bailEnregistre">Bail enregistré</button>` : ""}${!b.termine ? `<button class="btn" data-a="nouveauLoyer">Changer le loyer</button><button class="btn" data-a="departLoc">Départ du locataire</button>` : ""}</div>
   </div>
   ${!b.termine ? `<div class="carte"><h3 style="margin-top:0">Courriers</h3><div class="boutons">
     <button class="btn" data-a="courrier" data-x="rappel">Rappel</button><button class="btn" data-a="courrier" data-x="demeure">Mise en demeure</button>
@@ -581,6 +582,9 @@ const ACTIONS = {
       ], `Indexation ${nom} : ${eur(total)} dès ${v.depuis}`);
     });
   },
+  bailEnregistre: () => { const nom = S.fiche;
+    formulaire("Bail enregistré", [{ id: "date", label: "Date de l'enregistrement (MyRent)", type: "date", valeur: aujourdhui(), requis: true }],
+      (v) => modifier([{ action: "definir", chemin: ["baux", nom, "enregistre"], valeur: v.date }], `Bail ${nom} enregistré`)); },
   departLoc: () => {
     const nom = S.fiche, bl = S.cfg.baux[nom];
     formulaire(`Départ de ${nom}`, [
