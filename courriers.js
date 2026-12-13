@@ -144,6 +144,18 @@ window.courrier=function(type,nom){
       "<p>Nous vous remercions d'adapter votre ordre permanent en conséquence. Toutes les autres conditions du bail restent inchangées.</p>"+
       "<p>Nous restons bien entendu à votre disposition pour toute question.</p>"+signature(L)};});
   }
+  if(type==="audience"){
+    const lignes=lignesDues(L), tot=lignes.reduce((s,l)=>s+l[1],0);
+    boite("Décompte pour l'audience – "+nom,'<label>Date de l\'audience</label><input type="date" id="dau" value="'+(L.procedure&&L.procedure.audience||D.aujourdhui)+'">'+
+      '<p class="gris">Montants dus aujourd\'hui d\'après les comptes. Si l\'audience est après le 1er du mois prochain, ajoute le mois suivant à la main dans la page.</p>',()=>{
+      const dau=document.getElementById("dau").value;
+      return {type:"Décompte pour l'audience",nom,details:eur(tot),html:"<h2 style=\"font-size:14pt\">Décompte actualisé des sommes dues</h2>"+
+      "<p>Bailleurs : "+h(b.noms)+"<br>Locataire : "+h(L.civilite)+" "+h(L.nom_courrier)+"<br>Bien : "+h(L.chambreNom||"")+", "+L.adresse.map(h).join(", ")+"<br>Bail : "+h(objetBail(L))+", du "+dLong(L.debut)+(L.fin?" au "+dLong(L.fin):"")+"<br>Audience du "+dLong(dau)+"</p>"+
+      tableau(lignes,tot,["Échéance","Reste dû"])+
+      (L.dernierPaiement?"<p>Dernier paiement reçu : "+eur(L.dernierPaiement.montant)+" le "+dLong(L.dernierPaiement.date)+".</p>":"")+
+      "<p>Montant mensuel du bail : "+eur(L.loyerActuel)+" (loyer et provision de charges), payable le 1er de chaque mois. Garantie locative : "+(L.caution?eur(L.caution):"–")+".</p>"+
+      "<p>À ces montants s'ajoutent les intérêts moratoires au taux légal depuis chaque échéance, et les frais de procédure.</p><p>Établi le "+dLong(D.aujourdhui)+".</p><p class=\"sig\">"+h(b.noms)+"</p>"};});
+  }
   if(type==="decompte"){
     if(window.ouvrirDecompteAppli){window.ouvrirDecompteAppli(nom);return;}
     alert("Le décompte de charges se prépare dans l'application (onglet Charges), qui répartit les factures au prorata des jours de présence.");
