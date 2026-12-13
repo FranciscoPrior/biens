@@ -85,6 +85,7 @@ export function appliquerChangement(cfg, ch) {
 }
 
 // Une règle reconnaît un paiement : texte trouvé, et montant dans les limites s'il y en a
+const ALIAS_FOURNISSEURS = { electrabel: "engie" };
 export const regleCorrespond = (x, o) => !!x.cherche && o.texte.includes(sansAccent(x.cherche)) && (x.max == null || x.max === "" || -o.montant <= +x.max) && (x.min == null || x.min === "" || -o.montant >= +x.min);
 
 // ---------- Calcul principal ----------
@@ -136,6 +137,16 @@ export function calculer(entrees, auj) {
     const r = cfg.regles.find((x) => regleCorrespond(x, o));
     if (!r) continue;
     auto.push({ id: o.id, auto: true, bien: r.bien, date: o.date, poste: r.poste, libelle: o.contrepartie || r.cherche, montant: r2(-o.montant * (r.part ?? 100) / 100), note: r.part != null && r.part !== 100 ? `${r.part} % de ${eur(-o.montant)}` : "" });
+  }
+  // Remboursements d'un fournisseur (ex. Engie rembourse sous le nom Electrabel) : déduits de la même dépense.
+  // Seul le nom de l'expéditeur compte (jamais la communication), pour ne pas prendre un loyer pour un remboursement.
+  for (const o of operations) {
+    if (o.montant <= 0 || ignorees.has(o.id)) continue;
+    let nom = sansAccent(o.contrepartie || "");
+    for (const [a, b] of Object.entries(ALIAS_FOURNISSEURS)) if (nom.includes(a)) nom += " " + b;
+    const r = cfg.regles.find((x) => regleCorrespond(x, { texte: nom, montant: -o.montant }));
+    if (!r) continue;
+    auto.push({ id: o.id, auto: true, bien: r.bien, date: o.date, poste: r.poste, libelle: o.contrepartie || r.cherche, montant: r2(-o.montant * (r.part ?? 100) / 100), note: "Remboursement" });
   }
   const factures = cfg.factures.map((f) => ({ ...f, auto: false })).concat(auto).sort((a, b) => b.date.localeCompare(a.date));
 
