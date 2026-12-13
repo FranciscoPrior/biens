@@ -203,6 +203,8 @@ function rendre() {
   const vues = { accueil: vueAccueil, locataires: S.fiche ? vueFiche : vueLocataires, charges: vueCharges, biens: vueBiens, suivi: vueSuivi, bureau: () => vueBureau(S), societe: () => vueSociete(S), reglages: vueReglages, attribution: vueAttribution };
   $("#titre").textContent = { accueil: "Aujourd’hui", locataires: S.fiche || "Locataires", charges: "Biens", biens: "Biens", suivi: "Bureau", bureau: "Bureau", societe: "Ma société", reglages: "Réglages", attribution: "Mes fournisseurs" }[S.vue];
   $("#contenu").innerHTML = (S.vue === "locataires" && S.fiche ? "" : segments(S.vue)) + vues[S.vue]();
+  const cle = [S.vue, S.fiche, S.ssoc, S.agent].join("|");
+  if (cle !== S.derniereCle) { S.derniereCle = cle; const c = $("#contenu"); c.classList.remove("anim"); void c.offsetWidth; c.classList.add("anim"); }
   brancher();
 }
 // Les boutons portent data-a="action" data-x="argument"
@@ -220,6 +222,32 @@ const toutesChambres = () => S.cfg.biens.flatMap((b) => (b.chambres || []).map((
 const bienDeChambre = (cle) => S.cfg.biens.find((b) => (b.chambres || []).some((c) => c.cle === cle));
 
 // ---------- Accueil ----------
+function courbePatrimoine(net) {
+  const H0 = (S.base.historique || []).map((p) => ({ d: p.date, v: p.valeur - p.capital })).filter((p) => p.d);
+  if (!H0.length || H0[H0.length - 1].d < S.res.AUJ) H0.push({ d: S.res.AUJ, v: net });
+  if (H0.length < 2) return `<div class="courbe-vide">📈 La courbe de ton patrimoine se remplit chaque matin à partir d'aujourd'hui.</div>`;
+  const P = H0.slice(-365), W = 300, H = 54, min = Math.min(...P.map((p) => p.v)), max = Math.max(...P.map((p) => p.v)), et = max - min || 1;
+  const xy = P.map((p, i) => [(i / (P.length - 1)) * W, H - 4 - ((p.v - min) / et) * (H - 10)]);
+  const ligne = xy.map((q, i) => (i ? "L" : "M") + q[0].toFixed(1) + " " + q[1].toFixed(1)).join(" ");
+  const d = P[P.length - 1].v - P[0].v, depuis = dateFr(P[0].d);
+  return `<div class="courbe"><div class="ligne"><small>Évolution depuis le ${depuis}</small><small class="${d >= 0 ? "pos" : "neg"}">${d >= 0 ? "▲ +" : "▼ "}${eur(d)}</small></div>
+    <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none"><defs><linearGradient id="gC" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3ddc97" stop-opacity=".35"/><stop offset="1" stop-color="#3ddc97" stop-opacity="0"/></linearGradient></defs>
+    <path d="${ligne} L${W} ${H} L0 ${H}Z" fill="url(#gC)"/><path d="${ligne}" fill="none" stroke="#3ddc97" stroke-width="2" vector-effect="non-scaling-stroke"/><circle cx="${xy[xy.length - 1][0]}" cy="${xy[xy.length - 1][1]}" r="3.5" fill="#3ddc97"/></svg></div>`;
+}
+function agenda(R) {
+  const fin = ajoutJours(R.AUJ, 30), L = [];
+  for (const e of S.cfg.evenements || []) if (e.rappel && !e.fait && e.rappel <= fin) L.push({ d: e.rappel, t: e.texte, k: e.type || "Rappel", x: e.locataire });
+  for (const b of R.baux) { const bl = b.bail; if (b.termine || !bl) continue;
+    if (bl.fin && bl.fin >= R.AUJ && bl.fin <= ajoutJours(R.AUJ, 120)) L.push({ d: bl.fin, t: "Fin du bail", k: "Bail", x: b.nom });
+    for (const ec of bl.echeances || []) if (ec.date >= R.AUJ && ec.date <= fin) L.push({ d: ec.date, t: ec.libelle, k: "Échéance", x: b.nom }); }
+  const jour1 = ajoutMois(R.AUJ.slice(0, 7) + "-01", 1) + "-01"; if (jour1 <= fin) L.push({ d: jour1, t: "Loyers attendus (" + eur(R.total.attendu) + ")", k: "Loyers" });
+  L.sort((a, b) => a.d.localeCompare(b.d));
+  if (!L.length) return "";
+  const J = ["dim", "lun", "mar", "mer", "jeu", "ven", "sam"];
+  return `<h2>Agenda · 30 jours</h2><div class="agenda">${L.slice(0, 8).map((a) => { const dt = new Date(a.d + "T12:00:00"), n = joursEntre(R.AUJ, a.d);
+    return `<div class="ag${a.d < R.AUJ ? " passe" : ""}"><div class="ag-date"><small>${J[dt.getDay()]}</small><b>${dt.getDate()}</b><small>${nomMois(a.d.slice(0, 7)).slice(0, 4)}</small></div>
+    <div class="ag-corps"><div class="petit gris">${h(a.k)}${a.x ? " · " + h(a.x) : ""} · ${a.d < R.AUJ ? "en retard" : n === 0 ? "aujourd'hui" : n === 1 ? "demain" : "dans " + n + " j"}</div><div class="ag-t">${h(a.t)}</div></div></div>`; }).join("")}</div>`;
+}
 function heroAccueil(R, t) {
   const COUL = ["#7c9cff", "#3ddc97", "#f5b75b", "#b18cff", "#ff8fab"];
   const net = t.valeur - t.capital, biens = R.biens.filter((b) => b.valeur > 0);
@@ -232,6 +260,7 @@ function heroAccueil(R, t) {
   const moy = parMois.slice(0, 11).reduce((s, v) => s + v, 0) / 11;
   return `<div class="hero"><small>Patrimoine net</small><div class="gros">${eur(net)}</div>
     <div class="sous">${eur(t.valeur)} de biens · ${eur(t.capital)} de crédits</div>
+    ${courbePatrimoine(net)}
     <div class="alloc">${biens.map((b, i) => `<span style="width:${(100 * b.valeur / tot).toFixed(1)}%;background:${COUL[i % 5]}"></span>`).join("")}</div>
     <div class="legende">${biens.map((b, i) => `<span><i style="background:${COUL[i % 5]}"></i>${h(b.nom.split(" – ")[0])} · ${Math.round(100 * b.valeur / tot)} %</span>`).join("")}</div>
     <div class="graphe"><div class="ligne"><small>Loyers encaissés · 12 mois</small><small>moy. ${eur(Math.round(moy))}/mois</small></div>
@@ -249,6 +278,7 @@ function vueAccueil() {
   ${heroAccueil(R, t)}
   <h2>À faire${R.alertes.length ? ` · ${R.alertes.length}` : ""}</h2>
   ${R.alertes.length ? (() => { const rang = { rouge: 0, orange: 1 }; const L = R.alertes.map((a, i) => [a, i]).sort((x, y) => ((rang[x[0].niveau] ?? 2) - (rang[y[0].niveau] ?? 2)) || x[1] - y[1]).map((x) => x[0]); const li = (a) => `<li tabindex="0" class="${a.niveau}" ${a.locataire ? `data-a="voirLoc" data-x="${h(a.locataire)}"` : ""}><span>${h(a.texte)}</span></li>`; return `<div class="alertes" style="padding:0"><ul class="alertes" style="border:0;border-radius:0">${L.slice(0, 4).map(li).join("")}</ul>${L.length > 4 ? `<details class="plus"><summary>Voir les ${L.length - 4} autres</summary><ul class="alertes">${L.slice(4).map(li).join("")}</ul></details>` : ""}</div>`; })() : `<div class="ok">Rien à signaler : loyers à jour, aucune échéance proche.</div>`}
+  ${agenda(R)}
   <h2>Chambres</h2>
   <div class="grille">${R.biens.filter((b) => b.chambres.length).flatMap((b) => b.chambres.map((ch) => ch.bail
     ? `<div class="carte cliquable" data-a="voirLoc" data-x="${h(ch.bail.nom)}"><div class="ligne"><h4>${h(ch.nom)} · ${h(ch.bail.nom)}</h4>${etatBail(ch.bail)}</div>${grilleMois(ch.bail, 6)}<div class="gris petit">${eur(ch.bail.loyerActuel)} / mois · bail jusqu'au ${dateFr(ch.bail.bail.fin)}</div></div>`
@@ -258,11 +288,23 @@ function vueAccueil() {
 }
 
 // ---------- Locataires ----------
+const COUL_AV = ["#7c9cff", "#3ddc97", "#f5b75b", "#b18cff", "#ff8fab", "#5fd3f3"];
+function avatar(nom, taille = 40) {
+  const n = String(nom || "?"), ini = n.split(/\s+/).filter(Boolean).slice(0, 2).map((x) => x[0]).join("").toUpperCase();
+  let k = 0; for (const c of n) k = (k * 31 + c.charCodeAt(0)) % 997;
+  return `<span class="av" style="width:${taille}px;height:${taille}px;font-size:${Math.round(taille * 0.38)}px;background:${COUL_AV[k % COUL_AV.length]}">${h(ini)}</span>`;
+}
+function score(b) {
+  const m = b.mois.slice(-12).filter((x) => x.du > 0); if (!m.length) return "";
+  const p = Math.round(100 * m.filter((x) => x.statut === "paye").length / m.length);
+  const c = p >= 90 ? "var(--vert)" : p >= 70 ? "var(--orange)" : "var(--rouge)";
+  return `<span class="score" title="Mois payés sur les 12 derniers"><svg viewBox="0 0 36 36" width="38" height="38"><circle cx="18" cy="18" r="15" fill="none" stroke="var(--doux)" stroke-width="4"/><circle cx="18" cy="18" r="15" fill="none" stroke="${c}" stroke-width="4" stroke-linecap="round" stroke-dasharray="${(p * 0.9425).toFixed(1)} 94.25" transform="rotate(-90 18 18)"/></svg><b>${p}</b></span>`;
+}
 function vueLocataires() {
   const actifs = S.res.baux.filter((b) => !b.termine), anciens = S.res.baux.filter((b) => b.termine);
   return `<div class="ligne"><h2 style="margin-top:4px">Locataires actuels</h2><button class="btn principal petit" data-a="nouveauLoc">+ Nouveau</button></div>
   <div class="grille">${actifs.map((b) => `<div class="carte cliquable" data-a="voirLoc" data-x="${h(b.nom)}">
-    <div class="ligne"><h4>${h(b.nom)}</h4>${etatBail(b)}</div><div class="gris petit">${h(b.bail.chambre)}</div>${grilleMois(b, 6)}
+    <div class="loc-tete">${avatar(b.nom)}<div class="loc-qui"><h4>${h(b.nom)}</h4><div class="gris petit">${h(b.bail.chambre)}</div></div>${score(b)}</div><div class="ligne" style="margin-top:6px">${etatBail(b)}</div>${grilleMois(b, 6)}
     <div class="gris petit">${eur(b.loyerActuel)} / mois · ${dateFr(b.bail.debut)} → ${dateFr(b.bail.fin)}</div></div>`).join("") || `<p class="gris">Aucun locataire.</p>`}</div>
   <details><summary>Anciens locataires (${anciens.length})</summary>
   ${anciens.map((b) => `<div class="carte cliquable" data-a="voirLoc" data-x="${h(b.nom)}"><div class="ligne"><h4>${h(b.nom)}</h4><span class="gris petit">${h(b.bail.chambre)}</span></div><div class="gris petit">${dateFr(b.bail.debut)} → ${dateFr(b.bail.fin)} · ${h(b.bail.statut || "")}</div></div>`).join("")}</details>`;
@@ -275,7 +317,7 @@ function vueFiche() {
   const ev = S.cfg.evenements.filter((e) => e.locataire === b.nom).sort((x, y) => y.date.localeCompare(x.date));
   const jours = bl.fin ? joursEntre(S.res.AUJ, bl.fin) : null;
   return `<p><a href="#" data-a="retourLoc">← Locataires</a></p>
-  <div class="carte"><div class="ligne"><h2 style="margin:0">${h(b.nom)}</h2>${etatBail(b)}</div>
+  <div class="carte"><div class="loc-tete">${avatar(b.nom, 56)}<div class="loc-qui"><h2 style="margin:0">${h(b.nom)}</h2><div class="gris petit">${h(bl.chambre)}</div></div>${score(b)}</div><div style="margin:8px 0">${etatBail(b)}</div>
     <dl>
       <dt>Chambre</dt><dd>${h(bl.chambre)}</dd>
       <dt>Bail</dt><dd>${dateFr(bl.debut)} → ${dateFr(bl.fin)}${jours != null && jours >= 0 && !b.termine ? ` <span class="gris">(${jours} j)</span>` : ""}${bl.fin_a_confirmer ? ' <span class="badge orange">à confirmer</span>' : ""}</dd>
@@ -425,10 +467,20 @@ function vueDecompte() {
 }
 
 // ---------- Biens ----------
+function illuBien(b, i) {
+  const c = ["#7c9cff", "#3ddc97", "#f5b75b", "#b18cff"][i % 4], t = (b.type || b.nom || "").toLowerCase();
+  const immeuble = /coloc|immeuble|appart/.test(t);
+  const fen = (x, y) => `<rect x="${x}" y="${y}" width="9" height="9" rx="1.5" fill="${c}" opacity=".85" class="fenetre"/>`;
+  const corps = immeuble
+    ? `<rect x="22" y="14" width="46" height="56" rx="4" fill="#1b2030" stroke="${c}" stroke-opacity=".5"/>${[22, 36, 50].map((y) => fen(30, y) + fen(49, y)).join("")}<rect x="40" y="58" width="10" height="12" rx="1.5" fill="${c}"/>`
+    : `<path d="M16 38 45 14l29 24" fill="none" stroke="${c}" stroke-width="3" stroke-linejoin="round"/><rect x="22" y="36" width="46" height="34" rx="3" fill="#1b2030" stroke="${c}" stroke-opacity=".5"/>${fen(30, 44)}${fen(51, 44)}<rect x="40" y="56" width="10" height="14" rx="1.5" fill="${c}"/>`;
+  return `<svg class="illu-bien" viewBox="0 0 90 76" aria-hidden="true"><ellipse cx="45" cy="71" rx="34" ry="3" fill="rgba(0,0,0,.35)"/>${corps}</svg>`;
+}
 function vueBiens() {
-  return S.res.biens.map((b, i) => `<div class="carte">
-    <div class="ligne"><h2 style="margin:0">${h(b.nom)}</h2><button class="btn petit" data-a="modifierBien" data-x="${i}">Modifier</button></div>
+  return S.res.biens.map((b, i) => { const part = b.valeur > 0 ? Math.max(0, Math.min(100, Math.round(100 * (b.valeur - (b.capital || 0)) / b.valeur))) : null; return `<div class="carte">
+    <div class="bien-tete">${illuBien(b, i)}<div style="flex:1;min-width:0"><div class="ligne" style="flex-wrap:nowrap;align-items:flex-start"><h2 style="margin:0">${h(b.nom)}</h2><button class="btn petit" data-a="modifierBien" data-x="${i}" aria-label="Modifier" style="flex:0 0 auto">✎</button></div>
     <div class="gris">${h(b.type || "")}${b.adresse ? " · " + h(b.adresse.join(", ")) : ""}</div>
+    ${part != null ? `<div class="part"><div class="ligne petit"><span class="gris">Part à toi (valeur − crédit)</span><b>${part} %</b></div><div class="barre"><span style="width:${part}%"></span></div></div>` : ""}</div></div>
     <div class="kpis" style="margin-top:10px">
       ${b.loue ? `<div><small>Loyers attendus</small><strong>${eur(b.loyerAttendu)}</strong></div><div><small>Reçus sur 12 mois</small><strong>${eur(b.recu12)}</strong></div>` : b.loyer_prevu ? `<div><small>Loyer prévu</small><strong>${eur(b.loyer_prevu)}</strong></div>` : ""}
       <div><small>Crédits / mois</small><strong>${eur(b.totalCredits)}</strong></div>
@@ -448,7 +500,7 @@ function vueBiens() {
     ${b.chambres.length || b.type?.toLowerCase().includes("coloc") ? `<h3>Chambres <button class="btn petit" data-a="ajouterChambre" data-x="${i}">+</button></h3><p>${b.chambres.map((c) => `${h(c.nom)} ${c.bail ? `<span class="gris">(${h(c.bail.nom)})</span>` : '<span class="badge orange">libre</span>'}`).join(" · ")}</p>` : ""}
     <h3>Travaux <button class="btn petit" data-a="ajouterTravaux" data-x="${b.id}">+</button></h3>
     ${travauxBien(b.id)}
-  </div>`).join("") + `<div class="boutons"><button class="btn" data-a="ajouterBien">+ Ajouter un bien</button></div>`;
+  </div>`; }).join("") + `<div class="boutons"><button class="btn" data-a="ajouterBien">+ Ajouter un bien</button></div>`;
 }
 function blocChantier(c) {
   const part = (x) => Math.max(0, Math.min(100, (x / c.budget) * 100)).toFixed(1);
@@ -902,3 +954,6 @@ ACTIONS.ecrireDirecteur = () => formulaire("Écrire au directeur", [
   if (!Array.isArray(S.cfg.messages_directeur)) S.cfg.messages_directeur = [];
   modifier([{ action: "ajouter", chemin: ["messages_directeur"], valeur: { id: nouvelId(), date: new Date().toISOString().slice(0, 16).replace("T", " "), texte: v.texte, statut: "nouveau" } }], "Message au directeur");
 }, { valider: "Envoyer au directeur" });
+
+// Horloge du bureau de la société, mise à jour en direct
+setInterval(() => { const b = document.querySelector(".horloge b"); if (b) b.textContent = new Date().toTimeString().slice(0, 5); }, 20000);
