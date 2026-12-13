@@ -94,7 +94,7 @@ export function vueSociete(S) {
     <div class="kpis">
       <div><small>Budget possible aujourd'hui</small><strong>${eur(m.budget)}</strong></div>
       <div><small>Quand les loyers prévus arrivent</small><strong>${eur(ap.budget)}</strong></div>
-      <div><small>Revenus du travail / mois</small><strong>${eur(cap.revenus)}</strong></div>
+      <div><small>Revenus du travail / mois</small><strong>${eur(cap.revenus)}</strong>${(cap.parPersonne || []).length > 1 ? `<small>${cap.parPersonne.map((p) => `${h(p.nom)} ${eur(p.moyenne)}`).join(" · ")}</small>` : ""}</div>
       <div><small>Loyers / mois (hors charges)</small><strong>${eur(cap.loyers)}</strong></div>
       <div><small>Mensualités / mois</small><strong>${eur(cap.mensualites)}</strong></div>
       <div><small>Taux d'endettement</small><strong class="${(cap.tauxActuel || 0) > cap.P.taux_endettement_max ? "neg" : ""}">${pctT(cap.tauxActuel)}</strong></div>
