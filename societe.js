@@ -10,9 +10,10 @@ const ICO = {
   comptable: '<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M8 7h8M8 11h2M12 11h2M16 11h0M8 15h2M12 15h2M8 18h6"/>',
   secretaire: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/>',
   archiviste: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
+  location: '<path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/><circle cx="12" cy="14" r="2"/><path d="M12 16v3"/>',
   chasseur: '<circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/>',
 };
-const NOMS = { directeur: "Directeur", comptable: "Comptable", secretaire: "Secrétaire", archiviste: "Archiviste", chasseur: "Chasseur", patron: "toi" };
+const NOMS = { directeur: "Directeur", comptable: "Comptable", secretaire: "Secrétaire", archiviste: "Archiviste", chasseur: "Chasseur", location: "Agent de location", patron: "toi" };
 const icone = (a) => `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${ICO[a]}</svg>`;
 
 export function societe(S) {
@@ -43,6 +44,22 @@ export function societe(S) {
   if (ar && ar.date) {
     for (const t of ar.urgents || []) dit("archiviste", "secretaire", t, "orange");
     if (!ar.urgents?.length) dit("archiviste", "directeur", `Contrôle du ${dateFr(ar.date)} : ${ar.fichiers} fichiers, rien d'urgent${ar.bleu ? `, ${ar.bleu} petits points de rangement` : ""}.`);
+  }
+
+  // --- Agent de location ---
+  for (const b of R.biens.filter((x) => x.location && !x.loue)) {
+    const L = b.location, et = L.etapes || [], reste = et.filter((e) => !e.fait);
+    const travaux = reste.filter((e) => e.groupe === "Travaux"), oblig = reste.filter((e) => e.groupe === "Obligations");
+    const mk = (E.marche || {})[b.id];
+    if (mk && mk.m2) {
+      const ref = mk.pareils.nb >= 3 ? mk.pareils.mediane : mk.parM2;
+      const ecart = ref ? Math.round(ref - L.loyer_vise) : 0;
+      dit("location", "comptable", `${b.nom} : loyer visé ${eur(L.loyer_vise)}. Annonces d'appartements à moins de ${mk.rayon} km : ${String(mk.m2.toFixed(1)).replace(".", ",")} €/m² en médiane (≈ ${eur(mk.parM2)} pour ${L.surface} m²)${mk.pareils.nb >= 3 ? `, ${mk.pareils.nb} biens de taille proche à ${eur(mk.pareils.mediane)}` : ""}. L'expertise disait ${eur(L.valeur_locative_expertise)}.${ecart > 50 ? ` Le loyer visé semble prudent : on pourrait tester un peu plus haut.` : ecart < -50 ? ` Le loyer visé est au-dessus du marché.` : ""}`);
+    }
+    dit("location", "directeur", travaux.length
+      ? `${b.nom} pas encore prêt : ${travaux.length} étape(s) de travaux (${travaux.map((e) => e.libelle.split(" (")[0].toLowerCase()).join(", ")}) et ${oblig.length} obligation(s) avant de louer. ${L.fin_travaux_prevue ? `Fin prévue le ${dateFr(L.fin_travaux_prevue)} : je lance l'annonce ${L.semaines_avant || 4} semaines avant.` : "Il me faut une date de fin de travaux prévue pour planifier l'annonce."}`
+      : `${b.nom} : travaux finis. Reste ${reste.length} étape(s) pour louer : ${reste.slice(0, 3).map((e) => e.libelle.split(" (")[0].toLowerCase()).join(", ")}.`, travaux.length ? "" : "vert");
+    if (et.find((e) => e.id === "assurance" && !e.fait)) dit("location", "secretaire", "Sans attestation d'assurance incendie de l'immeuble, je ne peux pas louer : le brouillon au syndic attend le feu vert du patron.");
   }
 
   // --- Chasseur ↔ Comptable ---
@@ -80,14 +97,14 @@ export function vueSociete(S) {
   const E = S.base, R = S.res;
   const etat = {
     directeur: "chaque matin", comptable: `à jour le ${dateFr(R.genere?.slice(0, 10) || R.AUJ)}`, secretaire: `à jour le ${dateFr(R.genere?.slice(0, 10) || R.AUJ)}`,
-    archiviste: E.archiviste?.date ? `contrôle du ${dateFr(E.archiviste.date)}` : "pas encore passé", chasseur: E.chasseur?.date ? `passage du ${dateFr(E.chasseur.date)}` : "pas encore passé",
+    archiviste: E.archiviste?.date ? `contrôle du ${dateFr(E.archiviste.date)}` : "pas encore passé", chasseur: E.chasseur?.date ? `passage du ${dateFr(E.chasseur.date)}` : "pas encore passé", location: "chaque matin",
   };
-  const role = { comptable: "loyers, crédits, capacité", secretaire: "courriers, rappels", archiviste: "documents", chasseur: "annonces Immoweb, Biddit" };
+  const role = { location: "louer le 64", comptable: "loyers, crédits, capacité", secretaire: "courriers, rappels", archiviste: "documents", chasseur: "annonces Immoweb, Biddit" };
   const carte = (a) => `<div class="carte" style="text-align:center;margin:0;padding:10px"><div style="color:var(--marine)">${icone(a)}</div><h4>${NOMS[a]}</h4><div class="gris petit">${role[a]}</div><div class="petit" style="color:var(--vert);margin-top:4px">${etat[a]}</div></div>`;
   const m = cap.maintenant, ap = cap.apres, pctT = (x) => (x == null ? "–" : (x * 100).toFixed(0) + " %");
   return `<div style="text-align:center" class="gris petit">Toi, le patron</div>
   <div class="carte" style="max-width:340px;margin:6px auto 10px;text-align:center;background:#e8eef9;border-color:#c9d6ee"><div style="color:var(--marine)">${icone("directeur")}</div><h4>Directeur</h4><div class="gris petit">coordonne et te fait la note du matin</div></div>
-  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px">${["comptable", "secretaire", "archiviste", "chasseur"].map(carte).join("")}</div>
+  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px">${["comptable", "secretaire", "archiviste", "chasseur", "location"].map(carte).join("")}</div>
 
   <div class="ligne"><h2>Toi et le directeur</h2><button class="btn principal petit" data-a="ecrireDirecteur">Écrire au directeur</button></div>
   ${filDirecteur(S)}
@@ -111,9 +128,12 @@ export function vueSociete(S) {
     <p class="gris petit">Calcul du comptable, à la manière d'une banque : toutes les mensualités ≤ ${pctT(cap.P.taux_endettement_max)} des revenus (loyers comptés à ${pctT(cap.P.part_loyers)}, loyer du futur bien compris à ${pctT(cap.P.rendement_nouveau)} de rendement), dettes ≤ ${pctT(cap.P.ltv_max)} de la valeur des biens, réserve de ${cap.P.reserve_mois} mois de mensualités gardée sur l'épargne. Le plus bas des deux plafonds l'emporte (aujourd'hui : ${m.limite}). Crédits en différé comptés à leur mensualité pleine. Estimation, pas une décision de banque.</p>
   </div>
 
+  ${R.biens.filter((b) => b.location && !b.loue).map(blocLocation).join("")}
+
   <h2>Échanges entre agents</h2>
   <div style="display:grid;gap:8px">${msgs.map((x) => `<div class="carte" style="margin:0;padding:9px 12px;${x.niveau === "rouge" ? "border-left:4px solid var(--rouge);border-radius:0" : x.niveau === "orange" ? "border-left:4px solid var(--orange);border-radius:0" : x.niveau === "vert" ? "border-left:4px solid var(--vert);border-radius:0" : ""}"><b>${NOMS[x.de]} → ${NOMS[x.a]}</b> · ${h(x.texte)}</div>`).join("") || `<p class="gris">Calme plat.</p>`}</div>
-  <p class="gris petit">Les agents ne contactent personne et ne paient rien : tout ce qui sort de la société passe par toi.</p>`;
+  <p class="gris petit">Les agents ne contactent personne et ne paient rien : tout ce qui sort de la société passe par toi.</p>
+  ${blocJournal(S)}`;
 }
 
 function filDirecteur(S) {
@@ -124,4 +144,26 @@ function filDirecteur(S) {
     <div class="ligne"><b>Toi</b><span class="badge ${c}">${t}</span></div><div class="gris petit">${h(m.date)}</div><div style="margin-top:4px">${h(m.texte)}</div>
     ${m.reponse ? `<div style="margin-top:8px;padding-top:8px;border-top:1px solid var(--bord, #e5e5e5)"><b>Directeur</b>${m.pour ? ` → ${h(NOMS[m.pour] || m.pour)}` : ""}<div class="gris petit">${h(m.reponse_date || "")}</div><div style="margin-top:4px">${h(m.reponse)}</div></div>` : `<div class="gris petit" style="margin-top:6px">Le directeur le lira demain matin.</div>`}
   </div>`; }).join("")}</div>`;
+}
+
+function blocLocation(b) {
+  const i = (window.__S?.cfg.biens || []).findIndex((x) => x.id === b.id);
+  const L = b.location, et = L.etapes || [], faits = et.filter((e) => e.fait).length;
+  const groupes = [...new Set(et.map((e) => e.groupe))];
+  return `<h2>Location : ${h(b.nom)}</h2><div class="carte">
+    <div class="ligne"><span>${faits} / ${et.length} étapes</span><button class="btn petit" data-a="reglerLocation" data-x="${b.id}">Régler</button></div>
+    <div style="height:8px;background:#e6e6e6;border-radius:4px;margin:6px 0 10px"><div style="height:8px;width:${Math.round(100 * faits / (et.length || 1))}%;background:var(--vert);border-radius:4px"></div></div>
+    <div class="gris petit">Loyer visé ${eur(L.loyer_vise)} · fin des travaux prévue : ${L.fin_travaux_prevue ? dateFr(L.fin_travaux_prevue) : "à fixer"}</div>
+    ${groupes.map((g) => `<h4 style="margin:10px 0 4px">${h(g)}</h4>${et.map((e, j) => e.groupe !== g ? "" : `<div class="case"><input type="checkbox" id="et_${b.id}_${j}" data-a="etapeLocation" data-x="${b.id}:${j}"${e.fait ? " checked" : ""}><label for="et_${b.id}_${j}" style="margin:0${e.fait ? ";text-decoration:line-through;color:#888" : ""}">${h(e.libelle)}</label></div>`).join("")}`).join("")}
+  </div>`;
+}
+function blocJournal(S) {
+  const jours = (S.base.journal || []).slice().reverse();
+  if (!jours.length) return `<h2>Journal de la société</h2><p class="gris petit">Le journal commence demain matin : chaque jour, la note du directeur et les échanges y sont gardés.</p>`;
+  const msgsDuJour = (d) => (S.cfg.messages_directeur || []).filter((m) => (m.date || "").startsWith(d) || (m.reponse_date || "").startsWith(d));
+  return `<h2>Journal de la société</h2>${jours.map((j) => `<details class="carte" style="margin:0 0 8px;padding:9px 12px"><summary><b>${dateFr(j.date)}</b> · capacité ${j.capacite?.feu === "vert" ? "feu vert" : "en pause"} · ${j.msgs.length} échange(s)</summary>
+    ${j.note?.length ? `<p class="petit" style="margin:8px 0 4px"><b>Note</b></p><ol class="petit" style="margin:0;padding-left:18px">${j.note.map((t) => `<li>${h(t)}</li>`).join("")}</ol>` : ""}
+    ${msgsDuJour(j.date).map((m) => `<p class="petit" style="margin:6px 0"><b>Toi</b> : ${h(m.texte)}${m.reponse ? `<br><b>Directeur</b> : ${h(m.reponse)}` : ""}</p>`).join("")}
+    <p class="petit" style="margin:8px 0 4px"><b>Échanges</b></p>${j.msgs.map((m) => `<div class="petit" style="margin:3px 0">${NOMS[m.de] || m.de} → ${NOMS[m.a] || m.a} : ${h(m.texte)}</div>`).join("")}
+  </details>`).join("")}`;
 }
