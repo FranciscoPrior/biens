@@ -65,10 +65,13 @@ export function societe(S) {
     if (L.fin_travaux_prevue) {
       const jAvant = joursEntre(AUJ, L.fin_travaux_prevue) - 7 * (L.semaines_avant || 4);
       const annonce = et.find((e) => e.id === "annonce");
-      if (jAvant <= 0 && annonce && !annonce.fait) dit("location", "directeur", `C'est le moment de publier l'annonce de ${b.nom} (fin des travaux le ${dateFr(L.fin_travaux_prevue)}). Le texte est prêt dans Société → Location → Annonce ; il faut les photos.`, "orange");
+      const reserve = (L.candidats || []).some((c) => c.statut === "Retenu" || c.statut === "Pressenti");
+      if (reserve) {} else if (jAvant <= 0 && annonce && !annonce.fait) dit("location", "directeur", `C'est le moment de publier l'annonce de ${b.nom} (fin des travaux le ${dateFr(L.fin_travaux_prevue)}). Le texte est prêt dans Société → Location → Annonce ; il faut les photos.`, "orange");
       else if (jAvant > 0 && jAvant <= 21) dit("location", "directeur", `Dans ${jAvant} jour(s), je voudrais publier l'annonce de ${b.nom} : prévoir les photos.`);
     }
     const cands = L.candidats || [];
+    const pressenti = cands.find((c) => c.statut === "Retenu" || c.statut === "Pressenti");
+    if (pressenti) dit("location", "directeur", `Locataire ${pressenti.statut === "Retenu" ? "retenu" : "pressenti"} pour ${b.nom} : ${pressenti.nom}${pressenti.loyer_propose ? ` à ${eur(pressenti.loyer_propose)}` : ""}. Pas d'annonce tant qu'il confirme ; il faudra quand même ses revenus, un bail écrit et la garantie locative.`);
     if (cands.length) { const bons = cands.filter((c) => c.statut !== "Refusé" && noteCandidat(c, L).niveau === "vert"); dit("location", "directeur", `${cands.length} candidat(s) pour ${b.nom}, dont ${bons.length} avec des revenus d'au moins 3 fois le loyer.`); }
     if (et.find((e) => e.id === "assurance" && !e.fait)) dit("location", "secretaire", "Sans attestation d'assurance incendie de l'immeuble, je ne peux pas louer : le brouillon au syndic attend le feu vert du patron.");
   }
@@ -167,6 +170,7 @@ function blocLocation(b) {
     <div style="height:8px;background:#e6e6e6;border-radius:4px;margin:6px 0 10px"><div style="height:8px;width:${Math.round(100 * faits / (et.length || 1))}%;background:var(--vert);border-radius:4px"></div></div>
     <div class="gris petit">Loyer visé ${eur(L.loyer_vise)} + ${eur(L.provision_charges ?? b.charges ?? 0)} de charges · fin des travaux prévue : ${L.fin_travaux_prevue ? dateFr(L.fin_travaux_prevue) : "à fixer"}</div>
     <div class="boutons" style="margin:8px 0"><button class="btn petit" data-a="annonceLocation" data-x="${b.id}">Annonce</button><button class="btn petit" data-a="photosLocation" data-x="${b.id}">Photos à prendre</button><button class="btn petit" data-a="ajouterCandidat" data-x="${b.id}">+ Candidat</button></div>
+    ${blocPlancher(b)}
     ${blocCandidats(b)}
     ${groupes.map((g) => `<h4 style="margin:10px 0 4px">${h(g)}</h4>${et.map((e, j) => e.groupe !== g ? "" : `<div class="case"><input type="checkbox" id="et_${b.id}_${j}" data-a="etapeLocation" data-x="${b.id}:${j}"${e.fait ? " checked" : ""}><label for="et_${b.id}_${j}" style="margin:0${e.fait ? ";text-decoration:line-through;color:#888" : ""}">${h(e.libelle)}</label></div>`).join("")}`).join("")}
   </div>`;
@@ -233,4 +237,17 @@ function blocCandidats(b) {
     <div><b>${h(c.nom)}</b> <span class="badge ${n.niveau}">${n.ratio ? n.ratio.toFixed(1).replace(".", ",") + " × le loyer" : "revenus ?"}</span><div class="gris petit">${h(c.statut || "Nouveau")}${c.visite ? " · visite le " + dateFr(c.visite) : ""}${c.dossier_complet ? " · dossier complet" : " · dossier incomplet"}${c.garant ? " · garant" : ""}</div></div>
     <button class="btn petit" data-a="modifierCandidat" data-x="${b.id}:${c.j}">✎</button></div>`; }).join("")}
   <p class="gris petit">Revenus nets du ménage comparés au loyer + charges (garant compté à moitié). On ne demande que ce que la loi permet : identité, composition de ménage, montant des revenus, preuve de paiement des loyers précédents.</p>`;
+}
+
+// Loyer plancher : à partir de quand le bien se paie tout seul
+export function plancher(b) {
+  const mens = (b.credits || []).reduce((t, c) => t + (c.mensualite_pleine || c.mensuel || 0), 0);
+  return { mens: Math.round(mens), seuil: Math.round(mens), regle25: Math.round(mens / 0.75) };
+}
+function blocPlancher(b) {
+  const p = plancher(b), L = b.location, cout = b.coutTotal;
+  const ligne = (r) => `<tr><td>${eur(r)}</td><td class="n">${cout ? ((r * 12 / cout) * 100).toFixed(1).replace(".", ",") + " %" : "–"}</td><td class="n ${r - p.mens >= 0 ? "pos" : "neg"}">${eur(r - p.mens)}</td><td class="n ${r * 0.75 - p.mens >= 0 ? "pos" : "neg"}">${eur(Math.round(r * 0.75 - p.mens))}</td></tr>`;
+  const loyers = [...new Set([L.loyer_vise + 100, L.loyer_vise, L.loyer_vise - 50, L.loyer_vise - 100, p.regle25].map((x) => Math.round(x / 10) * 10))].sort((a, b2) => b2 - a);
+  return `<h4 style="margin:10px 0 4px">Quel loyer reste rentable ?</h4><div class="tableau"><table><tr><th>Loyer</th><th class="n">Rendement sur le coût</th><th class="n">Après crédits</th><th class="n">Après crédits et 25 % de frais</th></tr>${loyers.map(ligne).join("")}</table></div>
+  <p class="gris petit">Crédits du bien : ${eur(p.mens)}/mois (mensualités pleines après le différé). Les « 25 % de frais » couvrent précompte, entretien, assurance et vide locatif. En dessous de ${eur(p.regle25)}, le bien ne se paie plus entièrement tout seul.</p>`;
 }
