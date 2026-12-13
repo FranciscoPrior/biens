@@ -196,7 +196,7 @@ function filDirecteur(S) {
   const etat = { nouveau: ["orange", "en attente"], lu: ["bleu", "en cours"], fait: ["vert", "fait"] };
   return `<div style="display:grid;gap:8px">${liste.map((m) => { const [c, t] = etat[m.statut] || etat.nouveau; return `<div class="carte" style="margin:0;padding:9px 12px">
     <div class="ligne"><b>Toi</b><span class="badge ${c}">${t}</span></div><div class="gris petit">${h(m.date)}</div><div style="margin-top:4px">${h(m.texte)}</div>
-    ${m.reponse ? `<div style="margin-top:8px;padding-top:8px;border-top:1px solid var(--bord, #e5e5e5)"><b>Directeur</b>${m.pour ? ` → ${h(NOMS[m.pour] || m.pour)}` : ""}<div class="gris petit">${h(m.reponse_date || "")}</div><div style="margin-top:4px">${h(m.reponse)}</div></div>` : `<div class="gris petit" style="margin-top:6px">Le directeur le lira demain matin.</div>`}
+    ${m.reponse ? `<div style="margin-top:8px;padding-top:8px;border-top:1px solid var(--bord)"><b>Directeur</b>${m.pour ? ` → ${h(NOMS[m.pour] || m.pour)}` : ""}<div class="gris petit">${h(m.reponse_date || "")}</div><div style="margin-top:4px">${h(m.reponse)}</div></div>` : `<div class="gris petit" style="margin-top:6px">Le directeur le lira demain matin.</div>`}
   </div>`; }).join("")}</div>`;
 }
 
@@ -206,7 +206,7 @@ function blocLocation(b) {
   const groupes = [...new Set(et.map((e) => e.groupe))];
   return `<h2>Location : ${h(b.nom)}</h2><div class="carte">
     <div class="ligne"><span>${faits} / ${et.length} étapes</span><button class="btn petit" data-a="reglerLocation" data-x="${b.id}">Régler</button></div>
-    <div style="height:8px;background:#e6e6e6;border-radius:4px;margin:6px 0 10px"><div style="height:8px;width:${Math.round(100 * faits / (et.length || 1))}%;background:var(--vert);border-radius:4px"></div></div>
+    <div style="height:8px;background:var(--doux);border-radius:4px;margin:6px 0 10px"><div style="height:8px;width:${Math.round(100 * faits / (et.length || 1))}%;background:var(--vert);border-radius:4px"></div></div>
     <div class="gris petit">Loyer visé ${eur(L.loyer_vise)} + ${eur(L.provision_charges ?? b.charges ?? 0)} de charges · fin des travaux prévue : ${L.fin_travaux_prevue ? dateFr(L.fin_travaux_prevue) : "à fixer"}</div>
     <div class="boutons" style="margin:8px 0"><button class="btn petit" data-a="annonceLocation" data-x="${b.id}">Annonce</button><button class="btn petit" data-a="photosLocation" data-x="${b.id}">Photos à prendre</button><button class="btn petit" data-a="ajouterCandidat" data-x="${b.id}">+ Candidat</button></div>
     ${blocPlancher(b)}
@@ -272,7 +272,7 @@ export function noteCandidat(c, L) {
 function blocCandidats(b) {
   const L = b.location, cands = (L.candidats || []).map((c, j) => ({ ...c, j })).sort((a, b2) => noteCandidat(b2, L).ratio - noteCandidat(a, L).ratio);
   if (!cands.length) return "";
-  return `<h4 style="margin:10px 0 4px">Candidats</h4>${cands.map((c) => { const n = noteCandidat(c, L); return `<div class="ligne" style="padding:6px 0;border-bottom:1px solid #eee">
+  return `<h4 style="margin:10px 0 4px">Candidats</h4>${cands.map((c) => { const n = noteCandidat(c, L); return `<div class="ligne" style="padding:6px 0;border-bottom:1px solid var(--bord)">
     <div><b>${h(c.nom)}</b> <span class="badge ${n.niveau}">${n.ratio ? n.ratio.toFixed(1).replace(".", ",") + " × le loyer" : "revenus ?"}</span><div class="gris petit">${h(c.statut || "Nouveau")}${c.visite ? " · visite le " + dateFr(c.visite) : ""}${c.dossier_complet ? " · dossier complet" : " · dossier incomplet"}${c.garant ? " · garant" : ""}</div></div>
     <button class="btn petit" data-a="modifierCandidat" data-x="${b.id}:${c.j}">✎</button></div>`; }).join("")}
   <p class="gris petit">Revenus nets du ménage comparés au loyer + charges (garant compté à moitié). On ne demande que ce que la loi permet : identité, composition de ménage, montant des revenus, preuve de paiement des loyers précédents.</p>`;
@@ -336,7 +336,7 @@ function blocChambres(S) {
     ${c.sansRenom ? `<p style="margin:6px 0"><span class="badge rouge">renom pas envoyé</span> <button class="btn petit" data-a="renomEnvoye" data-x="${k}">Renom envoyé</button></p>` : c.bail?.conge_envoye ? `<div class="gris petit">Renom envoyé le ${dateFr(c.bail.conge_envoye)}.</div>` : ""}
     <div class="gris petit">Loyer visé ${eur(c.loyer)} + ${eur(c.charges)} de charges${c.ancien && c.ancien !== c.loyer ? ` (avant : ${eur(c.ancien)})` : ""}${c.conseil && c.loyer !== c.conseil ? ` · conseillé : ${eur(c.conseil)}` : ""}</div>
     <div class="boutons" style="margin:8px 0"><button class="btn petit" data-a="annonceChambre" data-x="${k}">Annonce</button><button class="btn petit" data-a="ajouterCandidatCh" data-x="${k}">+ Candidat</button><button class="btn petit" data-a="reglerChambre" data-x="${k}">Régler</button></div>
-    ${cands.length ? cands.map((x) => { const n = noteCandidat(x, Lc); return `<div class="ligne" style="padding:6px 0;border-bottom:1px solid #eee"><div><b>${h(x.nom)}</b> <span class="badge ${n.niveau}">${n.ratio ? n.ratio.toFixed(1).replace(".", ",") + " × le loyer" : "revenus ?"}</span><div class="gris petit">${h(x.statut || "Nouveau")}${x.visite ? " · visite le " + dateFr(x.visite) : ""}${x.garant ? " · garant" : ""}</div></div><button class="btn petit" data-a="modifierCandidatCh" data-x="${k}:${x.j}">✎</button></div>`; }).join("") : `<p class="gris petit">Aucun candidat noté.</p>`}
+    ${cands.length ? cands.map((x) => { const n = noteCandidat(x, Lc); return `<div class="ligne" style="padding:6px 0;border-bottom:1px solid var(--bord)"><div><b>${h(x.nom)}</b> <span class="badge ${n.niveau}">${n.ratio ? n.ratio.toFixed(1).replace(".", ",") + " × le loyer" : "revenus ?"}</span><div class="gris petit">${h(x.statut || "Nouveau")}${x.visite ? " · visite le " + dateFr(x.visite) : ""}${x.garant ? " · garant" : ""}</div></div><button class="btn petit" data-a="modifierCandidatCh" data-x="${k}:${x.j}">✎</button></div>`; }).join("") : `<p class="gris petit">Aucun candidat noté.</p>`}
     </div>`; }).join("")}<p class="gris petit">Pour un étudiant, compte les revenus du garant (parents) dans la fiche. Rien n'est publié ni envoyé automatiquement.</p>`;
 }
 
