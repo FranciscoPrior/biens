@@ -107,6 +107,14 @@ export function indexation(bail, indices, AUJ) {
   r.retroDebut = anniv > AUJ ? anniv : (joursEntre(anniv, AUJ) > 92 ? joursPlus(AUJ, -92) : anniv);
   return r;
 }
+// Loyer conseillé pour le prochain locataire : loyer de base actuel remis à l'indice santé le plus récent.
+export function loyerRelocation(bail, indices) {
+  const S = indices?.sante; if (!S || !bail.loyer_base || !bail.debut) return null;
+  const depart = moisAvant(bail.date_signature || bail.debut), dernier = Object.keys(S).sort().at(-1);
+  if (!S[depart] || dernier <= depart) return null;
+  const loyer = Math.ceil(bail.loyer_base * S[dernier] / S[depart]);
+  return { base: bail.loyer_base, loyer, gain: r2(loyer - bail.loyer_base), depart, dernier };
+}
 export function calculer(entrees, auj) {
   const AUJ = auj || aujourdhui();
   const MOIS_COURANT = AUJ.slice(0, 7);
@@ -235,17 +243,20 @@ export function calculer(entrees, auj) {
     } else if (b.dettesDues > 0) {
       ajoute(`dette:${b.nom}:${b.dettesDues}`, "orange", `${b.nom} : ${eur(b.dettesDues)} de régularisation de charges non payée.`, null, b.nom);
     }
+    b.relocation = loyerRelocation(b.bail, entrees.indices);
     if (b.bail.fin) {
       const j = joursEntre(AUJ, b.bail.fin);
       const conge = ajoutJours(b.bail.fin, -91);
       if (j >= 0 && j <= A.jours_avant_fin_bail)
         ajoute(`fin:${b.nom}:${b.bail.fin}`, j <= 30 ? "rouge" : "orange",
           `Bail de ${b.nom} (${b.bail.chambre}) : fin le ${dateFr(b.bail.fin)}${b.bail.fin_a_confirmer ? " (date à confirmer)" : ""}. ` +
-          (conge >= AUJ ? `Congé à envoyer au plus tard le ${dateFr(conge)} (3 mois avant) si tu ne veux pas le prolonger.` : `Le délai de congé de 3 mois est passé : vérifier si le bail est prolongé.`), b.bail.fin, b.nom);
+          (conge >= AUJ ? `Congé à envoyer au plus tard le ${dateFr(conge)} (3 mois avant) si tu ne veux pas le prolonger.` : `Le délai de congé de 3 mois est passé : vérifier si le bail est prolongé.`) +
+          (b.relocation && b.relocation.gain > 0 ? ` Pour le prochain locataire : ${eur(b.relocation.loyer)} hors charges (loyer actuel ${eur(b.relocation.base)} remis à l'indice).` : ""), b.bail.fin, b.nom);
     }
     const ix = indexation(b.bail, entrees.indices, AUJ);
     b.indexation = ix;
-    if (ix && !ix.dejaFait && !ix.enAttente && ix.gain > 0 && joursEntre(ix.anniv, AUJ) <= 92)
+    if (!A.indexer_locataires_en_place) {}
+    else if (ix && !ix.dejaFait && !ix.enAttente && ix.gain > 0 && joursEntre(ix.anniv, AUJ) <= 92)
       ajoute(`indexation:${b.nom}:${ix.anniv}`, "orange", `Indexation du loyer de ${b.nom} possible ${ix.anniv > AUJ ? "dès le " + dateFr(ix.anniv) : "depuis le " + dateFr(ix.anniv)} : ${eur(ix.base)} → ${eur(ix.loyer)} (+${eur(ix.gain)}/mois, indice santé). Lettre prête : fiche du locataire → Courriers → Indexation.`, ix.anniv, b.nom);
     else if (ix && ix.enAttente && !ix.dejaFait && joursEntre(AUJ, ix.anniv) <= 30)
       ajoute(`indexation:${b.nom}:${ix.anniv}`, "bleu", `Anniversaire du bail de ${b.nom} le ${dateFr(ix.anniv)} : indexation possible dès que l'indice santé de ${nomMois(ix.nouveau)} sera publié.`, ix.anniv, b.nom);
@@ -316,7 +327,7 @@ export function calculer(entrees, auj) {
         ...b.bail, adresse: bien?.adresse || [], chambreNom: b.bail.chambre_courrier || (bien?.chambres || []).find((c) => c.cle === b.bail.chambre)?.nom,
         loyerActuel: b.loyerActuel, impayes: b.impayes.map((m) => ({ mois: m.mois, reste: r2(m.du - m.recu) })),
         dettes: b.dettes.filter((d) => d.reste > 0), moisPayes: b.mois.filter((m) => m.statut === "paye").map((m) => ({ mois: m.mois, montant: m.du })),
-        dernierPaiement: b.dernierPaiement, indexation: b.indexation,
+        dernierPaiement: b.dernierPaiement, indexation: b.indexation, relocation: b.relocation,
       }];
     })),
   };
