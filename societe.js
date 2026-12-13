@@ -460,7 +460,7 @@ function bureauVivant(S, msgs, etat, aujourdhuiTravaille) {
     const repos = mj.ouvert ? "En pause · " + etat[a] : mj.cle === "nuit" ? "Rentré · " + (aujourdhuiTravaille(a) ? "travail du jour fait" : "rien aujourd'hui") : "Arrive vers 8 h";
     return `<div class="poste${grand ? " grand" : ""}${actif ? "" : " pause"} cliquable" data-a="voirAgent" data-x="${a}">
       ${personnage(a, actif)}
-      <div class="bulle"><span class="statut ${actif ? "on" : ""}"></span><span>${h(actif ? tache(a) : repos)}</span></div>
+      <div class="bulle"${actif ? ` data-taches="${h(JSON.stringify([...new Set([ACTIVITE[a], ...msgs.filter((x) => x.de === a).map((x) => x.texte)])]))}"` : ""}><span class="statut ${actif ? "on" : ""}"></span><span class="txt">${h(actif ? tache(a) : repos)}</span></div>
       <div class="nom"><b>${p.prenom}</b><span>${NOMS[a]}</span></div>
     </div>`;
   };
