@@ -94,6 +94,15 @@ export function abonnements(res) {
     if (f.date >= s6) x.r6 += f.montant; else if (f.date >= a6 && f.date < d1) x.a6 += f.montant;
     if (f.date >= d1) { x.recent += f.montant; x.n++; const fo = (f.libelle || "?").split(/[\s-]/)[0].replace(/\W+$/, ""); x.fournisseurs[fo] = (x.fournisseurs[fo] || 0) + f.montant; } else x.avant += f.montant;
   }
+  // Refacturations : une partie de l'abonnement payée par un locataire (ex. option TV demandée par lui).
+  const moisEntre = (dep, a, b) => { let n = 0; for (let t = Date.parse(a.slice(0, 7) + "-15"); t < Date.parse(b); t += 30.44 * 864e5) if (new Date(t).toISOString().slice(0, 7) >= dep) n++; return n; };
+  for (const rf of res.cfg?.refacturations || []) {
+    const x = g[rf.bien + "|" + rf.poste]; if (!x || !rf.montant_mois || !rf.depuis) continue;
+    const m = +rf.montant_mois, fin = rf.jusqu || "9999";
+    const part = (a, b) => m * moisEntre(rf.depuis, a, b < fin ? b : fin);
+    const rr = part(d1, AUJ), rv = part(d0, d1), r6 = part(s6, AUJ), ra6 = part(a6, d1);
+    x.recent -= rr; x.avant -= rv; x.r6 -= r6; x.a6 -= ra6; x.refacture = (x.refacture || 0) + rr; x.refactureNote = rf.note || "";
+  }
   return Object.values(g).map((x) => {
     const cle = Object.keys(CONSEILS).find((c) => x.poste.toLowerCase().startsWith(c));
     const evol = x.avant > 50 ? (x.recent - x.avant) / x.avant : null, evol6 = x.a6 > 30 ? (x.r6 - x.a6) / x.a6 : null;
