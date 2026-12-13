@@ -30,6 +30,16 @@ export function societe(S) {
   for (const b of R.baux.filter((x) => !x.termine && x.totalDu > 0))
     dit("comptable", "secretaire", `${b.nom} doit ${eur(b.totalDu)} (${b.impayes.length} mois). Où en est le suivi ?`, "rouge");
 
+  // Trésorerie : les comptes courants couvrent-ils les crédits du mois ?
+  const sol = E.soldes || [];
+  if (sol.length) {
+    const cour = sol.filter((x) => x.type !== "ESTIME").reduce((t, x) => t + (+x.solde || 0), 0);
+    const epa = sol.filter((x) => x.type === "ESTIME").reduce((t, x) => t + (+x.solde || 0), 0);
+    const cred = R.total.credits || 0, jFin = joursEntre(AUJ, new Date(Date.UTC(+AUJ.slice(0, 4), +AUJ.slice(5, 7), 1)).toISOString().slice(0, 10));
+    if (cred && cour < cred) dit("comptable", "directeur", `Trésorerie à surveiller : ${eur(Math.round(cour))} sur les comptes courants pour ${eur(Math.round(cred))} de crédits par mois. Les loyers du 1er (${eur(R.total.attendu)}) arrivent dans ${jFin} jour(s)${epa ? `, et l'épargne (${eur(Math.round(epa))}) peut compléter si un débit passe avant` : ""}.`, "orange");
+    else if (cred) dit("comptable", "directeur", `Trésorerie correcte : ${eur(Math.round(cour))} sur les comptes courants, de quoi couvrir ${(cour / cred).toFixed(1).replace(".", ",")} mois de crédits.`);
+  }
+
   // --- Secrétaire ---
   const rappels = (S.cfg.evenements || []).filter((e) => e.rappel && !e.fait).sort((a, b) => a.rappel.localeCompare(b.rappel));
   for (const b of R.baux.filter((x) => !x.termine && x.totalDu > 0)) {
