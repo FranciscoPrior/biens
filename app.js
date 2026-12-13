@@ -222,6 +222,13 @@ const toutesChambres = () => S.cfg.biens.flatMap((b) => (b.chambres || []).map((
 const bienDeChambre = (cle) => S.cfg.biens.find((b) => (b.chambres || []).some((c) => c.cle === cle));
 
 // ---------- Accueil ----------
+function tresorerie(net) {
+  const L = S.base.soldes || []; if (!L.length) return "";
+  const comptes = L.filter((x) => x.type !== "ESTIME"), ep = L.filter((x) => x.type === "ESTIME");
+  const c = comptes.reduce((s, x) => s + (+x.solde || 0), 0), e = ep.reduce((s, x) => s + (+x.solde || 0), 0);
+  const d = L.map((x) => x.date).sort().pop();
+  return `<div class="treso"><div><small>Comptes courants</small><b>${eur(Math.round(c))}</b></div><div><small>Épargne</small><b>${eur(Math.round(e))}</b></div><div><small>Total avec l'argent</small><b class="pos">${eur(Math.round(net + c + e))}</b></div></div><div class="gris petit" style="margin-top:4px">Soldes bancaires du ${dateFr(d)}</div>`;
+}
 function courbePatrimoine(net) {
   const H0 = (S.base.historique || []).map((p) => ({ d: p.date, v: p.valeur - p.capital })).filter((p) => p.d);
   if (!H0.length || H0[H0.length - 1].d < S.res.AUJ) H0.push({ d: S.res.AUJ, v: net });
@@ -261,6 +268,7 @@ function heroAccueil(R, t) {
   return `<div class="hero"><small>Patrimoine net</small><div class="gros">${eur(net)}</div>
     <div class="sous">${eur(t.valeur)} de biens · ${eur(t.capital)} de crédits</div>
     ${courbePatrimoine(net)}
+    ${tresorerie(net)}
     <div class="alloc">${biens.map((b, i) => `<span style="width:${(100 * b.valeur / tot).toFixed(1)}%;background:${COUL[i % 5]}"></span>`).join("")}</div>
     <div class="legende">${biens.map((b, i) => `<span><i style="background:${COUL[i % 5]}"></i>${h(b.nom.split(" – ")[0])} · ${Math.round(100 * b.valeur / tot)} %</span>`).join("")}</div>
     <div class="graphe"><div class="ligne"><small>Loyers encaissés · 12 mois</small><small>moy. ${eur(Math.round(moy))}/mois</small></div>
