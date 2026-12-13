@@ -38,6 +38,13 @@ export function societe(S) {
     const cred = R.total.credits || 0, jFin = joursEntre(AUJ, new Date(Date.UTC(+AUJ.slice(0, 4), +AUJ.slice(5, 7), 1)).toISOString().slice(0, 10));
     if (cred && cour < cred) dit("comptable", "directeur", `Trésorerie à surveiller : ${eur(Math.round(cour))} sur les comptes courants pour ${eur(Math.round(cred))} de crédits par mois. Les loyers du 1er (${eur(R.total.attendu)}) arrivent dans ${jFin} jour(s)${epa ? `, et l'épargne (${eur(Math.round(epa))}) peut compléter si un débit passe avant` : ""}.`, "orange");
     else if (cred) dit("comptable", "directeur", `Trésorerie correcte : ${eur(Math.round(cour))} sur les comptes courants, de quoi couvrir ${(cour / cred).toFixed(1).replace(".", ",")} mois de crédits.`);
+    // Perspective : cash-flow mensuel des biens loués, et ce qu'il devient quand les biens en préparation seront loués
+    const loues = R.biens.filter((b) => b.loue), prep = R.biens.filter((b) => !b.loue && b.location?.loyer_vise);
+    if (loues.length) {
+      const cf = loues.reduce((t, b) => t + (b.cashflow || 0), 0);
+      const futur = cf + prep.reduce((t, b) => t + (b.cashflow || 0) + (+b.location.loyer_vise || 0), 0);
+      dit("comptable", "directeur", `Cash-flow des biens loués : ${cf >= 0 ? "+" : ""}${eur(Math.round(cf))}/mois après crédits et charges.` + (prep.length ? ` Quand ${prep.map((b) => b.nom.split(" – ")[0]).join(" et ")} sera loué au loyer visé, il passera à ${futur >= 0 ? "+" : ""}${eur(Math.round(futur))}/mois.` : ""), cf >= 0 ? "" : "orange");
+    }
   }
 
   // --- Secrétaire ---
