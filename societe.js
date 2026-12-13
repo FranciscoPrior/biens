@@ -135,11 +135,11 @@ export function vueSociete(S) {
     archiviste: E.archiviste?.date ? `contrôle du ${dateFr(E.archiviste.date)}` : "pas encore passé", chasseur: E.chasseur?.date ? `passage du ${dateFr(E.chasseur.date)}` : "pas encore passé", location: "chaque matin",
   };
   const role = { location: "louer le 64", comptable: "loyers, crédits, capacité", secretaire: "courriers, rappels", archiviste: "documents", chasseur: "annonces Immoweb, Biddit" };
-  const carte = (a) => `<div class="carte" style="text-align:center;margin:0;padding:10px"><div style="color:var(--marine)">${icone(a)}</div><h4>${NOMS[a]}</h4><div class="gris petit">${role[a]}</div><div class="petit" style="color:var(--vert);margin-top:4px">${etat[a]}</div></div>`;
+  const carte = (a) => `<div class="agent"><span class="ico">${icone(a)}</span><div class="qui"><b>${a === "directeur" ? "Directeur" : NOMS[a]}</b><span class="gris petit">${a === "directeur" ? "coordonne, note du matin" : role[a]}</span></div><span class="gris petit n">${a === "directeur" ? "chaque matin" : etat[a]}</span></div>`;
   const m = cap.maintenant, ap = cap.apres, pctT = (x) => (x == null ? "–" : (x * 100).toFixed(0) + " %");
-  return `<div style="text-align:center" class="gris petit">Toi, le patron</div>
-  <div class="carte" style="max-width:340px;margin:6px auto 10px;text-align:center;background:#e8eef9;border-color:#c9d6ee"><div style="color:var(--marine)">${icone("directeur")}</div><h4>Directeur</h4><div class="gris petit">coordonne et te fait la note du matin</div></div>
-  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px">${["comptable", "secretaire", "archiviste", "chasseur", "location"].map(carte).join("")}</div>
+  return `<h2 style="margin-top:8px">L’équipe</h2>
+  <div class="equipe">${["directeur", "comptable", "secretaire", "archiviste", "chasseur", "location"].map(carte).join("")}</div>
+
 
   <div class="ligne"><h2>Toi et le directeur</h2><button class="btn principal petit" data-a="ecrireDirecteur">Écrire au directeur</button></div>
   ${filDirecteur(S)}
