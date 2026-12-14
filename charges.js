@@ -30,7 +30,8 @@ export function bilanCharges(res) {
       delete autres[p.nom];
     }
     const reelTotal = r2(reel + viaTiers.reduce((a, v) => a + v.recuperable, 0));
-    const aVerifier = Object.entries(autres).filter(([, t]) => t >= 200).map(([poste, total]) => ({ poste, total }));
+    const verifies = new Set(res.cfg.postes.filter((p) => p.verifie).map((p) => p.nom));
+    const aVerifier = Object.entries(autres).filter(([poste, t]) => t >= 200 && !verifies.has(poste)).map(([poste, total]) => ({ poste, total }));
     out.push({ bien, dd, df: AUJ, reel: reelTotal, reelFactures: reel, viaTiers, provisions, ecart: r2(provisions - reelTotal), couverture: reelTotal ? Math.round((provisions / reelTotal) * 100) : null, aVerifier });
   }
   return out;
