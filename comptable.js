@@ -4,7 +4,8 @@
 //  1. Endettement : toutes les mensualités ≤ X % des revenus (salaires + une part des loyers, y compris le loyer du futur bien).
 //  2. Garantie : toutes les dettes ≤ Y % de la valeur de tous les biens (y compris le futur bien).
 // Puis budget tout compris = emprunt possible + épargne disponible (au-delà d'une réserve de sécurité).
-import { r2, ajoutMois } from "./calcul.js";
+import { r2, ajoutMois, eur, dateFr } from "./calcul.js";
+import { bilanCharges } from "./charges.js";
 
 export const DEFAUT = { revenus_motifs: [], mois_revenus: 12, taux_endettement_max: 0.4, part_loyers: 0.8, ltv_max: 0.8, reserve_mois: 6, taux: 0.036, duree_ans: 25, rendement_nouveau: 0.1, frais_achat: 0.15, part_frais_loyer: 0.25 };
 
@@ -61,7 +62,7 @@ export function capacite(res, entrees) {
   const loyersMois = res.biens.reduce((s, b) => s + b.loyerAttendu, 0);
   const regles = [
     { ok: !chantiers.length, texte: chantiers.length ? `Chantier en cours sans loyer : ${chantiers.map((b) => b.nom).join(", ")}.` : "Aucun chantier en cours sans loyer." },
-    { ok: res.total.arriere <= loyersMois, texte: res.total.arriere <= loyersMois ? "Arriérés de loyer sous un mois de loyers." : `Arriérés de loyer (${Math.round(res.total.arriere)} €) au-dessus d'un mois de loyers.` },
+    { ok: res.total.arriere <= loyersMois, texte: res.total.arriere <= loyersMois ? "Arriérés de loyer sous un mois de loyers." : `Arriérés de loyer (${eur(Math.round(res.total.arriere))}) au-dessus d'un mois de loyers.` },
     { ok: res.total.cashflowLocatif >= 0, texte: res.total.cashflowLocatif >= 0 ? "Cash-flow des biens positif." : `Cash-flow des biens négatif (${Math.round(res.total.cashflowLocatif)} €/mois).` },
     { ok: maintenant.budget > 0, texte: maintenant.budget > 0 ? `Capacité d'achat : ${maintenant.budget.toLocaleString("fr-BE")} € tout compris.` : "Plus de capacité d'emprunt pour l'instant." },
   ];
@@ -121,4 +122,53 @@ export function abonnements(res) {
     const nom = res.biens.find((b) => b.id === x.bien)?.nom || x.bien;
     return { ...x, nom, recent: Math.round(x.recent), avant: Math.round(x.avant), mois: Math.round(x.recent / 12), evol, fournisseur: Object.entries(x.fournisseurs).sort((a, b) => b[1] - a[1])[0]?.[0] || "", conseil: CONSEILS[cle] || "", evol6, hausse: evol6 != null && evol6 > 0.15 && (x.r6 - x.a6) * 2 > 100 };
   }).filter((x) => x.recent > 0).sort((a, b) => a.nom.localeCompare(b.nom) || b.recent - a.recent);
+}
+
+// ---------- Progression du patrimoine ----------
+// Ce qui fait grandir le patrimoine net chaque mois (le capital des crédits remboursé), où il sera dans 12 mois
+// à valeur des biens égale, les leviers de GESTION chiffrés (louer, récupérer, réclamer, relouer) et les dates clés des crédits.
+// Estimations à partir des données : pas un conseil d'investissement.
+export function progression(res) {
+  const AUJ = res.AUJ, t = res.total, net = r2(t.valeur - t.capital);
+  let gain12 = 0;
+  for (const b of res.biens) for (const c of b.credits || []) {
+    if (!(c.capital_restant > 0) || c.enDiffere) continue;
+    const r = c.sans_interet ? 0 : c.taux != null && c.taux !== "" ? Math.pow(1 + (+c.taux) / 100, 1 / 12) - 1 : null, m = +c.mensualite || 0;
+    if (r == null) { gain12 += Math.min(c.capital_restant, 12 * (c.principalMois || 0)); continue; }
+    let k = c.capital_restant;
+    for (let i = 0; i < 12 && k > 0; i++) k -= Math.max(0, Math.min(k, r ? m - k * r : m));
+    gain12 += c.capital_restant - Math.max(0, k);
+  }
+  const court = (nom) => String(nom || "").split(" – ")[0];
+  // Dates clés des crédits
+  const jalons = [];
+  for (const b of res.biens) for (const c of b.credits || []) {
+    if (c.interets_seuls_jusquau && c.interets_seuls_jusquau > AUJ && c.mensualite_pleine > (c.mensualite || 0))
+      jalons.push({ date: c.interets_seuls_jusquau, texte: `${court(b.nom)} : fin du différé, la mensualité passe de ${eur(Math.round(c.mensualite))} à ${eur(Math.round(c.mensualite_pleine))}` });
+    if (c.finEstimee && c.capital_restant > 0) jalons.push({ date: c.finEstimee + "-01", texte: `${court(b.nom)} : ${c.nom.split(" ").slice(0, 2).join(" ")} remboursé, ${eur(Math.round(c.mensualite || c.mensuel))}/mois libérés` });
+  }
+  for (const b of res.biens) { const cs = (b.credits || []).filter((c) => c.interets_seuls_jusquau && c.interets_seuls_jusquau > AUJ && c.mensualite_pleine > (c.mensualite || 0));
+    const dates = [...new Set(cs.map((c) => c.interets_seuls_jusquau))];
+    for (const d of dates) { const g = cs.filter((c) => c.interets_seuls_jusquau === d); if (g.length < 2) continue;
+      const avant = g.reduce((x, c) => x + (+c.mensualite || 0), 0), apres = g.reduce((x, c) => x + (+c.mensualite_pleine || 0), 0);
+      for (let i = jalons.length - 1; i >= 0; i--) if (jalons[i].date === d && jalons[i].texte.startsWith(court(b.nom) + " : fin du différé")) jalons.splice(i, 1);
+      jalons.push({ date: d, texte: `${court(b.nom)} : fin des différés, les mensualités passent de ${eur(Math.round(avant))} à ${eur(Math.round(apres))} (+${eur(Math.round(apres - avant))}/mois)` }); } }
+  jalons.sort((a, b) => a.date.localeCompare(b.date));
+  // Leviers de gestion, chiffrés par an
+  const leviers = [];
+  for (const b of res.biens.filter((x) => x.location && !x.loue && +x.location.loyer_vise > 0)) {
+    const L = b.location, reste = (L.etapes || []).filter((e) => !e.fait && e.groupe === "Travaux").length;
+    leviers.push({ gainAn: 12 * L.loyer_vise, texte: `Louer ${court(b.nom)} : ${eur(L.loyer_vise)}/mois, soit ${eur(12 * L.loyer_vise)} par an${L.fin_travaux_prevue ? ` (fin des travaux prévue le ${dateFr(L.fin_travaux_prevue)}${reste ? `, encore ${reste} ${reste > 1 ? "étapes" : "étape"} de travaux` : ""})` : ""}. Chaque mois de retard coûte un loyer.` });
+  }
+  if (t.arriere > 0) leviers.push({ gainAn: t.arriere, texte: `Récupérer les arriérés de loyer : ${eur(Math.round(t.arriere))}${(res.cfg.procedures || []).some((p) => p.statut !== "terminée") ? " (procédure en cours)" : ""}.` });
+  for (const c of bilanCharges(res)) {
+    const nb = Math.max(1, (c.bien.chambres || []).length), prov = c.provisions / 12 / nb, conseil = Math.ceil(c.reel / 12 / nb / 5) * 5;
+    if (c.ecart < -50) leviers.push({ gainAn: -c.ecart, texte: `Réclamer le solde des charges au décompte de ${court(c.bien.nom)} : environ ${eur(Math.round(-c.ecart))} (les provisions couvrent ${c.couverture} % des frais).` });
+    if (conseil > prov + 2) for (const x of res.baux.filter((x) => !x.termine && x.bail.fin && x.bail.fin >= AUJ && (x.bail.renouveler === false || x.bail.conge_envoye || x.bail.conge_locataire) && (c.bien.chambres || []).some((ch) => ch.cle === x.bail.chambre))) {
+      const g = (x.relocation?.gain > 0 ? x.relocation.gain : 0) + (conseil - prov);
+      leviers.push({ gainAn: 12 * g, texte: `Relouer ${x.bail.chambre} (libre après le ${dateFr(x.bail.fin)}) : loyer ${x.relocation?.gain > 0 ? `remis à l'indice (${eur(x.relocation.base)} → ${eur(x.relocation.loyer)})` : "inchangé"} et provision de charges à ${eur(conseil)} au lieu de ${eur(Math.round(prov))}, soit ${eur(Math.round(12 * g))} de plus par an.` });
+    }
+  }
+  leviers.sort((a, b) => b.gainAn - a.gainAn);
+  return { net, principalMois: t.principalMois || 0, gain12: r2(gain12), dans12: r2(net + gain12), jalons, leviers };
 }
