@@ -1,7 +1,7 @@
 // Onglet « Société » : le directeur, les employés (agents) et ce qu'ils se disent.
 // Les échanges sont produits chaque fois à partir des données (règles), pas inventés.
 // Aucune donnée dans ce fichier.
-import { eur, dateFr, joursEntre } from "./calcul.js";
+import { prolongation, eur, dateFr, joursEntre } from "./calcul.js";
 import { capacite, avisAchat , abonnements } from "./comptable.js";
 
 const h = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -61,7 +61,8 @@ export function societe(S) {
   const idx = S.res.baux.filter((b) => !b.termine && b.indexation && b.indexation.loyer && !b.indexation.dejaFait && b.indexation.gain > 0);
   if (idx.length && S.cfg.alertes?.indexer_locataires_en_place) dit("secretaire", "comptable", `Indexation à envoyer : ${idx.map((b) => `${b.nom} +${eur(b.indexation.gain)}/mois`).join(", ")}, soit ${eur(idx.reduce((t, b) => t + b.indexation.gain, 0) * 12)} de plus par an. La lettre est prête (Bureau → Courriers → Indexation).`, "orange");
   const finissants = S.res.baux.filter((b) => !b.termine && b.bail.fin && b.relocation?.gain > 0 && b.bail.fin >= AUJ && joursEntre(AUJ, b.bail.fin) <= Math.max(S.cfg.alertes?.jours_avant_fin_bail || 120, 136));
-  if (finissants.length) dit("location", "directeur", `Au changement de locataire, je remettrai le loyer à l'indice : ${finissants.map((b) => `${b.bail.chambre} ${eur(b.relocation.base)} → ${eur(b.relocation.loyer)} (fin du bail le ${dateFr(b.bail.fin)})`).join(" ; ")}. Soit ${eur(finissants.reduce((t, b) => t + b.relocation.gain, 0) * 12)} de plus par an.`);
+  const partants = finissants.filter((b) => b.bail.renouveler === false || b.bail.conge_envoye || b.bail.conge_locataire);
+  if (partants.length) dit("location", "directeur", `Au changement de locataire, je remettrai le loyer à l'indice : ${partants.map((b) => `${b.bail.chambre} ${eur(b.relocation.base)} → ${eur(b.relocation.loyer)} (fin du bail le ${dateFr(b.bail.fin)})`).join(" ; ")}. Soit ${eur(partants.reduce((t, b) => t + b.relocation.gain, 0) * 12)} de plus par an.`);
   for (const a of abonnements(S.res).filter((a) => a.hausse))
     if (a.parLocataires) dit("comptable", "directeur", `${a.nom.split(" – ")[0]}, ${a.poste.toLowerCase()} (${a.fournisseur}) : +${Math.round(a.evol6 * 100)} % sur les 6 derniers mois. C'est payé par les locataires (${a.parLocataires}) : au prochain décompte de charges, je vérifierai que leurs provisions couvrent la hausse.`);
     else dit("comptable", "directeur", `${a.nom.split(" – ")[0]}, ${a.poste.toLowerCase()} (${a.fournisseur}) : +${Math.round(a.evol6 * 100)} % sur les 6 derniers mois par rapport à l'an passé (${eur(a.recent)} sur 12 mois). À faire : ${a.conseil}.`, "orange");
@@ -72,6 +73,12 @@ export function societe(S) {
     else if (suite) dit("secretaire", "directeur", `Procédure ${p.locataire} : prochaine étape « ${suite.libelle} »${suite.quand ? " (" + suite.quand + ")" : ""}.${b?.arriere ? ` Dû aujourd'hui : ${eur(b.arriere + (b.dettesDues || 0))}.` : ""}`, p.statut === "en attente" ? "" : "orange");
   }
   for (const c of chambresARelouer(S)) {
+    if (c.sansRenom && c.bail?.renouveler !== false) {
+      const lim = new Date(Date.parse(c.bail.fin) - 91 * 864e5).toISOString().slice(0, 10), bx = S.res.baux.find((x) => x.nom === c.locataire);
+      const pp = bx ? prolongation(bx.bail) : null;
+      dit("location", "secretaire", `Le bail de ${c.locataire} (${c.nom}) finit le ${dateFr(c.bail.fin)}. Bon locataire : on lui propose de rester ${pp?.possible ? "jusqu'au " + dateFr(pp.nouvelleFin) : "avec un bail de 9 ans"} (lettre « Renouvellement » dans sa fiche). ${lim < AUJ ? "Attention : le délai de 3 mois est passé, vérifier où on en est." : "Sa réponse, par e-mail, avant le " + dateFr(lim) + "."} Pas d'annonce tant qu'il n'a pas dit qu'il part.`, joursEntre(AUJ, lim) <= 45 ? "orange" : "");
+      continue;
+    }
     if (c.sansRenom) { const lim = new Date(Date.parse(c.bail.fin) - 99 * 864e5).toISOString().slice(0, 10);
       dit("location", "directeur", `Renom de ${c.nom} pas encore envoyé : à poster en recommandé au plus tard le ${dateFr(lim)} (il doit arriver 3 mois avant la fin du bail, le ${dateFr(c.bail.fin)}). Sans renom, le bail continue et la chambre ne se libère pas.`, AUJ >= new Date(Date.parse(lim) - 14 * 864e5).toISOString().slice(0, 10) ? "rouge" : "orange"); }
     const j = c.libre ? 0 : joursEntre(AUJ, c.libreLe), ok = (c.R.candidats || []).some((x) => x.statut === "Retenu");
@@ -121,6 +128,10 @@ export function societe(S) {
   if (ch && ch.date) {
     const go = (ch.go || []).slice(0, 3);
     if (!go.length) dit("chasseur", "directeur", `Passage du ${dateFr(ch.date)} : ${ch.lus} annonces lues, rien à 10 % ou plus pour l'instant.`);
+    const baisses = [...(ch.go || []), ...(ch.surveiller || [])].filter((b) => b.baisse);
+    if (baisses.length) dit("chasseur", "directeur", `Baisse de prix : ${baisses.slice(0, 3).map((b) => `${b.ville} ${eur(b.prix)} (−${b.baisse.pct} %, ${String(b.rendement).replace(".", ",")} % estimé)`).join(" ; ")}. Un vendeur qui baisse est souvent prêt à négocier.`, "orange");
+    const vp = [...(ch.go || []), ...(ch.surveiller || [])].filter((b) => b.vente_publique);
+    if (vp.length) dit("chasseur", "directeur", `Vente publique (enchères) : ${vp.slice(0, 3).map((b) => `${b.ville} mise à prix ${eur(b.prix)}`).join(" ; ")}. Vérifier la date et les conditions sur Biddit avant de miser.`);
     for (const b of go) {
       const v = avisAchat(cap, b); avis[b.id] = v;
       dit("chasseur", "comptable", `${b.ville} : ${b.titre || "bien"} à ${eur(b.prix)}, rendement estimé ${String(b.rendement).replace(".", ",")} %, budget tout compris ~${eur(v.budget)}. On peut se positionner ?`);
