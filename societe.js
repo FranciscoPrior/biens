@@ -280,6 +280,14 @@ function blocJournal(S) {
   </details>`).join("")}`;
 }
 
+// La secrétaire prépare l'e-mail de relance : il reste à le relire et l'envoyer soi-même.
+function mailRelance(S, x) {
+  const bl = (S.cfg.baux || {})[x.a] || {}, civ = bl.civilite || "Madame, Monsieur", nom = (bl.nom_courrier || x.a || "").split(" ").slice(-1)[0];
+  const quoi = /document/i.test(x.objet) ? "les documents demandés (une photo ou un scan suffit)" : /renouvel/i.test(x.objet) ? "votre réponse au sujet du renouvellement de votre bail (un simple e-mail suffit : « oui, je souhaite rester » ou « non, je pars »)" : "votre réponse";
+  const corps = `${civ === "Madame, Monsieur" ? civ : civ + " " + nom},\n\nSauf erreur de notre part, nous n'avons pas encore reçu ${quoi} (notre demande ${x.date_envoi ? "du " + dateFr(x.date_envoi) : "récente"}).\nPourriez-vous nous l'envoyer par retour d'e-mail dans les prochains jours ?\n\nMerci d'avance et bonne journée,\n${[].concat(S.cfg.bailleur?.noms || []).join(" et ")}`;
+  return `<a class="btn petit" href="mailto:${encodeURIComponent(bl.email || "")}?subject=${encodeURIComponent("Rappel : " + x.objet)}&body=${encodeURIComponent(corps)}">Écrire la relance</a>`;
+}
+
 function blocSuivis(S) {
   const AUJ = S.res.AUJ;
   const liste = (S.cfg.suivis || []).map((x, i) => ({ ...x, i })).filter((x) => x.statut === "attente").sort((a, b) => (a.relance || "9").localeCompare(b.relance || "9"));
@@ -287,7 +295,7 @@ function blocSuivis(S) {
   ${liste.length ? `<div style="display:grid;gap:8px">${liste.map((x) => { const retard = x.relance && x.relance <= AUJ; return `<div class="carte" style="margin:0;padding:9px 12px;${retard ? "border-left:4px solid var(--orange);border-radius:0" : ""}">
     <div class="ligne"><b>${h(x.a)}</b><span class="badge ${retard ? "orange" : "bleu"}">${retard ? "à relancer" : x.relance ? "relance le " + dateFr(x.relance) : "en attente"}</span></div>
     <div style="margin:4px 0">${h(x.objet)}</div><div class="gris petit">${x.date_envoi ? "Envoyé le " + dateFr(x.date_envoi) : ""}</div>
-    <div class="boutons" style="margin-top:6px"><button class="btn petit" data-a="suiviRecu" data-x="${x.i}">Réponse reçue</button><button class="btn petit" data-a="suiviRelance" data-x="${x.i}">Relancé</button></div></div>`; }).join("")}</div>` : `<p class="gris petit">Aucune réponse attendue.</p>`}`;
+    <div class="boutons" style="margin-top:6px"><button class="btn petit" data-a="suiviRecu" data-x="${x.i}">Réponse reçue</button><button class="btn petit" data-a="suiviRelance" data-x="${x.i}">Relancé</button>${retard ? mailRelance(S, x) : ""}</div></div>`; }).join("")}</div>` : `<p class="gris petit">Aucune réponse attendue.</p>`}`;
 }
 
 // ---------- Agent de location : annonce et candidats ----------
