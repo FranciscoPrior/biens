@@ -105,6 +105,16 @@ export function abonnements(res) {
     const rr = part(d1, AUJ), rv = part(d0, d1), r6 = part(s6, AUJ), ra6 = part(a6, d1);
     x.recent -= rr; x.avant -= rv; x.r6 -= r6; x.a6 -= ra6; x.refacture = (x.refacture || 0) + rr; x.refactureNote = rf.note || "";
   }
+  // Options payées en plus par un seul locataire (ex. chaînes sport) : ce n'est pas une hausse du fournisseur.
+  for (const fi of res.cfg?.frais_individuels || []) {
+    if (!fi.mensuel || !fi.depuis || !fi.poste) continue;
+    const ch = res.cfg?.baux?.[fi.locataire]?.chambre;
+    const bien = (res.cfg?.biens || []).find((b) => (b.chambres || []).some((c) => c.cle === ch))?.id;
+    const x = bien && g[bien + "|" + fi.poste]; if (!x) continue;
+    const m = +fi.mensuel, dep = fi.depuis.slice(0, 7);
+    const rr = m * moisEntre(dep, d1, AUJ), rv = m * moisEntre(dep, d0, d1), r6 = m * moisEntre(dep, s6, AUJ), ra6 = m * moisEntre(dep, a6, d1);
+    x.recent -= rr; x.avant -= rv; x.r6 -= r6; x.a6 -= ra6; x.optionsLoc = (x.optionsLoc || 0) + rr;
+  }
   return Object.values(g).map((x) => {
     const cle = Object.keys(CONSEILS).find((c) => x.poste.toLowerCase().startsWith(c));
     const evol = x.avant > 50 ? (x.recent - x.avant) / x.avant : null, evol6 = x.a6 > 30 ? (x.r6 - x.a6) / x.a6 : null;
