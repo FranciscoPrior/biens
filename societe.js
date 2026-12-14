@@ -108,7 +108,7 @@ export function societe(S) {
   const ar = E.archiviste;
   if (ar?.dossiers?.locataires?.length) {
     const inc = ar.dossiers.locataires.filter((d) => d.manque > 0).sort((a, b) => (b.manque / b.total) - (a.manque / a.total));
-    if (inc.length) dit("archiviste", "secretaire", `Dossiers de locataires incomplets : ${inc.map((d) => `${d.nom} ${d.total - d.manque}/${d.total}`).join(", ")}. Il manque surtout les attestations d assurance incendie des locataires : lettre « Demande de documents » prête dans chaque fiche.`, inc.some((d) => d.total - d.manque <= 1) ? "orange" : "");
+    if (inc.length) dit("archiviste", "secretaire", `Dossiers de locataires incomplets : ${inc.map((d) => `${d.nom} ${d.total - d.manque}/${d.total}`).join(", ")}. Il manque surtout les attestations d’assurance incendie des locataires : lettre « Demande de documents » prête dans chaque fiche.`, inc.some((d) => d.total - d.manque <= 1) ? "orange" : "");
   }
   if (ar && ar.date) {
     for (const t of ar.urgents || []) dit("archiviste", "secretaire", t, "orange");
