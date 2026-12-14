@@ -280,7 +280,7 @@ export function calculer(entrees, auj) {
             ? (conge >= AUJ ? `Pas de renouvellement prévu : congé à envoyer en recommandé, reçu au plus tard le ${dateFr(conge)} (3 mois avant la fin). Sans congé, un bail court devient un bail de 9 ans.` : `Le délai de congé de 3 mois est passé : vérifier si le bail est prolongé.`)
             : b.bail.prolonge
               ? `Lui proposer de rester avec un nouveau bail de 9 ans (son bail court a déjà été prolongé une fois, il ne peut plus l'être). Lettre prête : fiche → Courriers → Renouvellement. Réponse à obtenir avant le ${dateFr(conge)} ; sans congé, le bail devient de toute façon un bail de 9 ans aux mêmes conditions.`
-              : `Lui proposer de prolonger son bail (une seule prolongation possible, par écrit, aux mêmes conditions, 3 ans maximum au total). Lettre prête : fiche → Courriers → Renouvellement. Avenant à signer avant le ${dateFr(conge)} ; sans avenant ni congé, le bail devient un bail de 9 ans.`) +
+              : `Lui proposer de prolonger son bail d'un an, aux mêmes conditions (lettre prête : fiche → Courriers → Renouvellement). Son accord par e-mail suffit : le garder, puis fiche → « Renouvellement accepté ». À obtenir avant le ${dateFr(conge)} ; sans accord ni congé, le bail devient un bail de 9 ans.`) +
           (b.relocation && b.relocation.gain > 0 ? ` Pour le prochain locataire : ${eur(b.relocation.loyer)} hors charges (loyer actuel ${eur(b.relocation.base)} remis à l'indice).` : ""), b.bail.fin, b.nom);
     }
     const ix = indexation(b.bail, entrees.indices, AUJ);
