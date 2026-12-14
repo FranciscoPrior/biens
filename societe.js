@@ -60,7 +60,7 @@ export function societe(S) {
   const proches = rappels.filter((e) => joursEntre(AUJ, e.rappel) <= 7);
   const idx = S.res.baux.filter((b) => !b.termine && b.indexation && b.indexation.loyer && !b.indexation.dejaFait && b.indexation.gain > 0);
   if (idx.length && S.cfg.alertes?.indexer_locataires_en_place) dit("secretaire", "comptable", `Indexation à envoyer : ${idx.map((b) => `${b.nom} +${eur(b.indexation.gain)}/mois`).join(", ")}, soit ${eur(idx.reduce((t, b) => t + b.indexation.gain, 0) * 12)} de plus par an. La lettre est prête (Bureau → Courriers → Indexation).`, "orange");
-  const finissants = S.res.baux.filter((b) => !b.termine && b.bail.fin && b.relocation?.gain > 0 && b.bail.fin >= AUJ && joursEntre(AUJ, b.bail.fin) <= (S.cfg.alertes?.jours_avant_fin_bail || 120));
+  const finissants = S.res.baux.filter((b) => !b.termine && b.bail.fin && b.relocation?.gain > 0 && b.bail.fin >= AUJ && joursEntre(AUJ, b.bail.fin) <= Math.max(S.cfg.alertes?.jours_avant_fin_bail || 120, 136));
   if (finissants.length) dit("location", "directeur", `Au changement de locataire, je remettrai le loyer à l'indice : ${finissants.map((b) => `${b.bail.chambre} ${eur(b.relocation.base)} → ${eur(b.relocation.loyer)} (fin du bail le ${dateFr(b.bail.fin)})`).join(" ; ")}. Soit ${eur(finissants.reduce((t, b) => t + b.relocation.gain, 0) * 12)} de plus par an.`);
   for (const a of abonnements(S.res).filter((a) => a.hausse))
     if (a.parLocataires) dit("comptable", "directeur", `${a.nom.split(" – ")[0]}, ${a.poste.toLowerCase()} (${a.fournisseur}) : +${Math.round(a.evol6 * 100)} % sur les 6 derniers mois. C'est payé par les locataires (${a.parLocataires}) : au prochain décompte de charges, je vérifierai que leurs provisions couvrent la hausse.`);
@@ -311,7 +311,7 @@ function blocPlancher(b) {
 
 // ---------- Agent de location : chambres de colocation à relouer ----------
 export function chambresARelouer(S) {
-  const R = S.res, AUJ = R.AUJ, jMax = S.cfg.alertes?.jours_avant_fin_bail || 120, out = [];
+  const R = S.res, AUJ = R.AUJ, jMax = Math.max(S.cfg.alertes?.jours_avant_fin_bail || 120, 136), out = [];
   for (const b of R.biens) for (const ch of b.chambres || []) {
     const baux = R.baux.filter((x) => x.bail.chambre === ch.cle && !x.termine);
     const suivant = baux.some((x) => x.bail.debut > AUJ);
