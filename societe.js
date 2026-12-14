@@ -98,6 +98,7 @@ export function societe(S) {
   for (const b of R.biens.filter((x) => (x.chambres || []).length >= 5 && !x.permis_location))
     dit("location", "directeur", `${b.nom} compte ${b.chambres.length} chambres : à partir de 5 colocataires, il faut un permis de location de la commune (salubrité et sécurité incendie). Aucun permis noté dans la fiche : à vérifier avant de relouer.`, "orange");
   if (partants.length) dit("location", "directeur", `Au changement de locataire, je remettrai le loyer à l'indice : ${partants.map((b) => `${b.bail.chambre} ${eur(b.relocation.base)} → ${eur(b.relocation.loyer)} (fin du bail le ${dateFr(b.bail.fin)})`).join(" ; ")}. Soit ${eur(partants.reduce((t, b) => t + b.relocation.gain, 0) * 12)} de plus par an.`);
+  const conseilCh = Object.fromEntries(bilanCharges(S.res).filter((x) => x.couverture != null && x.couverture < 90).map((x) => [x.bien.nom.split(" – ")[0], Math.ceil(x.reel / 12 / Math.max(1, (x.bien.chambres || []).length) / 5) * 5]));
   for (const c of bilanCharges(S.res)) {
     const nomB = c.bien.nom.split(" – ")[0], autres = c.aVerifier.map((x) => `« ${x.poste} » (${eur(x.total)})`).join(" et ");
     const tiers = c.viaTiers.map((v) => `dont ${eur(Math.round(v.recuperable))} payés via « ${v.poste} » (part mazout, eau et communs du dernier décompte ; l'assurance reste à ta charge)`).join(", ");
@@ -139,7 +140,7 @@ export function societe(S) {
     const j = c.libre ? 0 : joursEntre(AUJ, c.libreLe), ok = (c.R.candidats || []).some((x) => x.statut === "Retenu");
     if (ok) continue;
     if (j <= 60) dit("location", "directeur", `${c.nom} ${c.libre ? "est libre" : `se libère le ${dateFr(c.libreLe)}`} : il faut publier l'annonce maintenant (${eur(c.loyer)} + charges). Le texte est prêt dans Société → Chambres à relouer.`, "orange");
-    else if (j <= 120) dit("location", "directeur", `${c.nom} se libère le ${dateFr(c.libreLe)}. Je publierai l'annonce vers le ${dateFr(new Date(Date.parse(c.libreLe) - 60 * 864e5).toISOString().slice(0, 10))}, à ${eur(c.loyer)} + charges.`);
+    else if (j <= 120) dit("location", "directeur", `${c.nom} se libère le ${dateFr(c.libreLe)}. Je publierai l'annonce vers le ${dateFr(new Date(Date.parse(c.libreLe) - 60 * 864e5).toISOString().slice(0, 10))}, à ${eur(c.loyer)} + charges${conseilCh[c.nom.split(" – ")[0]] ? ` (Claire conseille ${eur(conseilCh[c.nom.split(" – ")[0]])} de provision pour couvrir les frais réels : à toi de décider)` : ""}.`);
   }
   const dejaDits = new Set(R.baux.filter((x) => !x.termine && x.totalDu > 0).map((x) => x.nom)), autresProches = proches.filter((e) => !dejaDits.has(e.locataire));
   if (autresProches.length) dit("secretaire", "directeur", `${pl(autresProches.length, "rappel")} cette semaine : ${autresProches.map((e) => `${dateFr(e.rappel)} (${e.locataire || e.type || "note"})`).join(" ; ")}.`);
