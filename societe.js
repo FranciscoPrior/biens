@@ -181,6 +181,29 @@ export function societe(S) {
   return { cap, msgs, note: note.slice(0, 3), avis };
 }
 
+// ---------- Bulletin : les chiffres de chaque employé (vert = objectif atteint) ----------
+export function bulletin(S) {
+  const E = S.base, R = S.res, AUJ = R.AUJ;
+  const pc = (a, b) => (b ? Math.round((100 * a) / b) : 100);
+  const actifs = R.baux.filter((b) => !b.termine);
+  const aJour = actifs.filter((b) => !(b.totalDu > 0)).length;
+  const attente = (S.cfg.suivis || []).filter((x) => x.statut === "attente");
+  const retard = attente.filter((x) => x.relance && x.relance <= AUJ).length;
+  const dos = E.archiviste?.dossiers, tot = (l) => (l || []).reduce((a, d) => [a[0] + d.total - d.manque, a[1] + d.total], [0, 0]);
+  const [pb, tb] = tot(dos?.biens), [pl, tl] = tot(dos?.locataires);
+  const ch = E.chasseur || {}, jCh = ch.date ? Math.round((new Date(AUJ) - new Date(ch.date)) / 864e5) : null;
+  const jAr = E.archiviste?.date ? Math.round((new Date(AUJ) - new Date(E.archiviste.date)) / 864e5) : null;
+  const vides = R.biens.filter((b) => b.location && !b.loue).length;
+  const libres = chambresARelouer(S).filter((c) => c.libre).length;
+  return {
+    comptable: [["Locataires à jour de loyer", `${aJour}/${actifs.length}`, aJour === actifs.length], ["Loyers en retard", eur(actifs.reduce((a, b) => a + (b.totalDu > 0 ? b.totalDu : 0), 0)), aJour === actifs.length]],
+    secretaire: [["Réponses attendues", String(attente.length), true], ["Relances en retard", String(retard), retard === 0]],
+    archiviste: [["Dernier contrôle", jAr == null ? "jamais" : jAr === 0 ? "aujourd’hui" : `il y a ${jAr} j`, jAr != null && jAr <= 7], ["Pièces des biens", tb ? `${pb}/${tb} (${pc(pb, tb)} %)` : "–", pc(pb, tb) >= 80], ["Pièces des locataires", tl ? `${pl}/${tl} (${pc(pl, tl)} %)` : "–", pc(pl, tl) >= 80]],
+    chasseur: [["Dernier passage", jCh == null ? "jamais" : jCh === 0 ? "aujourd'hui" : `il y a ${jCh} j`, jCh != null && jCh <= 1], ["Annonces lues", String(ch.lus ?? "–"), (ch.lus || 0) > 0], ["Pépites du jour", String((ch.pepites || []).length), true]],
+    location: [["Logements à louer", String(vides), true], ["Chambres libres", String(libres), libres === 0]],
+  };
+}
+
 // ---------- Vue ----------
 export function vueSociete(S) {
   const { cap, msgs, note } = societe(S);
@@ -211,6 +234,7 @@ export function vueSociete(S) {
     return seg + `<p><a href="#" data-a="voirAgent">← Équipe</a></p>
     <div class="carte fiche-agent">${personnage(a, travaille(a))}<div class="ligne"><div><b style="font-size:20px">${PERSOS[a].prenom}</b> <span class="gris">· ${NOMS[a]}</span></div><span class="badge ${travaille(a) ? "vert" : "gris"}">${travaille(a) ? "au travail" : "en pause"}</span></div><div class="gris petit">${etat[a]}</div>
     <p style="margin:12px 0 0">${DESCR[a]}</p><div class="boutons"><button class="btn principal" data-a="consigneAgent" data-x="${a}">Donner une consigne</button></div></div>
+    ${(bulletin(S)[a] || []).length ? `<h2>Son bulletin</h2><div class="equipe">${bulletin(S)[a].map(([l, v, ok]) => `<div class="agent"><div class="qui"><span>${h(l)}</span></div><span class="badge ${ok ? "vert" : "orange"}">${h(v)}</span></div>`).join("")}</div>` : ""}
     <h2>Tes consignes</h2>${cc.length ? `<div class="equipe">${cc.map((m) => { const [c, t] = etatMsg[m.statut] || etatMsg.nouveau; return `<div class="agent"><div class="qui"><span>${h(m.texte)}</span><span class="gris petit">${h(m.date)}${m.reponse ? " · " + h(m.reponse) : ""}</span></div><span class="badge ${c}">${t}</span></div>`; }).join("")}</div>` : `<p class="gris petit">Aucune consigne pour l'instant.</p>`}
     <h2>Ce qu'il dit</h2>${mm.length ? `<div class="equipe">${mm.map((x) => `<div class="agent"><div class="qui"><span class="gris petit">${NOMS[x.de] || x.de} → ${NOMS[x.a] || x.a}</span><span>${h(x.texte)}</span></div></div>`).join("")}</div>` : `<p class="gris petit">Rien à signaler aujourd'hui.</p>`}
     ${extra}`;
