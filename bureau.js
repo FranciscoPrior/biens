@@ -175,11 +175,15 @@ export function actionsBureau(S, { rendre, toast, modifier }) {
 }
 
 // ---------- Chasseur de biens ----------
+const nb = (n) => (n == null || n === "" || isNaN(n) ? "?" : new Intl.NumberFormat("fr-BE", { maximumFractionDigits: 1 }).format(+n));
+const PETITS_MOTS = new Set(["l", "d", "sur", "sous", "lez", "lès", "les", "le", "la", "de", "du", "des", "en", "et", "à", "aux"]);
+// « LINCENT » → « Lincent », « Rosoux-crenwick » → « Rosoux-Crenwick », « Saint-Georges-sur-Meuse » inchangé
+const commune = (v) => String(v || "").toLowerCase().replace(/[a-zà-ÿ]+/g, (w, k) => (k > 0 && PETITS_MOTS.has(w) ? w : w[0].toUpperCase() + w.slice(1)));
 const COULEUR = { GO: "vert", "À SURVEILLER": "orange", "À ESTIMER": "gris" };
 const TYPES = { APARTMENT: "Appartement", HOUSE: "Maison", APARTMENT_BLOCK: "Immeuble de rapport", MIXED_USE_BUILDING: "Immeuble mixte", FLAT_STUDIO: "Studio", DUPLEX: "Duplex", TRIPLEX: "Triplex", PENTHOUSE: "Penthouse", GROUND_FLOOR: "Rez-de-chaussée", TOWN_HOUSE: "Maison de ville", VILLA: "Villa", FARMHOUSE: "Ferme", MANSION: "Maison de maître", BUILDING: "Immeuble" };
 const pctB = (n) => (n == null ? "?" : String(n).replace(".", ",") + " %");
 function carteBien(b) {
-  return `<div class="carte"><div class="ligne"><h4>${h(b.ville)} · ${h(TYPES[b.soustype] || TYPES[b.type] || b.soustype || "")}</h4><span class="badge ${COULEUR[b.verdict] || "gris"}">${h(b.verdict)} ${b.rendement != null ? pctB(b.rendement) : ""}</span></div>
+  return `<div class="carte"><div class="ligne"><h4>${h(commune(b.ville))} · ${h(TYPES[b.soustype] || TYPES[b.type] || b.soustype || "")}</h4><span class="badge ${COULEUR[b.verdict] || "gris"}">${h(b.verdict)} ${b.rendement != null ? pctB(b.rendement) : ""}</span></div>
     <div class="gris petit">${h(b.titre || "")}</div>
     <div class="kpis" style="margin-top:8px">
       <div><small>Prix demandé${b.mise_a_prix ? " (mise à prix)" : ""}</small><strong>${eur(b.prix)}</strong></div>
@@ -188,7 +192,7 @@ function carteBien(b) {
       <div><small>Travaux estimés</small><strong>${b.travaux != null ? eur(b.travaux) : "?"}</strong></div>
       <div><small>Cash-flow / mois</small><strong class="${(b.cashflow || 0) >= 0 ? "pos" : "neg"}">${b.cashflow != null ? eur(b.cashflow) : "?"}</strong></div>
     </div>
-    <p class="gris petit">${b.km} km de chez toi · ${b.surface ? b.surface + " m²" : "surface ?"}${b.chambres ? " · " + b.chambres + " ch." : ""} · PEB ${h(b.peb || "?")} · vu le ${dateFr(b.vu)}${b.hors_budget ? " · au-dessus des 300 000 € tout compris" : ""}${b.vente_publique ? " · vente publique" : ""}${b.fin_enchere || b.enchere?.fin ? " · fin de l'enchère le " + dateFr(String(b.fin_enchere || b.enchere.fin).slice(0, 10)) : ""}${b.score != null ? " · score " + b.score : ""}</p>
+    <p class="gris petit">${nb(b.km)} km de chez toi · ${b.surface ? b.surface + " m²" : "surface ?"}${b.chambres ? " · " + b.chambres + " ch." : ""} · PEB ${h(b.peb || "?")} · vu le ${dateFr(b.vu)}${b.hors_budget ? " · au-dessus des 300 000 € tout compris" : ""}${b.vente_publique ? " · vente publique" : ""}${b.fin_enchere || b.enchere?.fin ? " · fin de l'enchère le " + dateFr(String(b.fin_enchere || b.enchere.fin).slice(0, 10)) : ""}${b.score != null ? " · score " + b.score : ""}</p>
     ${(b.scenarios || []).length > 1 ? `<p class="petit"><b>Façons de louer :</b> ${b.scenarios.map((x) => `${x.cle === b.strategie ? "<b>✓ " : ""}${h(x.nom)} ${pctB(x.rendement)} (${eur(x.loyer)}/mois)${x.cle === b.strategie ? "</b>" : ""}`).join(" · ")}</p>` : ""}
     ${b.raison ? `<p class="petit"><b>Pourquoi :</b> ${h(b.raison)}</p>` : ""}
     ${(b.faits || []).length ? `<p class="petit"><b>Faits lus dans l'annonce :</b></p><ul class="petit">${b.faits.map((f) => `<li>${h(f)}</li>`).join("")}</ul>` : ""}
@@ -206,7 +210,7 @@ function blocChasseur(c, cfg) {
   if (!c || !c.date) return `<h2>Chasseur de biens</h2><div class="carte"><p class="gris">Le chasseur n'a pas encore tourné (chaque matin).</p></div>`;
   const liste = (c.go || []).concat(c.surveiller || []);
   return `<h2>Chasseur de biens</h2>
-  <div class="carte"><p style="margin:0">Passage du ${dateFr(c.date)} : ${c.lus} annonces lues sur ${(c.sources || []).length ? c.sources.map((x) => h(x.nom)).join(", ") : "Immoweb"}, ${c.nouveaux} nouvelles dans ta zone. <b>${(c.go || []).length}</b> à 10 % ou plus, ${(c.surveiller || []).length} à surveiller (sur les 45 derniers jours).</p>
+  <div class="carte"><p style="margin:0">Passage du ${dateFr(c.date)} : ${nb(c.lus)} annonces lues sur ${(c.sources || []).length ? c.sources.map((x) => h(x.nom)).join(", ") : "Immoweb"}, ${c.nouveaux ? `${nb(c.nouveaux)} ${c.nouveaux > 1 ? "nouvelles" : "nouvelle"}` : "aucune nouvelle"} dans ta zone. <b>${(c.go || []).length}</b> à 10 % ou plus, ${(c.surveiller || []).length} à surveiller (sur les 45 derniers jours).</p>
   <p class="gris petit">Loyers et travaux sont des estimations automatiques (loyers des annonces à louer du coin, travaux selon le PEB). Avant toute offre, demande-moi l'analyse complète du bien.</p></div>
   ${(c.pepites || []).length ? `<h3>Pépites du jour${c.pepites.some((p) => p.urgent) ? ` <span class="badge rouge">${c.pepites.filter((p) => p.urgent).length} ${c.pepites.filter((p) => p.urgent).length > 1 ? "urgentes" : "urgente"}</span>` : ""}</h3><p class="gris petit">Dis à Thomas ce que tu en penses : « Intéressant » ou « Pas pour nous ». Il ajuste son score chaque matin (règles dans son rapport).</p><div class="grille">${[...c.pepites].sort((x, y) => (y.urgent ? 1 : 0) - (x.urgent ? 1 : 0)).map((p) => cartePepite(p, cfg)).join("")}</div>` : ""}
   ${liste.length ? `<h3>À 10 % ou à surveiller</h3><div class="grille">${liste.map(carteBien).join("")}</div>` : ""}
