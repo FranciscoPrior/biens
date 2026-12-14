@@ -179,15 +179,20 @@ function carteBien(b) {
       <div><small>Travaux estimés</small><strong>${b.travaux != null ? eur(b.travaux) : "?"}</strong></div>
       <div><small>Cash-flow / mois</small><strong class="${(b.cashflow || 0) >= 0 ? "pos" : "neg"}">${b.cashflow != null ? eur(b.cashflow) : "?"}</strong></div>
     </div>
-    <p class="gris petit">${b.km} km de chez toi · ${b.surface ? b.surface + " m²" : "surface ?"}${b.chambres ? " · " + b.chambres + " ch." : ""} · PEB ${h(b.peb || "?")} · vu le ${dateFr(b.vu)}${b.hors_budget ? " · au-dessus des 300 000 € tout compris" : ""}${b.vente_publique ? " · vente publique" : ""}</p>
-    <div class="boutons"><a class="btn petit" href="${h(b.lien)}" target="_blank" rel="noopener">Voir l'annonce</a></div></div>`;
+    <p class="gris petit">${b.km} km de chez toi · ${b.surface ? b.surface + " m²" : "surface ?"}${b.chambres ? " · " + b.chambres + " ch." : ""} · PEB ${h(b.peb || "?")} · vu le ${dateFr(b.vu)}${b.hors_budget ? " · au-dessus des 300 000 € tout compris" : ""}${b.vente_publique ? " · vente publique" : ""}${b.fin_enchere || b.enchere?.fin ? " · fin de l'enchère le " + dateFr(String(b.fin_enchere || b.enchere.fin).slice(0, 10)) : ""}${b.score != null ? " · score " + b.score : ""}</p>
+    ${b.raison ? `<p class="petit"><b>Pourquoi :</b> ${h(b.raison)}</p>` : ""}
+    ${(b.faits || []).length ? `<p class="petit"><b>Faits lus dans l'annonce :</b></p><ul class="petit">${b.faits.map((f) => `<li>${h(f)}</li>`).join("")}</ul>` : ""}
+    ${(b.suppositions || []).length ? `<p class="petit gris"><b>Suppositions (à vérifier) :</b></p><ul class="petit gris">${b.suppositions.map((f) => `<li>${h(f)}</li>`).join("")}</ul>` : ""}
+    <div class="boutons">${(b.sources || [{ nom: b.source || "Immoweb", lien: b.lien }]).map((x) => `<a class="btn petit" href="${h(x.lien)}" target="_blank" rel="noopener">Voir sur ${h(x.nom || "le site")}</a>`).join(" ")}</div></div>`;
 }
 function blocChasseur(c) {
   if (!c || !c.date) return `<h2>Chasseur de biens</h2><div class="carte"><p class="gris">Le chasseur n'a pas encore tourné (chaque matin).</p></div>`;
   const liste = (c.go || []).concat(c.surveiller || []);
   return `<h2>Chasseur de biens</h2>
-  <div class="carte"><p style="margin:0">Passage du ${dateFr(c.date)} : ${c.lus} annonces lues sur Immoweb, ${c.nouveaux} nouvelles dans ta zone. <b>${(c.go || []).length}</b> à 10 % ou plus, ${(c.surveiller || []).length} à surveiller (sur les 45 derniers jours).</p>
+  <div class="carte"><p style="margin:0">Passage du ${dateFr(c.date)} : ${c.lus} annonces lues sur ${(c.sources || []).length ? c.sources.map((x) => h(x.nom)).join(", ") : "Immoweb"}, ${c.nouveaux} nouvelles dans ta zone. <b>${(c.go || []).length}</b> à 10 % ou plus, ${(c.surveiller || []).length} à surveiller (sur les 45 derniers jours).</p>
   <p class="gris petit">Loyers et travaux sont des estimations automatiques (loyers des annonces à louer du coin, travaux selon le PEB). Avant toute offre, demande-moi l'analyse complète du bien.</p></div>
-  ${liste.length ? `<div class="grille">${liste.map(carteBien).join("")}</div>` : ""}
+  ${(c.pepites || []).length ? `<h3>Pépites du jour</h3><div class="grille">${c.pepites.map(carteBien).join("")}</div>` : ""}
+  ${liste.length ? `<h3>À 10 % ou à surveiller</h3><div class="grille">${liste.map(carteBien).join("")}</div>` : ""}
+  ${(c.abandonnees || []).length ? `<details><summary>Sources non lues (et pourquoi)</summary><ul class="petit">${c.abandonnees.map((a) => `<li><b>${h(a.nom)}</b> : ${h(a.raison)}</li>`).join("")}</ul></details>` : ""}
   ${(c.estimer || []).length ? `<details><summary>À estimer à la main (${c.estimer.length})</summary><div class="grille">${c.estimer.map(carteBien).join("")}</div></details>` : ""}`;
 }
