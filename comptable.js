@@ -4,7 +4,7 @@
 //  1. Endettement : toutes les mensualités ≤ X % des revenus (salaires + une part des loyers, y compris le loyer du futur bien).
 //  2. Garantie : toutes les dettes ≤ Y % de la valeur de tous les biens (y compris le futur bien).
 // Puis budget tout compris = emprunt possible + épargne disponible (au-delà d'une réserve de sécurité).
-import { r2, ajoutMois, eur, dateFr } from "./calcul.js";
+import { r2, ajoutMois, eur, dateFr, ajoutJours } from "./calcul.js";
 import { bilanCharges } from "./charges.js";
 
 export const DEFAUT = { revenus_motifs: [], mois_revenus: 12, taux_endettement_max: 0.4, part_loyers: 0.8, ltv_max: 0.8, reserve_mois: 6, taux: 0.036, duree_ans: 25, rendement_nouveau: 0.1, frais_achat: 0.15, part_frais_loyer: 0.25 };
@@ -128,6 +128,21 @@ export function abonnements(res) {
 // Ce qui fait grandir le patrimoine net chaque mois (le capital des crédits remboursé), où il sera dans 12 mois
 // à valeur des biens égale, les leviers de GESTION chiffrés (louer, récupérer, réclamer, relouer) et les dates clés des crédits.
 // Estimations à partir des données : pas un conseil d'investissement.
+// Grosses dépenses déjà annoncées (appels de fonds, factures à payer) dans les N jours, d'après les événements notés
+export function depensesAVenir(cfg, AUJ, jours = 183) {
+  const fin = ajoutJours(AUJ, jours), vus = new Map();
+  for (const e of cfg.evenements || []) {
+    if (e.fait || !e.rappel || e.rappel < AUJ || e.rappel > fin || !/payer|appel de fonds/i.test(e.texte || "")) continue;
+    const m = String(e.texte).match(/(\d{1,3}(?:[ .\u202f\u00a0]\d{3})*(?:,\d{2})?)\s*€/); if (!m) continue;
+    const montant = +m[1].replace(/[ .\u202f\u00a0]/g, "").replace(",", "."); if (montant < 1000) continue;
+    const dt = String(e.texte).match(/payer (?:le |avant le )?(\d{2})\/(\d{2})\/(\d{4})/) || [], quand = dt[3] ? `${dt[3]}-${dt[2]}-${dt[1]}` : e.rappel;
+    const af = String(e.texte).match(/appel de fonds(?: [a-zà-ü]+)?/i), nb = (cfg.biens.find((b) => b.id === e.bien) || {}).nom;
+    const quoi = (af ? af[0].trim() : String(e.texte).split(/ : |\(/)[0].trim()) + (nb ? ", " + nb.split(" – ")[0] : "");
+    if (!vus.has(montant) || vus.get(montant).quand > quand) vus.set(montant, { montant, quand, quoi });
+  }
+  return [...vus.values()].sort((x, y) => x.quand.localeCompare(y.quand));
+}
+
 export function progression(res) {
   const AUJ = res.AUJ, t = res.total, net = r2(t.valeur - t.capital);
   let gain12 = 0;
