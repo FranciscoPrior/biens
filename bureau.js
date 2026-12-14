@@ -141,7 +141,7 @@ export function vueBureau(S) {
   <h2>Bilans du mois</h2>
   <div class="carte">${(S.base.bilans || []).length ? `<div class="tableau"><table><tr><th>Mois</th><th class="n">Résultat</th><th class="n">Impayés</th><th></th></tr>${(S.base.bilans || []).slice().reverse().map((b) => `<tr><td>${nomMois(b.mois)}</td><td class="n ${b.total.resultat >= 0 ? "pos" : "neg"}">${eur(b.total.resultat)}</td><td class="n">${eur(b.impayes)}</td><td class="n"><button class="btn petit" data-a="ouvrirBilan" data-x="${b.mois}">Ouvrir</button></td></tr>`).join("")}</table></div>` : `<p class="gris">Le premier bilan sera établi le 1er du mois prochain.</p>`}
   <p class="gris petit">Établi automatiquement le 1er de chaque mois par le directeur : loyers, dépenses, crédits, impayés, patrimoine, capacité d'achat, chantier, location et chasse.</p></div>
-  ${blocChasseur(S.base.chasseur)}
+  ${blocChasseur(S.base.chasseur, S.cfg)}
   <h2>Contrôle des dossiers</h2>
   <div class="carte">${ar && ar.date ? `<div class="ligne"><h4>Archiviste – ${dateFr(ar.date)}</h4>
       <span>${ar.rouge ? `<span class="badge rouge">${ar.rouge} urgent</span> ` : ""}${ar.orange ? `<span class="badge orange">${ar.orange} à voir</span> ` : ""}<span class="badge bleu">${ar.bleu} rangement</span></span></div>
@@ -151,8 +151,17 @@ export function vueBureau(S) {
     : `<p class="gris">L'archiviste n'a pas encore fait de contrôle (chaque dimanche à 8 h).</p>`}</div>`;
 }
 
-export function actionsBureau(S, { rendre, toast }) {
+export function actionsBureau(S, { rendre, toast, modifier }) {
   return {
+    avisPepite: (x) => {
+      // Avis donné à Thomas sur une pépite : « oui » = Intéressant, « non » = Pas pour nous (cliquer à nouveau annule)
+      const i = String(x).lastIndexOf("|"), id = String(x).slice(0, i), avis = String(x).slice(i + 1);
+      const p = (S.base.chasseur?.pepites || []).find((q) => String(q.id) === id);
+      const deja = S.cfg.avis_chasseur?.[id]?.avis === avis;
+      modifier([{ action: "definir", chemin: ["avis_chasseur", id], valeur: deja ? undefined : { avis, date: new Date().toISOString().slice(0, 10), signaux: p?.cles || [], prix: p?.prix ?? null } }],
+        deja ? "Avis retiré" : avis === "oui" ? "Pépite jugée intéressante" : "Pépite écartée");
+      toast(deja ? "Avis retiré" : "Thomas en tiendra compte demain matin");
+    },
     anBureau: (v) => { S.anBureau = +v; rendre(); },
     rapport: (quoi) => {
       const titre = { annuel: `Bilan ${S.anBureau} des biens`, patrimoine: "Situation du patrimoine", locataires: "État des locataires" }[quoi];
@@ -185,13 +194,20 @@ function carteBien(b) {
     ${(b.suppositions || []).length ? `<p class="petit gris"><b>Suppositions (à vérifier) :</b></p><ul class="petit gris">${b.suppositions.map((f) => `<li>${h(f)}</li>`).join("")}</ul>` : ""}
     <div class="boutons">${(b.sources || [{ nom: b.source || "Immoweb", lien: b.lien }]).map((x) => `<a class="btn petit" href="${h(x.lien)}" target="_blank" rel="noopener">Voir sur ${h(x.nom || "le site")}</a>`).join(" ")}</div></div>`;
 }
-function blocChasseur(c) {
+function cartePepite(b, cfg) {
+  const avis = cfg?.avis_chasseur?.[String(b.id)]?.avis;
+  const carte = carteBien(b);
+  const boutons = `<div class="boutons" style="margin-top:6px"><button class="btn petit${avis === "oui" ? " principal" : ""}" data-a="avisPepite" data-x="${h(b.id)}|oui">${avis === "oui" ? "✓ " : ""}Intéressant</button> <button class="btn petit${avis === "non" ? " danger" : ""}" data-a="avisPepite" data-x="${h(b.id)}|non">${avis === "non" ? "✓ " : ""}Pas pour nous</button></div>`;
+  const urgent = b.urgent ? `<p class="petit" style="color:var(--rouge);font-weight:bold;margin:0 0 6px">🔴 URGENT${b.jours_fin != null ? ` : fin de l'enchère ${b.jours_fin === 0 ? "aujourd'hui" : "dans " + b.jours_fin + " jour(s)"}` : ` : score très élevé (${b.score})`}</p>` : "";
+  return carte.replace('<div class="carte">', `<div class="carte"${b.urgent ? ' style="border:2px solid var(--rouge)"' : ""}>${urgent}`).replace(/<\/div>$/, `${boutons}</div>`);
+}
+function blocChasseur(c, cfg) {
   if (!c || !c.date) return `<h2>Chasseur de biens</h2><div class="carte"><p class="gris">Le chasseur n'a pas encore tourné (chaque matin).</p></div>`;
   const liste = (c.go || []).concat(c.surveiller || []);
   return `<h2>Chasseur de biens</h2>
   <div class="carte"><p style="margin:0">Passage du ${dateFr(c.date)} : ${c.lus} annonces lues sur ${(c.sources || []).length ? c.sources.map((x) => h(x.nom)).join(", ") : "Immoweb"}, ${c.nouveaux} nouvelles dans ta zone. <b>${(c.go || []).length}</b> à 10 % ou plus, ${(c.surveiller || []).length} à surveiller (sur les 45 derniers jours).</p>
   <p class="gris petit">Loyers et travaux sont des estimations automatiques (loyers des annonces à louer du coin, travaux selon le PEB). Avant toute offre, demande-moi l'analyse complète du bien.</p></div>
-  ${(c.pepites || []).length ? `<h3>Pépites du jour</h3><div class="grille">${c.pepites.map(carteBien).join("")}</div>` : ""}
+  ${(c.pepites || []).length ? `<h3>Pépites du jour${c.pepites.some((p) => p.urgent) ? ` <span class="badge rouge">${c.pepites.filter((p) => p.urgent).length} urgente(s)</span>` : ""}</h3><p class="gris petit">Dis à Thomas ce que tu en penses : « Intéressant » ou « Pas pour nous ». Il ajuste son score chaque matin (règles dans son rapport).</p><div class="grille">${[...c.pepites].sort((x, y) => (y.urgent ? 1 : 0) - (x.urgent ? 1 : 0)).map((p) => cartePepite(p, cfg)).join("")}</div>` : ""}
   ${liste.length ? `<h3>À 10 % ou à surveiller</h3><div class="grille">${liste.map(carteBien).join("")}</div>` : ""}
   ${(c.abandonnees || []).length ? `<details><summary>Sources non lues (et pourquoi)</summary><ul class="petit">${c.abandonnees.map((a) => `<li><b>${h(a.nom)}</b> : ${h(a.raison)}</li>`).join("")}</ul></details>` : ""}
   ${(c.estimer || []).length ? `<details><summary>À estimer à la main (${c.estimer.length})</summary><div class="grille">${c.estimer.map(carteBien).join("")}</div></details>` : ""}`;
