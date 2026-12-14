@@ -83,6 +83,9 @@ export function societe(S) {
   if (idx.length && S.cfg.alertes?.indexer_locataires_en_place) dit("secretaire", "comptable", `Indexation à envoyer : ${idx.map((b) => `${b.nom} +${eur(b.indexation.gain)}/mois`).join(", ")}, soit ${eur(idx.reduce((t, b) => t + b.indexation.gain, 0) * 12)} de plus par an. La lettre est prête (Bureau → Courriers → Indexation).`, "orange");
   const finissants = S.res.baux.filter((b) => !b.termine && b.bail.fin && b.relocation?.gain > 0 && b.bail.fin >= AUJ && joursEntre(AUJ, b.bail.fin) <= Math.max(S.cfg.alertes?.jours_avant_fin_bail || 120, 136));
   const partants = finissants.filter((b) => b.bail.renouveler === false || b.bail.conge_envoye || b.bail.conge_locataire);
+  // Règle de la maison : à partir de 5 colocataires, logement collectif → permis de location (salubrité + sécurité incendie), autres normes et budgets
+  for (const b of R.biens.filter((x) => (x.chambres || []).length >= 5 && !x.permis_location))
+    dit("location", "directeur", `${b.nom} compte ${b.chambres.length} chambres : à partir de 5 colocataires, il faut un permis de location de la commune (salubrité et sécurité incendie). Aucun permis noté dans la fiche : à vérifier avant de relouer.`, "orange");
   if (partants.length) dit("location", "directeur", `Au changement de locataire, je remettrai le loyer à l'indice : ${partants.map((b) => `${b.bail.chambre} ${eur(b.relocation.base)} → ${eur(b.relocation.loyer)} (fin du bail le ${dateFr(b.bail.fin)})`).join(" ; ")}. Soit ${eur(partants.reduce((t, b) => t + b.relocation.gain, 0) * 12)} de plus par an.`);
   for (const c of bilanCharges(S.res)) {
     const nomB = c.bien.nom.split(" – ")[0], autres = c.aVerifier.map((x) => `« ${x.poste} » (${eur(x.total)})`).join(" et ");
