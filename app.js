@@ -249,14 +249,20 @@ function agenda(R) {
     if (bl.fin && bl.fin >= R.AUJ && bl.fin <= ajoutJours(R.AUJ, 120)) L.push({ d: bl.fin, t: "Fin du bail", k: "Bail", x: b.nom });
     for (const ec of bl.echeances || []) if (ec.date >= R.AUJ && ec.date <= fin) L.push({ d: ec.date, t: ec.libelle, k: "Échéance", x: b.nom }); }
   for (const p of (S.cfg.procedures || []).filter((x) => x.statut !== "terminée")) for (const e of p.etapes || []) if (/^\d{4}-\d{2}-\d{2}/.test(e.quand || "") && e.quand >= R.AUJ && e.quand <= fin) L.push({ d: e.quand.slice(0, 10), t: e.libelle, k: p.type || "Procédure", x: p.locataire });
-  for (const e of S.base?.archiviste?.echeances || []) if (e.fin <= fin) L.push({ d: e.fin, t: e.quoi, k: "Assurance / contrat", x: e.bien || "" });
+  const attente = (S.cfg.suivis || []).filter((x) => x.statut !== "clos");
+  const motsCles = (t) => sansAccent(String(t || "")).toLowerCase().match(/assurance|attestation|incendie|peb|conformite|contrat/g) || [];
+  for (const e of S.base?.archiviste?.echeances || []) { if (e.fin > fin) continue;
+    const mc = motsCles(e.quoi), sv = attente.find((x) => motsCles(x.objet).some((m) => mc.includes(m)) && (!e.bien || sansAccent(String(x.a + " " + x.objet)).toLowerCase().includes(sansAccent(e.bien.split(" ").pop()).toLowerCase()) || /syndic/i.test(x.a)));
+    if (sv) continue; // déjà suivi : la relance apparaît plus bas
+    L.push({ d: e.fin, t: e.quoi, k: "Assurance / contrat", x: e.bien || "" }); }
   for (const x of (S.cfg.suivis || []).filter((x) => x.statut !== "clos" && x.relance && x.relance <= fin)) L.push({ d: x.relance, t: "Relance : " + x.objet, k: "Courrier", x: x.a || "" });
   const jour1 = ajoutMois(R.AUJ.slice(0, 7) + "-01", 1) + "-01"; if (jour1 <= fin) L.push({ d: jour1, t: "Loyers attendus (" + eur(R.total.attendu) + ")", k: "Loyers" });
+  for (const a of L) { a.t = String(a.t || "").replace(/^Décidé le [^:]+:\s*/i, ""); a.t = a.t.charAt(0).toUpperCase() + a.t.slice(1); }
   L.sort((a, b) => a.d.localeCompare(b.d));
   if (!L.length) return "";
   const J = ["dim", "lun", "mar", "mer", "jeu", "ven", "sam"];
   return `<h2>Agenda · 30 jours</h2><div class="agenda">${L.slice(0, 8).map((a) => { const dt = new Date(a.d + "T12:00:00"), n = joursEntre(R.AUJ, a.d);
-    return `<div class="ag${a.d < R.AUJ ? " passe" : ""}"><div class="ag-date"><small>${J[dt.getDay()]}</small><b>${dt.getDate()}</b><small>${nomMois(a.d.slice(0, 7)).slice(0, 4)}</small></div>
+    return `<div class="ag${a.d < R.AUJ ? " passe" : ""}"><div class="ag-date"><small>${J[dt.getDay()]}</small><b>${dt.getDate()}</b><small>${["janv", "févr", "mars", "avr", "mai", "juin", "juil", "août", "sept", "oct", "nov", "déc"][+a.d.slice(5, 7) - 1]}</small></div>
     <div class="ag-corps"><div class="petit gris">${h(a.k)}${a.x ? " · " + h(a.x) : ""} · ${a.d < R.AUJ ? "en retard" : n === 0 ? "aujourd'hui" : n === 1 ? "demain" : "dans " + n + " j"}</div><div class="ag-t">${h(a.t)}</div></div></div>`; }).join("")}</div>`;
 }
 function salutation() {
