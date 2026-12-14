@@ -345,7 +345,7 @@ function blocJournal(S) {
   const jours = (S.base.journal || []).slice().reverse();
   if (!jours.length) return `<h2>Journal de la société</h2><p class="gris petit">Le journal commence demain matin : chaque jour, la note du directeur et les échanges y sont gardés.</p>`;
   const msgsDuJour = (d) => (S.cfg.messages_directeur || []).filter((m) => (m.date || "").startsWith(d) || (m.reponse_date || "").startsWith(d));
-  return `<h2>Journal de la société</h2>${jours.map((j) => `<details class="carte" style="margin:0 0 8px;padding:9px 12px"><summary><b>${dateFr(j.date)}</b> · capacité ${j.capacite?.feu === "vert" ? "feu vert" : "en pause"} · ${j.msgs.length} échange(s)</summary>
+  return `<h2>Journal de la société</h2>${jours.map((j) => `<details class="carte" style="margin:0 0 8px;padding:9px 12px"><summary><b>${dateFr(j.date)}</b> · capacité ${j.capacite?.feu === "vert" ? "feu vert" : "en pause"} · ${pl(j.msgs.length, "échange")}</summary>
     ${j.note?.length ? `<p class="petit" style="margin:8px 0 4px"><b>Note</b></p><ol class="petit" style="margin:0;padding-left:18px">${j.note.map((t) => `<li>${h(t)}</li>`).join("")}</ol>` : ""}
     ${msgsDuJour(j.date).map((m) => `<p class="petit" style="margin:6px 0"><b>Toi</b> : ${h(m.texte)}${m.reponse ? `<br><b>Directeur</b> : ${h(m.reponse)}` : ""}</p>`).join("")}
     <p class="petit" style="margin:8px 0 4px"><b>Échanges</b></p>${j.msgs.map((m) => `<div class="petit" style="margin:3px 0">${NOMS[m.de] || m.de} → ${NOMS[m.a] || m.a} : ${h(m.texte)}</div>`).join("")}
