@@ -259,11 +259,15 @@ function agenda(R) {
   const jour1 = ajoutMois(R.AUJ.slice(0, 7) + "-01", 1) + "-01"; if (jour1 <= fin) L.push({ d: jour1, t: "Loyers attendus (" + eur(R.total.attendu) + ")", k: "Loyers" });
   for (const a of L) { a.t = String(a.t || "").replace(/^Décidé le [^:]+:\s*/i, ""); a.t = a.t.charAt(0).toUpperCase() + a.t.slice(1); }
   L.sort((a, b) => a.d.localeCompare(b.d));
+  // même jour, même personne : une seule carte avec la liste des choses à faire
+  const G = [];
+  for (const a of L) { const g = a.x && G.find((y) => y.d === a.d && y.x === a.x); if (g) { if (!g.ts.includes(a.t)) g.ts.push(a.t); if (!g.k.includes(a.k)) g.k += " · " + a.k; } else G.push({ ...a, ts: [a.t] }); }
+  L.length = 0; L.push(...G);
   if (!L.length) return "";
   const J = ["dim", "lun", "mar", "mer", "jeu", "ven", "sam"];
   return `<h2>Agenda · 30 jours</h2><div class="agenda">${L.slice(0, 8).map((a) => { const dt = new Date(a.d + "T12:00:00"), n = joursEntre(R.AUJ, a.d);
     return `<div class="ag${a.d < R.AUJ ? " passe" : ""}"><div class="ag-date"><small>${J[dt.getDay()]}</small><b>${dt.getDate()}</b><small>${["janv", "févr", "mars", "avr", "mai", "juin", "juil", "août", "sept", "oct", "nov", "déc"][+a.d.slice(5, 7) - 1]}</small></div>
-    <div class="ag-corps"><div class="petit gris">${h(a.k)}${a.x ? " · " + h(a.x) : ""} · ${a.d < R.AUJ ? "en retard" : n === 0 ? "aujourd'hui" : n === 1 ? "demain" : "dans " + n + " j"}</div><div class="ag-t">${h(a.t)}</div></div></div>`; }).join("")}</div>`;
+    <div class="ag-corps"><div class="petit gris">${h(a.k)}${a.x ? " · " + h(a.x) : ""} · ${a.d < R.AUJ ? "en retard" : n === 0 ? "aujourd'hui" : n === 1 ? "demain" : "dans " + n + " j"}</div><div class="ag-t${a.ts.length > 1 ? " multi" : ""}">${a.ts.length > 1 ? `<ul style="margin:2px 0 0;padding:0;list-style:none">${a.ts.map((t) => `<li>• ${h(t)}</li>`).join("")}</ul>` : h(a.t)}</div></div></div>`; }).join("")}</div>`;
 }
 function salutation() {
   const d = new Date(), hr = d.getHours(), prenom = String(S.cfg.bailleur?.noms || "").trim().split(/[\s,&]+/)[0] || "";
