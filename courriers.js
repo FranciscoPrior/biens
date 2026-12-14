@@ -185,7 +185,7 @@ window.courrier=function(type,nom){
       "<p>Bailleurs : "+h(b.noms)+"<br>Locataire : "+h(L.civilite)+" "+h(L.nom_courrier)+"<br>Bien : "+h(L.chambreNom||"")+", "+L.adresse.map(h).join(", ")+"<br>Bail : "+h(objetBail(L))+", du "+dLong(L.debut)+(L.fin?" au "+dLong(L.fin):"")+"<br>Audience du "+dLong(dau)+"</p>"+
       tableau(lignes,tot,["Échéance","Reste dû"])+
       (L.dernierPaiement?"<p>Dernier paiement reçu : "+eur(L.dernierPaiement.montant)+" le "+dLong(L.dernierPaiement.date)+".</p>":"")+
-      "<p>Montant mensuel du bail : "+eur(L.loyerActuel)+" (loyer et provision de charges), payable le 1er de chaque mois. Garantie locative : "+(L.caution?eur(L.caution):"–")+".</p>"+
+      "<p>Montant mensuel du bail : "+eur(L.loyerActuel)+" (loyer et provision de charges), payable le 1er de chaque mois. Garantie locative : "+(L.caution?eur(L.caution)+", détenue par les bailleurs ; nous demandons qu'elle soit imputée sur les sommes dues (avec ses intérêts), le solde restant à charge du locataire":"–")+".</p>"+
       "<p>À ces montants s'ajoutent les intérêts moratoires au taux légal depuis chaque échéance, et les frais de procédure.</p><p>Établi le "+dLong(D.aujourdhui)+".</p><p class=\"sig\">"+h(b.noms)+"</p>"};});
   }
   if(type==="decompte"){
