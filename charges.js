@@ -35,3 +35,13 @@ export function bilanCharges(res) {
   }
   return out;
 }
+
+// Comptable : le précompte immobilier de chaque bien a-t-il été payé dans les 13 derniers mois ?
+// Un bien acheté cette année est exclu (le précompte de l'année est réglé chez le notaire).
+export function controlePrecompte(res) {
+  const AUJ = res.AUJ, depuis = ajoutJours(AUJ, -395), an = +AUJ.slice(0, 4);
+  return res.cfg.biens.map((b) => {
+    const p = res.factures.filter((f) => f.bien === b.id && /pr[ée]compte/i.test(f.poste) && f.date >= depuis);
+    return { bien: b, paiements: p.length, total: r2(p.reduce((s, f) => s + f.montant, 0)), dernier: p.map((f) => f.date).sort().pop() || null, achatCetteAnnee: b.achat?.annee === an };
+  }).filter((x) => !x.achatCetteAnnee);
+}
