@@ -274,9 +274,13 @@ export function calculer(entrees, auj) {
           `Bail de ${b.nom} (${b.bail.chambre}) : fin le ${dateFr(b.bail.fin)}, congé ${b.bail.conge_envoye ? "envoyé le " + dateFr(b.bail.conge_envoye) : "donné par le locataire"}. Prévoir l'état des lieux de sortie, les compteurs, les clés et la relocation.` +
           (b.relocation && b.relocation.gain > 0 ? ` Pour le prochain locataire : ${eur(b.relocation.loyer)} hors charges (loyer actuel ${eur(b.relocation.base)} remis à l'indice).` : ""), b.bail.fin, b.nom);
       else if (!congeFait && j >= 0 && j <= Math.max(A.jours_avant_fin_bail || 0, 91 + 45))
-        ajoute(`fin:${b.nom}:${b.bail.fin}`, j <= 30 ? "rouge" : "orange",
+        ajoute(`fin:${b.nom}:${b.bail.fin}`, j <= 30 || (b.bail.renouveler === false && joursEntre(AUJ, conge) <= 21) ? "rouge" : "orange",
           `Bail de ${b.nom} (${b.bail.chambre}) : fin le ${dateFr(b.bail.fin)}${b.bail.fin_a_confirmer ? " (date à confirmer)" : ""}. ` +
-          (conge >= AUJ ? `Congé à envoyer au plus tard le ${dateFr(conge)} (reçu 3 mois avant la fin). Sans congé, un bail court devient un bail de 9 ans.` : `Le délai de congé de 3 mois est passé : vérifier si le bail est prolongé.`) +
+          (b.bail.renouveler === false
+            ? (conge >= AUJ ? `Pas de renouvellement prévu : congé à envoyer en recommandé, reçu au plus tard le ${dateFr(conge)} (3 mois avant la fin). Sans congé, un bail court devient un bail de 9 ans.` : `Le délai de congé de 3 mois est passé : vérifier si le bail est prolongé.`)
+            : b.bail.prolonge
+              ? `Lui proposer de rester avec un nouveau bail de 9 ans (son bail court a déjà été prolongé une fois, il ne peut plus l'être). Lettre prête : fiche → Courriers → Renouvellement. Réponse à obtenir avant le ${dateFr(conge)} ; sans congé, le bail devient de toute façon un bail de 9 ans aux mêmes conditions.`
+              : `Lui proposer de prolonger son bail (une seule prolongation possible, par écrit, aux mêmes conditions, 3 ans maximum au total). Lettre prête : fiche → Courriers → Renouvellement. Avenant à signer avant le ${dateFr(conge)} ; sans avenant ni congé, le bail devient un bail de 9 ans.`) +
           (b.relocation && b.relocation.gain > 0 ? ` Pour le prochain locataire : ${eur(b.relocation.loyer)} hors charges (loyer actuel ${eur(b.relocation.base)} remis à l'indice).` : ""), b.bail.fin, b.nom);
     }
     const ix = indexation(b.bail, entrees.indices, AUJ);
