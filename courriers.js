@@ -120,11 +120,11 @@ window.courrier=function(type,nom){
     const lim=plus(L.fin,-91), t15=plus(D.aujourdhui,15), rep=[plus(lim,-45)].map(d=>d<t15?t15:d).map(d=>d>plus(lim,-7)?plus(lim,-7):d)[0];
     boite("Proposition de renouvellement – "+nom,
       '<label>Réponse souhaitée avant le</label><input type="date" id="rep" value="'+rep+'">'+
-      '<label>Formule proposée</label><select id="form">'+(L.prolonge?'':'<option value="prolong">Prolonger le bail court (une fois, mêmes conditions)</option>')+'<option value="neuf">Nouveau bail de 9 ans</option></select>',()=>{
+      '<label>Formule proposée</label><select id="form">'+(L.prolongation&&L.prolongation.possible?'<option value="prolong">Prolonger le bail court jusqu\'au '+dFr(L.prolongation.nouvelleFin)+' (mêmes conditions)</option>':'')+'<option value="neuf">Nouveau bail de 9 ans</option></select>',()=>{
       const r=document.getElementById("rep").value, f=document.getElementById("form").value, m=12;
-      const nf=new Date(Date.UTC(+L.fin.slice(0,4),+L.fin.slice(5,7)-1+m,+L.fin.slice(8,10))).toISOString().slice(0,10);
+      const nf=(L.prolongation&&L.prolongation.nouvelleFin)||new Date(Date.UTC(+L.fin.slice(0,4),+L.fin.slice(5,7)-1+m,+L.fin.slice(8,10))).toISOString().slice(0,10);
       const offre=f==="prolong"
-        ?"<p>Nous vous proposons de <b>prolonger votre bail d'un an</b>, soit jusqu'au <b>"+dLong(nf)+"</b>, aux mêmes conditions (loyer et provision de charges inchangés : "+eur(L.loyerActuel)+" par mois). Toutes les autres clauses du bail restent d'application.</p>"
+        ?"<p>Nous vous proposons de <b>prolonger votre bail"+(L.prolongation&&!L.prolongation.unAn?"":" d'un an")+"</b>, soit jusqu'au <b>"+dLong(nf)+"</b>, aux mêmes conditions (loyer et provision de charges inchangés : "+eur(L.loyerActuel)+" par mois). Toutes les autres clauses du bail restent d'application.</p>"
         :"<p>Nous vous proposons de <b>continuer la location avec un nouveau bail de 9 ans</b> à partir du "+dLong(plus(L.fin,1))+", aux mêmes conditions de loyer et de provision de charges ("+eur(L.loyerActuel)+" par mois). Comme pour tout bail de 9 ans, vous pourrez y mettre fin à tout moment avec un préavis de 3 mois.</p>";
       return {type:"Proposition de renouvellement",nom,details:(f==="prolong"?"prolongation jusqu'au "+dFr(nf):"nouveau bail de 9 ans")+", réponse avant le "+dFr(r),html:entete(L,false)+"<p><b>Objet : fin de votre bail le "+dLong(L.fin)+" – proposition de renouvellement – "+h(objetBail(L))+"</b></p><p>"+h(L.civilite)+" "+h(nomFamille(L))+",</p>"+
       "<p>Votre bail pour la "+h(L.chambreNom||"chambre")+" prend fin le "+dLong(L.fin)+". Nous sommes satisfaits de notre collaboration et serions heureux que vous restiez.</p>"+offre+
