@@ -66,8 +66,16 @@ export function societe(S) {
   if (partants.length) dit("location", "directeur", `Au changement de locataire, je remettrai le loyer à l'indice : ${partants.map((b) => `${b.bail.chambre} ${eur(b.relocation.base)} → ${eur(b.relocation.loyer)} (fin du bail le ${dateFr(b.bail.fin)})`).join(" ; ")}. Soit ${eur(partants.reduce((t, b) => t + b.relocation.gain, 0) * 12)} de plus par an.`);
   for (const c of bilanCharges(S.res)) {
     const nomB = c.bien.nom.split(" – ")[0], autres = c.aVerifier.map((x) => `« ${x.poste} » (${eur(x.total)})`).join(" et ");
-    if (c.couverture != null && (c.couverture > 120 || c.couverture < 90))
-      dit("comptable", "directeur", `${nomB}, charges sur 12 mois : ${eur(c.provisions)} de provisions dues pour ${eur(c.reel)} de frais récupérables relevés (${c.couverture} %). ${c.couverture > 120 ? "Les provisions dépassent les frais" : "Les provisions ne couvrent pas les frais"}${autres ? ` ; mais tu paies aussi ${autres}, qui ne sont pas refacturés : s'ils concernent les locataires (chauffage, eau, communs), il faut les classer en charges récupérables avant le décompte` : c.couverture > 120 ? " : prévoir un remboursement aux locataires au décompte, ou baisser la provision des prochains baux" : " : prévoir une régularisation, ou augmenter la provision des prochains baux"}.`, "orange");
+    const tiers = c.viaTiers.map((v) => `dont ${eur(v.recuperable)} de « ${v.poste} » (mazout, eau, communs, d'après le dernier décompte ; l'assurance reste à ta charge)`).join(", ");
+    if (tiers && c.couverture != null && c.couverture >= 90 && c.couverture <= 120)
+      dit("comptable", "directeur", `${nomB}, charges sur 12 mois : ${eur(c.provisions)} de provisions dues pour environ ${eur(c.reel)} de frais récupérables (${tiers}). Couverture ${c.couverture} % : les provisions suffisent.${autres ? ` À vérifier : ${autres}.` : ""} Au décompte, encoder poste par poste le décompte annuel réel reçu pour cette provision.`);
+    else if (c.couverture != null && (c.couverture > 120 || c.couverture < 90)) {
+      const nb = Math.max(1, (c.bien.chambres || []).length), conseil = Math.ceil(c.reel / 12 / nb / 5) * 5;
+      dit("comptable", "directeur", `${nomB}, charges sur 12 mois : ${eur(c.provisions)} de provisions dues pour environ ${eur(c.reel)} de frais récupérables${tiers ? " (" + tiers + ")" : ""}, soit ${c.couverture} %. ` +
+        (c.couverture < 90 ? `Les provisions ne couvrent pas les frais : au décompte, il faudra réclamer environ ${eur(-c.ecart)} au total (≈ ${eur(-c.ecart / nb)} par chambre sur un an). Pour les prochains baux, une provision d'environ ${eur(conseil)} par chambre couvrirait les frais.`
+          : `Les provisions dépassent les frais : prévoir un remboursement d'environ ${eur(c.ecart)} au décompte, ou une provision d'environ ${eur(conseil)} par chambre pour les prochains baux.`) +
+        (autres ? ` À vérifier : ${autres} (déjà refacturé au décompte précédent ?).` : "") + (tiers ? " Au décompte, encoder poste par poste le décompte annuel réel reçu pour cette provision." : ""), "orange");
+    }
   }
   for (const a of abonnements(S.res).filter((a) => a.hausse))
     if (a.parLocataires) dit("comptable", "directeur", `${a.nom.split(" – ")[0]}, ${a.poste.toLowerCase()} (${a.fournisseur}) : +${Math.round(a.evol6 * 100)} % sur les 6 derniers mois. C'est payé par les locataires (${a.parLocataires}) : au prochain décompte de charges, je vérifierai que leurs provisions couvrent la hausse.`);
