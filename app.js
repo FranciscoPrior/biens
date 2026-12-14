@@ -256,7 +256,7 @@ function agenda(R) {
     if (sv) continue; // déjà suivi : la relance apparaît plus bas
     L.push({ d: e.fin, t: e.quoi, k: "Assurance / contrat", x: e.bien || "" }); }
   for (const x of (S.cfg.suivis || []).filter((x) => x.statut !== "clos" && x.relance && x.relance <= fin)) L.push({ d: x.relance, t: "Relance : " + x.objet, k: "Courrier", x: x.a || "" });
-  const jour1 = ajoutMois(R.AUJ.slice(0, 7) + "-01", 1) + "-01"; if (jour1 <= fin) L.push({ d: jour1, t: "Loyers attendus (" + eur(R.total.attendu) + ")", k: "Loyers" });
+  const jour1 = ajoutMois(R.AUJ.slice(0, 7) + "-01", 1) + "-01"; if (jour1 <= fin) { const dout = R.baux.filter((b) => !b.termine && b.totalDu > 0).reduce((x, b) => x + (+b.loyerActuel || 0), 0); L.push({ d: jour1, t: "Loyers attendus (" + eur(R.total.attendu) + (dout ? ", dont " + eur(dout) + " incertains : locataire en retard" : "") + ")", k: "Loyers" }); }
   for (const a of L) { a.t = String(a.t || "").replace(/^Décidé le [^:]+:\s*/i, ""); a.t = a.t.charAt(0).toUpperCase() + a.t.slice(1); }
   L.sort((a, b) => a.d.localeCompare(b.d));
   // même jour, même personne : une seule carte avec la liste des choses à faire
