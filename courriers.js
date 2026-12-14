@@ -124,7 +124,7 @@ window.courrier=function(type,nom){
       '<label>Merci de répondre avant le</label><input type="date" id="lim" value="'+plus(D.aujourdhui,15)+'">',()=>{
       const choix=DOCS.filter(([k])=>document.getElementById("doc_"+k).checked), lim=document.getElementById("lim").value;
       if(!choix.length){alert("Coche au moins un document.");return null;}
-      return {type:"Demande de documents",nom,details:choix.length+" document(s), réponse avant le "+dFr(lim),html:entete(L,false)+"<p><b>Objet : documents à nous transmettre – "+h(objetBail(L))+"</b></p><p>"+h(L.civilite)+" "+h(nomFamille(L))+",</p>"+
+      return {type:"Demande de documents",nom,details:choix.length+(choix.length>1?" documents":" document")+", réponse avant le "+dFr(lim),html:entete(L,false)+"<p><b>Objet : documents à nous transmettre – "+h(objetBail(L))+"</b></p><p>"+h(L.civilite)+" "+h(nomFamille(L))+",</p>"+
       "<p>Dans le cadre de la mise à jour de nos dossiers, pourriez-vous nous transmettre :</p><ul>"+choix.map(([,t])=>"<li>"+h(t)+"</li>").join("")+"</ul>"+
       "<p>Une photo ou un scan envoyé par e-mail à "+h(B().email)+" suffit, <b>avant le "+dLong(lim)+"</b>.</p>"+
       "<p>Merci d'avance pour votre aide. Nous restons à votre disposition pour toute question.</p>"+signature(L)};});
