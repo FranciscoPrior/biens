@@ -127,11 +127,19 @@ export function societe(S) {
   const avis = {};
   if (ch && ch.date) {
     const go = (ch.go || []).slice(0, 3);
-    if (!go.length) dit("chasseur", "directeur", `Passage du ${dateFr(ch.date)} : ${ch.lus} annonces lues, rien à 10 % ou plus pour l'instant.`);
+    const nbSrc = (ch.sources || []).length;
+    if (!go.length) dit("chasseur", "directeur", `Passage du ${dateFr(ch.date)} : ${ch.lus} annonces lues${nbSrc > 1 ? ` sur ${nbSrc} sources` : ""}, rien à 10 % ou plus pour l'instant.`);
+    const pannes = (ch.sources || []).filter((x) => x.erreur);
+    if (pannes.length) dit("chasseur", "directeur", `Source illisible ce matin : ${pannes.map((x) => x.nom).join(", ")}. Je réessaie demain.`, "orange");
+    for (const p of (ch.pepites || []).slice(0, 5)) {
+      const fin = p.fin_enchere ? ` Fin de l'enchère : ${dateFr(p.fin_enchere.slice(0, 10))}${p.fin_enchere.length > 10 ? " à " + p.fin_enchere.slice(11, 16) : ""}.` : "";
+      dit("chasseur", "directeur", `Pépite (score ${p.score}) : ${p.raison} Source : ${[...new Set((p.sources || [{ nom: p.source }]).map((x) => x.nom))].join(" + ")}.${fin}`, "vert");
+    }
+    if ((ch.pepites || []).length) dit("directeur", "chasseur", `Bien noté. Les faits viennent des annonces, le reste est ton estimation : on vérifie sur place avant toute offre.`);
     const baisses = [...(ch.go || []), ...(ch.surveiller || [])].filter((b) => b.baisse);
     if (baisses.length) dit("chasseur", "directeur", `Baisse de prix : ${baisses.slice(0, 3).map((b) => `${b.ville} ${eur(b.prix)} (−${b.baisse.pct} %, ${String(b.rendement).replace(".", ",")} % estimé)`).join(" ; ")}. Un vendeur qui baisse est souvent prêt à négocier.`, "orange");
     const vp = [...(ch.go || []), ...(ch.surveiller || [])].filter((b) => b.vente_publique);
-    if (vp.length) dit("chasseur", "directeur", `Vente publique (enchères) : ${vp.slice(0, 3).map((b) => `${b.ville} mise à prix ${eur(b.prix)}`).join(" ; ")}. Vérifier la date et les conditions sur Biddit avant de miser.`);
+    if (vp.length) dit("chasseur", "directeur", `Vente publique (enchères) : ${vp.slice(0, 3).map((b) => `${b.ville} mise à prix ${eur(b.prix)}`).join(" ; ")}. Vérifier la date et les conditions de vente avant de miser.`);
     for (const b of go) {
       const v = avisAchat(cap, b); avis[b.id] = v;
       dit("chasseur", "comptable", `${b.ville} : ${b.titre || "bien"} à ${eur(b.prix)}, rendement estimé ${String(b.rendement).replace(".", ",")} %, budget tout compris ~${eur(v.budget)}. On peut se positionner ?`);
@@ -163,7 +171,7 @@ export function vueSociete(S) {
     directeur: "chaque matin", comptable: `à jour le ${dateFr(R.genere?.slice(0, 10) || R.AUJ)}`, secretaire: `à jour le ${dateFr(R.genere?.slice(0, 10) || R.AUJ)}`,
     archiviste: E.archiviste?.date ? `contrôle du ${dateFr(E.archiviste.date)}` : "pas encore passé", chasseur: E.chasseur?.date ? `passage du ${dateFr(E.chasseur.date)}` : "pas encore passé", location: "chaque matin",
   };
-  const role = { location: "louer le 64", comptable: "loyers, crédits, capacité", secretaire: "courriers, rappels", archiviste: "documents", chasseur: "annonces Immoweb, Biddit" };
+  const role = { location: "louer le 64", comptable: "loyers, crédits, capacité", secretaire: "courriers, rappels", archiviste: "documents", chasseur: "annonces Immoweb, Immovlan, notaires" };
   const carte = (a) => `<div class="agent"><span class="ico">${icone(a)}</span><div class="qui"><b>${a === "directeur" ? "Directeur" : NOMS[a]}</b><span class="gris petit">${a === "directeur" ? "coordonne, note du matin" : role[a]}</span></div><span class="gris petit n">${a === "directeur" ? "chaque matin" : etat[a]}</span></div>`;
   const m = cap.maintenant, ap = cap.apres, pctT = (x) => (x == null ? "–" : (x * 100).toFixed(0) + " %");
   const DESCR = {
@@ -171,7 +179,7 @@ export function vueSociete(S) {
     comptable: "Suit les loyers, les factures, les crédits et ta capacité d'achat. Repère les hausses d'abonnements.",
     secretaire: "Prépare les courriers (rappels, mises en demeure, renoms), suit les réponses attendues et les procédures.",
     archiviste: "Contrôle les documents chaque semaine : baux, assurances, attestations, échéances.",
-    chasseur: "Cherche chaque matin des biens à acheter (Immoweb, Biddit) selon ta stratégie et te signale les bonnes affaires.",
+    chasseur: "Cherche chaque matin des biens à acheter (Immoweb, Immovlan, notaires et enchères Biddit) selon ta stratégie et te signale les pépites.",
     location: "Prépare les mises en location : annonces, photos, candidats, chambres à relouer.",
   };
   const sous = S.ssoc || "equipe";
