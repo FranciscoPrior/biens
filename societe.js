@@ -131,9 +131,9 @@ export function societe(S) {
     if (!go.length) dit("chasseur", "directeur", `Passage du ${dateFr(ch.date)} : ${ch.lus} annonces lues${nbSrc > 1 ? ` sur ${nbSrc} sources` : ""}, rien à 10 % ou plus pour l'instant.`);
     const pannes = (ch.sources || []).filter((x) => x.erreur);
     if (pannes.length) dit("chasseur", "directeur", `Source illisible ce matin : ${pannes.map((x) => x.nom).join(", ")}. Je réessaie demain.`, "orange");
-    for (const p of (ch.pepites || []).slice(0, 5)) {
+    for (const p of [...(ch.pepites || [])].sort((x, y) => (y.urgent ? 1 : 0) - (x.urgent ? 1 : 0)).slice(0, 6)) {
       const fin = p.fin_enchere ? ` Fin de l'enchère : ${dateFr(p.fin_enchere.slice(0, 10))}${p.fin_enchere.length > 10 ? " à " + p.fin_enchere.slice(11, 16) : ""}.` : "";
-      dit("chasseur", "directeur", `Pépite (score ${p.score}) : ${p.raison} Source : ${[...new Set((p.sources || [{ nom: p.source }]).map((x) => x.nom))].join(" + ")}.${fin}`, "vert");
+      dit("chasseur", "directeur", `${p.urgent ? "URGENT – " : ""}Pépite (score ${p.score}) : ${p.raison} Source : ${[...new Set((p.sources || [{ nom: p.source }]).map((x) => x.nom))].join(" + ")}.${fin}`, p.urgent ? "rouge" : "vert");
     }
     if ((ch.pepites || []).length) dit("directeur", "chasseur", `Bien noté. Les faits viennent des annonces, le reste est ton estimation : on vérifie sur place avant toute offre.`);
     const baisses = [...(ch.go || []), ...(ch.surveiller || [])].filter((b) => b.baisse);
