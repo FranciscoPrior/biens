@@ -2,7 +2,7 @@
 // Les échanges sont produits chaque fois à partir des données (règles), pas inventés.
 // Aucune donnée dans ce fichier.
 import { prolongation, eur, dateFr, joursEntre } from "./calcul.js";
-import { capacite, avisAchat , abonnements } from "./comptable.js";
+import { capacite, avisAchat, abonnements, progression } from "./comptable.js";
 import { bilanCharges, controlePrecompte } from "./charges.js";
 
 const h = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -63,7 +63,7 @@ export function societe(S) {
     }
     if (R.total.principalMois > 0) {
       const surLoues = R.biens.filter((b) => b.loue).reduce((t, b) => t + (b.principalMois || 0), 0);
-      dit("comptable", "directeur", `Patrimoine : chaque mois, environ ${eur(Math.round(R.total.principalMois))} de crédits sont remboursés en capital${surLoues ? ` (dont ${eur(Math.round(surLoues))} sur les biens loués)` : ""}. À valeur des biens égale, ton patrimoine net grandit donc d'environ ${eur(Math.round(R.total.principalMois * 12 / 100) * 100)} par an. Détail dans Biens → Faire progresser le patrimoine.`);
+      dit("comptable", "directeur", `Patrimoine : chaque mois, environ ${eur(Math.round(R.total.principalMois))} de crédits sont remboursés en capital${surLoues ? ` (dont ${eur(Math.round(surLoues))} sur les biens loués)` : ""}. À valeur des biens égale, ton patrimoine net grandit donc d'environ ${eur(Math.round(progression(R).gain12 / 100) * 100)} sur les 12 prochains mois. Détail dans Biens → Faire progresser le patrimoine.`);
     }
   }
 
