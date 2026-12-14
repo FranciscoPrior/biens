@@ -87,8 +87,9 @@ export function societe(S) {
         (autres ? ` À vérifier : ${autres} (déjà refacturé au décompte précédent ?).` : "") + (tiers ? " Au décompte, encoder poste par poste le décompte annuel réel reçu pour cette provision." : ""), "orange");
     }
   }
-  { const pr = controlePrecompte(S.res), sans = pr.filter((x) => !x.paiements), avec = pr.filter((x) => x.paiements);
+  { const pr0 = controlePrecompte(S.res), attente = pr0.filter((x) => !x.paiements && x.bien.precompte_attente), pr = pr0.filter((x) => !attente.includes(x)), sans = pr.filter((x) => !x.paiements), avec = pr.filter((x) => x.paiements);
     if (sans.length) dit("comptable", "directeur", `Précompte immobilier : aucun paiement vu depuis 13 mois pour ${sans.map((x) => x.bien.nom.split(" – ")[0]).join(", ")}${avec.length ? ` (vu pour ${avec.map((x) => `${x.bien.nom.split(" – ")[0]} : ${eur(x.total)}`).join(", ")})` : ""}. Vérifier que l’avertissement-extrait de rôle a été payé, ou qu’un paiement a été classé sur le mauvais bien.`); }
+  for (const x of controlePrecompte(S.res).filter((x) => !x.paiements && x.bien.precompte_attente)) dit("comptable", "directeur", `Précompte immobilier ${x.bien.nom.split(" – ")[0]} : ${x.bien.precompte_attente} Il n’est pas annulé pour autant : l’avertissement-extrait de rôle peut arriver plus tard, parfois pour plusieurs années d’un coup. Mieux vaut garder cet argent de côté.`, "");
   for (const a of abonnements(S.res).filter((a) => a.hausse))
     if (a.parLocataires) dit("comptable", "directeur", `${a.nom.split(" – ")[0]}, ${a.poste.toLowerCase()} (${a.fournisseur}) : +${Math.round(a.evol6 * 100)} % sur les 6 derniers mois. C'est payé par les locataires (${a.parLocataires}) : au prochain décompte de charges, je vérifierai que leurs provisions couvrent la hausse.`);
     else dit("comptable", "directeur", `${a.nom.split(" – ")[0]}, ${a.poste.toLowerCase()} (${a.fournisseur}) : +${Math.round(a.evol6 * 100)} % sur les 6 derniers mois par rapport à l'an passé (${eur(a.recent)} sur 12 mois). À faire : ${a.conseil}.`, "orange");
