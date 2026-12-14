@@ -37,8 +37,18 @@ export function societe(S) {
     const cour = sol.filter((x) => x.type !== "ESTIME").reduce((t, x) => t + (+x.solde || 0), 0);
     const epa = sol.filter((x) => x.type === "ESTIME").reduce((t, x) => t + (+x.solde || 0), 0);
     const cred = R.total.credits || 0, jFin = joursEntre(AUJ, new Date(Date.UTC(+AUJ.slice(0, 4), +AUJ.slice(5, 7), 1)).toISOString().slice(0, 10));
-    if (cred && cour < cred) dit("comptable", "directeur", `Trésorerie à surveiller : ${eur(Math.round(cour))} sur les comptes courants pour ${eur(Math.round(cred))} de crédits par mois. Les loyers du 1er (${eur(R.total.attendu)}) arrivent dans ${jFin} jour(s)${epa ? `, et l'épargne (${eur(Math.round(epa))}) peut compléter si un débit passe avant` : ""}.`, "orange");
-    else if (cred) dit("comptable", "directeur", `Trésorerie correcte : ${eur(Math.round(cour))} sur les comptes courants, de quoi couvrir ${(cour / cred).toFixed(1).replace(".", ",")} mois de crédits.`);
+    // Quels crédits restent à débiter CE mois-ci ? (un crédit déjà prélevé ce mois ne compte plus)
+    const mois = AUJ.slice(0, 7), restants = [];
+    for (const b of S.cfg.biens || []) for (const c of b.credits || []) {
+      const k = (c.cherche || "").toLowerCase(); if (!k || !c.mensualite) continue;
+      const ops = R.operations.filter((o) => +o.montant < 0 && `${o.contrepartie || ""} ${o.communication || ""} ${o.texte || ""}`.toLowerCase().includes(k)).map((o) => o.date).sort();
+      if (!ops.some((d) => d.startsWith(mois))) restants.push({ nom: c.nom, m: +c.mensualite, jour: ops.length ? +ops[ops.length - 1].slice(8, 10) : null });
+    }
+    const douteux = R.baux.filter((b) => !b.termine && b.totalDu > 0).reduce((t, b) => t + (+b.loyerActuel || 0), 0); // loyers de mauvais payeurs : on ne compte pas dessus
+    const sur = Math.max(0, (R.total.attendu || 0) - douteux), reste = restants.reduce((t, c) => t + c.m, 0), apres1er = cour - reste + sur;
+    if (reste && cour < reste) dit("comptable", "directeur", `Trésorerie à surveiller : ${eur(Math.round(cour))} sur les comptes courants, et il reste ${eur(Math.round(reste))} de crédits à prélever ce mois-ci (${restants.map((c) => c.nom.split(" ")[0] + (c.jour ? " vers le " + c.jour : "")).join(", ")})${epa ? `. L'épargne (${eur(Math.round(epa))}) peut compléter` : ""}.`, "orange");
+    else if (cred && apres1er < cred) dit("comptable", "directeur", `Les crédits de ce mois sont payés. Début du mois prochain : ${eur(Math.round(cour - reste))} sur les comptes + ${eur(sur)} de loyers sûrs${douteux ? ` (sans les ${eur(douteux)} d’un locataire en retard)` : ""}, pour ${eur(Math.round(cred))} de crédits. Il manquerait environ ${eur(Math.round(cred - apres1er))} : prévoir un virement depuis l'épargne${epa ? ` (${eur(Math.round(epa))} disponibles)` : ""} avant le 1er.`, "orange");
+    else if (cred) dit("comptable", "directeur", `${apres1er - cred < 500 ? "Trésorerie juste" : "Trésorerie correcte"} : ${reste ? `il reste ${eur(Math.round(reste))} de crédits à prélever ce mois-ci, couverts` : "les crédits de ce mois sont payés"} ; début du mois prochain, comptes + loyers sûrs (${eur(Math.round(apres1er))}${douteux ? `, sans les ${eur(douteux)} d’un locataire en retard` : ""}) couvrent les ${eur(Math.round(cred))} de crédits${apres1er - cred < 500 ? `, mais il ne restera qu’environ ${eur(Math.round(apres1er - cred))} pour les factures (charges, énergie) : marge faible` : ""}.`, apres1er - cred < 500 ? "orange" : "");
     // Perspective : cash-flow mensuel des biens loués, et ce qu'il devient quand les biens en préparation seront loués
     const loues = R.biens.filter((b) => b.loue), prep = R.biens.filter((b) => !b.loue && b.location?.loyer_vise);
     if (loues.length) {
