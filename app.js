@@ -924,7 +924,7 @@ function formulaireTravaux(t = {}) {
 let y0 = null;
 window.addEventListener("touchstart", (e) => { y0 = window.scrollY === 0 ? e.touches[0].clientY : null; }, { passive: true });
 window.addEventListener("touchend", (e) => { if (y0 != null && e.changedTouches[0].clientY - y0 > 120 && S.res) ACTIONS.recharger(); y0 = null; });
-Object.assign(ACTIONS, actionsBureau(S, { rendre, toast }));
+Object.assign(ACTIONS, actionsBureau(S, { rendre, toast, modifier }));
 window.__S = S;
 ACTIONS.etapeLocation = (x, el) => {
   const [id, j] = x.split(":"); const i = S.cfg.biens.findIndex((b) => b.id === id); const e = S.cfg.biens[i].location.etapes[+j];
