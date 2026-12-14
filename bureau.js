@@ -189,6 +189,7 @@ function carteBien(b) {
       <div><small>Cash-flow / mois</small><strong class="${(b.cashflow || 0) >= 0 ? "pos" : "neg"}">${b.cashflow != null ? eur(b.cashflow) : "?"}</strong></div>
     </div>
     <p class="gris petit">${b.km} km de chez toi · ${b.surface ? b.surface + " m²" : "surface ?"}${b.chambres ? " · " + b.chambres + " ch." : ""} · PEB ${h(b.peb || "?")} · vu le ${dateFr(b.vu)}${b.hors_budget ? " · au-dessus des 300 000 € tout compris" : ""}${b.vente_publique ? " · vente publique" : ""}${b.fin_enchere || b.enchere?.fin ? " · fin de l'enchère le " + dateFr(String(b.fin_enchere || b.enchere.fin).slice(0, 10)) : ""}${b.score != null ? " · score " + b.score : ""}</p>
+    ${(b.scenarios || []).length > 1 ? `<p class="petit"><b>Façons de louer :</b> ${b.scenarios.map((x) => `${x.cle === b.strategie ? "<b>✓ " : ""}${h(x.nom)} ${pctB(x.rendement)} (${eur(x.loyer)}/mois)${x.cle === b.strategie ? "</b>" : ""}`).join(" · ")}</p>` : ""}
     ${b.raison ? `<p class="petit"><b>Pourquoi :</b> ${h(b.raison)}</p>` : ""}
     ${(b.faits || []).length ? `<p class="petit"><b>Faits lus dans l'annonce :</b></p><ul class="petit">${b.faits.map((f) => `<li>${h(f)}</li>`).join("")}</ul>` : ""}
     ${(b.suppositions || []).length ? `<p class="petit gris"><b>Suppositions (à vérifier) :</b></p><ul class="petit gris">${b.suppositions.map((f) => `<li>${h(f)}</li>`).join("")}</ul>` : ""}
