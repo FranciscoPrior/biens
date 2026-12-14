@@ -446,7 +446,7 @@ function fournisseursAAttribuer() {
 }
 function resumeAttribution() {
   const l = fournisseursAAttribuer().filter((x) => x.probable);
-  return l.length ? `<p class="gris petit">${l.length} fournisseur(s) probable(s) pas encore attribué(s) : <a href="#" data-a="ouvrirAttribution">les attribuer</a>.</p>` : "";
+  return l.length ? `<p class="gris petit">${l.length} ${l.length > 1 ? "fournisseurs probables pas encore attribués" : "fournisseur probable pas encore attribué"} : <a href="#" data-a="ouvrirAttribution">les attribuer</a>.</p>` : "";
 }
 function vueAttribution() {
   const tous = fournisseursAAttribuer();
