@@ -92,6 +92,17 @@ export const regleCorrespond = (x, o) => !!x.cherche && o.texte.includes(sansAcc
 // Indexation (Wallonie) : loyer de base × indice santé du mois avant l'anniversaire / indice du mois avant la signature.
 const moisAvant = (d) => { const [a, m] = d.slice(0, 7).split("-").map(Number); return m === 1 ? `${a - 1}-12` : `${a}-${String(m - 1).padStart(2, "0")}`; };
 const joursPlus = (d, n) => new Date(Date.parse(d) + n * 864e5).toISOString().slice(0, 10);
+// Bail court wallon (décret du 15/03/2018, art. 55 §6) : prorogeable deux fois par écrit, mêmes conditions,
+// durée totale de 3 ans maximum depuis le début du bail. Propose 1 an de plus, ou jusqu'à la limite des 3 ans.
+export function prolongation(bail) {
+  if (!bail?.fin || !bail.debut) return { possible: false };
+  const n = bail.prolongations ?? (bail.prolonge ? 1 : 0);
+  const max = ajoutJours(new Date(Date.UTC(+bail.debut.slice(0, 4) + 3, +bail.debut.slice(5, 7) - 1, +bail.debut.slice(8, 10))).toISOString().slice(0, 10), -1);
+  const unAn = new Date(Date.UTC(+bail.fin.slice(0, 4) + 1, +bail.fin.slice(5, 7) - 1, +bail.fin.slice(8, 10))).toISOString().slice(0, 10);
+  const nouvelleFin = unAn < max ? unAn : max;
+  return { possible: n < 2 && nouvelleFin > bail.fin, deja: n, nouvelleFin, unAn: nouvelleFin === unAn, max };
+}
+
 export function indexation(bail, indices, AUJ) {
   const S = indices?.sante; if (!S || !bail.loyer_base || !bail.debut) return null;
   const limite = joursPlus(AUJ, 45);
@@ -278,9 +289,9 @@ export function calculer(entrees, auj) {
           `Bail de ${b.nom} (${b.bail.chambre}) : fin le ${dateFr(b.bail.fin)}${b.bail.fin_a_confirmer ? " (date à confirmer)" : ""}. ` +
           (b.bail.renouveler === false
             ? (conge >= AUJ ? `Pas de renouvellement prévu : congé à envoyer en recommandé, reçu au plus tard le ${dateFr(conge)} (3 mois avant la fin). Sans congé, un bail court devient un bail de 9 ans.` : `Le délai de congé de 3 mois est passé : vérifier si le bail est prolongé.`)
-            : b.bail.prolonge
-              ? `Lui proposer de rester avec un nouveau bail de 9 ans (son bail court a déjà été prolongé une fois, il ne peut plus l'être). Lettre prête : fiche → Courriers → Renouvellement. Réponse à obtenir avant le ${dateFr(conge)} ; sans congé, le bail devient de toute façon un bail de 9 ans aux mêmes conditions.`
-              : `Lui proposer de prolonger son bail d'un an, aux mêmes conditions (lettre prête : fiche → Courriers → Renouvellement). Son accord par e-mail suffit : le garder, puis fiche → « Renouvellement accepté ». À obtenir avant le ${dateFr(conge)} ; sans accord ni congé, le bail devient un bail de 9 ans.`) +
+            : !prolongation(b.bail).possible
+              ? `Lui proposer de rester avec un nouveau bail de 9 ans (son bail court ne peut plus être prolongé : 2 prolongations ou 3 ans atteints). Lettre prête : fiche → Courriers → Renouvellement. Réponse à obtenir avant le ${dateFr(conge)} ; sans congé, le bail devient de toute façon un bail de 9 ans aux mêmes conditions.`
+              : `Lui proposer de prolonger son bail ${prolongation(b.bail).unAn ? "d'un an" : "jusqu'au " + dateFr(prolongation(b.bail).nouvelleFin) + " (limite des 3 ans)"}, aux mêmes conditions (lettre prête : fiche → Courriers → Renouvellement). Son accord par e-mail suffit : le garder, puis fiche → « Renouvellement accepté ». À obtenir avant le ${dateFr(conge)} ; sans accord ni congé, le bail devient un bail de 9 ans.`) +
           (b.relocation && b.relocation.gain > 0 ? ` Pour le prochain locataire : ${eur(b.relocation.loyer)} hors charges (loyer actuel ${eur(b.relocation.base)} remis à l'indice).` : ""), b.bail.fin, b.nom);
     }
     const ix = indexation(b.bail, entrees.indices, AUJ);
@@ -357,7 +368,7 @@ export function calculer(entrees, auj) {
         ...b.bail, adresse: bien?.adresse || [], chambreNom: b.bail.chambre_courrier || (bien?.chambres || []).find((c) => c.cle === b.bail.chambre)?.nom,
         loyerActuel: b.loyerActuel, impayes: b.impayes.map((m) => ({ mois: m.mois, reste: r2(m.du - m.recu) })),
         dettes: b.dettes.filter((d) => d.reste > 0), moisPayes: b.mois.filter((m) => m.statut === "paye").map((m) => ({ mois: m.mois, montant: m.du })),
-        dernierPaiement: b.dernierPaiement, indexation: b.indexation, relocation: b.relocation, procedure: (cfg.procedures || []).find((p) => p.locataire === b.nom && p.statut !== "terminée"),
+        dernierPaiement: b.dernierPaiement, indexation: b.indexation, prolongation: prolongation(b.bail), relocation: b.relocation, procedure: (cfg.procedures || []).find((p) => p.locataire === b.nom && p.statut !== "terminée"),
       }];
     })),
   };
