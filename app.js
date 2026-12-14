@@ -1,7 +1,7 @@
 // Application « Biens » : locataires, loyers, charges, biens et crédits.
 // Les données arrivent chiffrées depuis le PC (GitHub privé), sont déchiffrées ici avec le code secret,
 // et chaque modification est renvoyée chiffrée ; le PC l'applique à son prochain allumage (ou toutes les 30 min).
-import { calculer, decompte, appliquerChangement, eur, dateFr, nomMois, MOIS, ajoutJours, ajoutMois, joursEntre, aujourdhui, nouvelId, sansAccent, r2, regleCorrespond } from "./calcul.js";
+import { prolongation, calculer, decompte, appliquerChangement, eur, dateFr, nomMois, MOIS, ajoutJours, ajoutMois, joursEntre, aujourdhui, nouvelId, sansAccent, r2, regleCorrespond } from "./calcul.js";
 import { chiffrer, dechiffrer } from "./crypto.js";
 import { DepotGitHub, DepotLocal } from "./stockage.js";
 import { vueBureau, actionsBureau } from "./bureau.js";
@@ -355,7 +355,7 @@ function vueFiche() {
       <dt>Reconnu en banque par</dt><dd>« ${h(bl.cherche || sansAccent(b.nom))} »</dd>
     </dl>
     ${bl.statut ? `<p class="gris">${h(bl.statut)}</p>` : ""}
-    <div class="boutons"><button class="btn" data-a="modifierLoc">Modifier le bail</button>${!b.termine && bl.fin && !bl.prolonge && bl.renouveler !== false ? `<button class="btn" data-a="renouvAccepte">Renouvellement accepté</button>` : ""}${!b.termine && !bl.enregistre && (S.cfg.alertes?.enregistrement_depuis || "9") <= (bl.date_signature || bl.debut) ? `<button class="btn" data-a="bailEnregistre">Bail enregistré</button>` : ""}${!b.termine ? `<button class="btn" data-a="nouveauLoyer">Changer le loyer</button><button class="btn" data-a="departLoc">Départ du locataire</button>` : ""}</div>
+    <div class="boutons"><button class="btn" data-a="modifierLoc">Modifier le bail</button>${!b.termine && bl.fin && prolongation(bl).possible && bl.renouveler !== false ? `<button class="btn" data-a="renouvAccepte">Renouvellement accepté</button>` : ""}${!b.termine && !bl.enregistre && (S.cfg.alertes?.enregistrement_depuis || "9") <= (bl.date_signature || bl.debut) ? `<button class="btn" data-a="bailEnregistre">Bail enregistré</button>` : ""}${!b.termine ? `<button class="btn" data-a="nouveauLoyer">Changer le loyer</button><button class="btn" data-a="departLoc">Départ du locataire</button>` : ""}</div>
   </div>
   ${!b.termine ? `<div class="carte"><h3 style="margin-top:0">Courriers</h3><div class="boutons">
     <button class="btn" data-a="courrier" data-x="rappel">Rappel</button><button class="btn" data-a="courrier" data-x="demeure">Mise en demeure</button>
@@ -697,15 +697,15 @@ const ACTIONS = {
     });
   },
   renouvAccepte: () => { const nom = S.fiche, bl = S.cfg.baux[nom]; if (!bl?.fin) return;
-    const nf = new Date(Date.UTC(+bl.fin.slice(0, 4), +bl.fin.slice(5, 7) - 1 + 12, +bl.fin.slice(8, 10))).toISOString().slice(0, 10);
+    const pp = prolongation(bl); if (!pp.possible) return alert("Ce bail court ne peut plus être prolongé (2 prolongations ou 3 ans atteints) : il faut un bail de 9 ans."); const nf = pp.nouvelleFin;
     formulaire("Renouvellement accepté – " + nom, [
       { id: "date", label: "Date de son e-mail d'accord (garde cet e-mail)", type: "date", valeur: aujourdhui(), requis: true },
-      { id: "fin", label: "Nouvelle date de fin du bail (1 an de plus)", type: "date", valeur: nf, requis: true },
+      { id: "fin", label: "Nouvelle date de fin du bail (au plus tard le " + dateFr(pp.max) + ", limite des 3 ans)", type: "date", valeur: nf, requis: true },
     ], (v) => modifier([
       { action: "definir", chemin: ["baux", nom, "fin"], valeur: v.fin },
-      { action: "definir", chemin: ["baux", nom, "prolonge"], valeur: true },
+      { action: "definir", chemin: ["baux", nom, "prolongations"], valeur: pp.deja + 1 },
       { action: "definir", chemin: ["baux", nom, "renouvellement_accord"], valeur: v.date },
-      { action: "definir", chemin: ["baux", nom, "statut"], valeur: `Bail prolongé d'un an jusqu'au ${dateFr(v.fin)}, mêmes conditions (accord par e-mail du ${dateFr(v.date)}). Prolongation unique : à la prochaine fin, proposer un bail de 9 ans.` },
+      { action: "definir", chemin: ["baux", nom, "statut"], valeur: `Bail prolongé d'un an jusqu'au ${dateFr(v.fin)}, mêmes conditions (accord par e-mail du ${dateFr(v.date)}). Prolongation n° ${pp.deja + 1} sur 2 possibles (3 ans maximum au total).` },
     ], `Bail ${nom} prolongé jusqu'au ${dateFr(v.fin)}`)); },
   bailEnregistre: () => { const nom = S.fiche;
     formulaire("Bail enregistré", [{ id: "date", label: "Date de l'enregistrement (MyRent)", type: "date", valeur: aujourdhui(), requis: true }],
