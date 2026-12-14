@@ -20,8 +20,18 @@ export function bilanCharges(res) {
     const autres = {};
     for (const f of res.factures.filter((f) => f.bien === bien.id && f.date >= dd && f.date <= AUJ && !recup.has(f.poste) && RESSEMBLE_CHARGE.test(f.poste)))
       autres[f.poste] = r2((autres[f.poste] || 0) + f.montant);
+    // Provision versée à un tiers dont on connaît la répartition (ex. : mazout, eau, communs payés via le voisin) :
+    // sa part récupérable compte dans les frais réels (estimation tirée du dernier décompte), l'assurance reste au propriétaire.
+    const viaTiers = [];
+    for (const p of res.cfg.postes.filter((p) => p.repartition_annuelle?.bien === bien.id && autres[p.nom] != null)) {
+      const { bien: _b, source, ...parts } = p.repartition_annuelle;
+      const total = r2(Object.values(parts).reduce((a, b) => a + b, 0));
+      viaTiers.push({ poste: p.nom, verse: autres[p.nom], recuperable: total, parts, source });
+      delete autres[p.nom];
+    }
+    const reelTotal = r2(reel + viaTiers.reduce((a, v) => a + v.recuperable, 0));
     const aVerifier = Object.entries(autres).filter(([, t]) => t >= 200).map(([poste, total]) => ({ poste, total }));
-    out.push({ bien, dd, df: AUJ, reel, provisions, ecart: r2(provisions - reel), couverture: reel ? Math.round((provisions / reel) * 100) : null, aVerifier });
+    out.push({ bien, dd, df: AUJ, reel: reelTotal, reelFactures: reel, viaTiers, provisions, ecart: r2(provisions - reelTotal), couverture: reelTotal ? Math.round((provisions / reelTotal) * 100) : null, aVerifier });
   }
   return out;
 }
