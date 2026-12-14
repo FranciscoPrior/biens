@@ -355,7 +355,7 @@ function vueFiche() {
       <dt>Reconnu en banque par</dt><dd>« ${h(bl.cherche || sansAccent(b.nom))} »</dd>
     </dl>
     ${bl.statut ? `<p class="gris">${h(bl.statut)}</p>` : ""}
-    <div class="boutons"><button class="btn" data-a="modifierLoc">Modifier le bail</button>${!b.termine && !bl.enregistre && (S.cfg.alertes?.enregistrement_depuis || "9") <= (bl.date_signature || bl.debut) ? `<button class="btn" data-a="bailEnregistre">Bail enregistré</button>` : ""}${!b.termine ? `<button class="btn" data-a="nouveauLoyer">Changer le loyer</button><button class="btn" data-a="departLoc">Départ du locataire</button>` : ""}</div>
+    <div class="boutons"><button class="btn" data-a="modifierLoc">Modifier le bail</button>${!b.termine && bl.fin && !bl.prolonge && bl.renouveler !== false ? `<button class="btn" data-a="renouvAccepte">Renouvellement accepté</button>` : ""}${!b.termine && !bl.enregistre && (S.cfg.alertes?.enregistrement_depuis || "9") <= (bl.date_signature || bl.debut) ? `<button class="btn" data-a="bailEnregistre">Bail enregistré</button>` : ""}${!b.termine ? `<button class="btn" data-a="nouveauLoyer">Changer le loyer</button><button class="btn" data-a="departLoc">Départ du locataire</button>` : ""}</div>
   </div>
   ${!b.termine ? `<div class="carte"><h3 style="margin-top:0">Courriers</h3><div class="boutons">
     <button class="btn" data-a="courrier" data-x="rappel">Rappel</button><button class="btn" data-a="courrier" data-x="demeure">Mise en demeure</button>
@@ -696,6 +696,17 @@ const ACTIONS = {
       ], `Indexation ${nom} : ${eur(total)} dès ${v.depuis}`);
     });
   },
+  renouvAccepte: () => { const nom = S.fiche, bl = S.cfg.baux[nom]; if (!bl?.fin) return;
+    const nf = new Date(Date.UTC(+bl.fin.slice(0, 4), +bl.fin.slice(5, 7) - 1 + 12, +bl.fin.slice(8, 10))).toISOString().slice(0, 10);
+    formulaire("Renouvellement accepté – " + nom, [
+      { id: "date", label: "Date de son e-mail d'accord (garde cet e-mail)", type: "date", valeur: aujourdhui(), requis: true },
+      { id: "fin", label: "Nouvelle date de fin du bail (1 an de plus)", type: "date", valeur: nf, requis: true },
+    ], (v) => modifier([
+      { action: "definir", chemin: ["baux", nom, "fin"], valeur: v.fin },
+      { action: "definir", chemin: ["baux", nom, "prolonge"], valeur: true },
+      { action: "definir", chemin: ["baux", nom, "renouvellement_accord"], valeur: v.date },
+      { action: "definir", chemin: ["baux", nom, "statut"], valeur: `Bail prolongé d'un an jusqu'au ${dateFr(v.fin)}, mêmes conditions (accord par e-mail du ${dateFr(v.date)}). Prolongation unique : à la prochaine fin, proposer un bail de 9 ans.` },
+    ], `Bail ${nom} prolongé jusqu'au ${dateFr(v.fin)}`)); },
   bailEnregistre: () => { const nom = S.fiche;
     formulaire("Bail enregistré", [{ id: "date", label: "Date de l'enregistrement (MyRent)", type: "date", valeur: aujourdhui(), requis: true }],
       (v) => modifier([{ action: "definir", chemin: ["baux", nom, "enregistre"], valeur: v.date }], `Bail ${nom} enregistré`)); },
