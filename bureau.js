@@ -203,7 +203,7 @@ function cartePepite(b, cfg) {
   const avis = cfg?.avis_chasseur?.[String(b.id)]?.avis;
   const carte = carteBien(b);
   const boutons = `<div class="boutons" style="margin-top:6px"><button class="btn petit${avis === "oui" ? " principal" : ""}" data-a="avisPepite" data-x="${h(b.id)}|oui">${avis === "oui" ? "✓ " : ""}Intéressant</button> <button class="btn petit${avis === "non" ? " danger" : ""}" data-a="avisPepite" data-x="${h(b.id)}|non">${avis === "non" ? "✓ " : ""}Pas pour nous</button></div>`;
-  const urgent = b.urgent ? `<p class="petit" style="color:var(--rouge);font-weight:bold;margin:0 0 6px">🔴 URGENT${b.jours_fin != null ? ` : fin de l'enchère ${b.jours_fin === 0 ? "aujourd'hui" : "dans " + b.jours_fin + " jour(s)"}` : ` : score très élevé (${b.score})`}</p>` : "";
+  const urgent = b.urgent ? `<p class="petit" style="color:var(--rouge);font-weight:bold;margin:0 0 6px">🔴 URGENT${b.jours_fin != null ? ` : fin de l'enchère ${b.jours_fin === 0 ? "aujourd'hui" : "dans " + b.jours_fin + (b.jours_fin > 1 ? " jours" : " jour")}` : ` : score très élevé (${b.score})`}</p>` : "";
   return carte.replace('<div class="carte">', `<div class="carte"${b.urgent ? ' style="border:2px solid var(--rouge)"' : ""}>${urgent}`).replace(/<\/div>$/, `${boutons}</div>`);
 }
 function blocChasseur(c, cfg) {
