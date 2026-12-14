@@ -64,9 +64,17 @@ function rapportPatrimoine(S) {
   const lignes = R.biens.map((b) => [b.nom, b.valeur, b.capital, b.totalCredits, b.loue ? b.loyerAttendu : b.loyer_prevu ? `${eur(b.loyer_prevu)} (prévu)` : "–", r2(b.valeur - b.capital)]);
   let html = `<h1 style="font-size:16pt">Situation du patrimoine immobilier au ${dateFr(R.AUJ)}</h1><p>${h(S.cfg.bailleur.noms)}</p>`;
   html += tableau(["Bien", "Valeur estimée", "Reste dû", "Mensualités", "Loyers / mois", "Net"], lignes, ["Total", t.valeur, t.capital, t.credits, t.attendu, r2(t.valeur - t.capital)]);
-  html += `<h2 style="font-size:13pt">Crédits</h2>` + tableau(["Bien – crédit", "Mensualité", "Reste dû", "Fin"],
-    R.biens.flatMap((b) => b.credits.map((c) => [`${b.nom} – ${c.nom}`, c.mensuel, c.capital_restant || 0, c.fin || "–"])));
-  html += `<p>Cash-flow mensuel des biens loués (loyers – crédits – charges estimées) : <b>${eur(t.cashflowLocatif)}</b>. Arriérés de loyers : ${eur(t.arriere)}.</p>`;
+  // Pour la banque : tout est déclaré (prêt familial compris), avec taux, mensualité pleine après différé et origine du reste dû
+  const credits = R.biens.flatMap((b) => b.credits.map((c) => ({ b, c })));
+  html += `<h2 style="font-size:13pt">Crédits</h2>` + tableau(["Bien – crédit", "Montant emprunté", "Taux", "Mensualité", "Reste dû", "Fin"],
+    credits.map(({ b, c }) => [`${b.nom} – ${c.nom}${c.enDiffere ? ` (différé jusqu'au ${dateFr(c.interets_seuls_jusquau)})` : ""}`, c.montant_initial || "–",
+      c.sans_interet ? "sans intérêt" : c.taux != null && c.taux !== "" ? String(c.taux).replace(".", ",") + " %" : "–",
+      c.enDiffere && c.mensualite_pleine ? `${eur(c.mensuel || c.mensualite)} puis ${eur(c.mensualite_pleine)}` : c.mensuel || c.mensualite,
+      c.capital_restant || 0, /^\d{4}-\d{2}/.test(c.fin || "") ? c.fin.slice(5, 7) + "/" + c.fin.slice(0, 4) : c.fin || "–"]), ["Total", "", "", t.credits, t.capital, ""]);
+  const estimes = credits.filter(({ c }) => c.capitalEstime);
+  if (estimes.length) html += `<p style="font-size:9pt">Reste dû : dernier relevé de la banque, diminué du capital des mensualités prélevées depuis (estimation au ${dateFr(R.AUJ)}). Capital remboursé chaque mois : environ ${eur(Math.round(t.principalMois || 0))}.</p>`;
+  const cfLoues = R.biens.filter((b) => b.loue).reduce((x, b) => x + (b.cashflow || 0), 0), enTravaux = R.biens.filter((b) => !b.loue && b.loyer_prevu);
+  html += `<p>Cash-flow mensuel des biens loués (loyers – crédits – charges estimées) : <b>${eur(cfLoues)}</b>${enTravaux.length ? ` ; ${eur(t.cashflowLocatif)} en comptant les crédits du bien en rénovation (${enTravaux.map((b) => h(b.nom)).join(", ")}), pas encore loué` : ""}. Arriérés de loyers : ${eur(t.arriere)}.</p>`;
   return html + pied(S);
 }
 
