@@ -3,6 +3,7 @@
 // Aucune donnée dans ce fichier.
 import { prolongation, eur, dateFr, joursEntre } from "./calcul.js";
 import { capacite, avisAchat , abonnements } from "./comptable.js";
+import { bilanCharges } from "./charges.js";
 
 const h = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const ICO = {
@@ -63,6 +64,11 @@ export function societe(S) {
   const finissants = S.res.baux.filter((b) => !b.termine && b.bail.fin && b.relocation?.gain > 0 && b.bail.fin >= AUJ && joursEntre(AUJ, b.bail.fin) <= Math.max(S.cfg.alertes?.jours_avant_fin_bail || 120, 136));
   const partants = finissants.filter((b) => b.bail.renouveler === false || b.bail.conge_envoye || b.bail.conge_locataire);
   if (partants.length) dit("location", "directeur", `Au changement de locataire, je remettrai le loyer à l'indice : ${partants.map((b) => `${b.bail.chambre} ${eur(b.relocation.base)} → ${eur(b.relocation.loyer)} (fin du bail le ${dateFr(b.bail.fin)})`).join(" ; ")}. Soit ${eur(partants.reduce((t, b) => t + b.relocation.gain, 0) * 12)} de plus par an.`);
+  for (const c of bilanCharges(S.res)) {
+    const nomB = c.bien.nom.split(" – ")[0], autres = c.aVerifier.map((x) => `« ${x.poste} » (${eur(x.total)})`).join(" et ");
+    if (c.couverture != null && (c.couverture > 120 || c.couverture < 90))
+      dit("comptable", "directeur", `${nomB}, charges sur 12 mois : ${eur(c.provisions)} de provisions dues pour ${eur(c.reel)} de frais récupérables relevés (${c.couverture} %). ${c.couverture > 120 ? "Les provisions dépassent les frais" : "Les provisions ne couvrent pas les frais"}${autres ? ` ; mais tu paies aussi ${autres}, qui ne sont pas refacturés : s'ils concernent les locataires (chauffage, eau, communs), il faut les classer en charges récupérables avant le décompte` : c.couverture > 120 ? " : prévoir un remboursement aux locataires au décompte, ou baisser la provision des prochains baux" : " : prévoir une régularisation, ou augmenter la provision des prochains baux"}.`, "orange");
+  }
   for (const a of abonnements(S.res).filter((a) => a.hausse))
     if (a.parLocataires) dit("comptable", "directeur", `${a.nom.split(" – ")[0]}, ${a.poste.toLowerCase()} (${a.fournisseur}) : +${Math.round(a.evol6 * 100)} % sur les 6 derniers mois. C'est payé par les locataires (${a.parLocataires}) : au prochain décompte de charges, je vérifierai que leurs provisions couvrent la hausse.`);
     else dit("comptable", "directeur", `${a.nom.split(" – ")[0]}, ${a.poste.toLowerCase()} (${a.fournisseur}) : +${Math.round(a.evol6 * 100)} % sur les 6 derniers mois par rapport à l'an passé (${eur(a.recent)} sur 12 mois). À faire : ${a.conseil}.`, "orange");
@@ -90,6 +96,10 @@ export function societe(S) {
 
   // --- Archiviste ---
   const ar = E.archiviste;
+  if (ar?.dossiers?.locataires?.length) {
+    const inc = ar.dossiers.locataires.filter((d) => d.manque > 0).sort((a, b) => (b.manque / b.total) - (a.manque / a.total));
+    if (inc.length) dit("archiviste", "secretaire", `Dossiers de locataires incomplets : ${inc.map((d) => `${d.nom} ${d.total - d.manque}/${d.total}`).join(", ")}. Il manque surtout les attestations d assurance incendie des locataires : lettre « Demande de documents » prête dans chaque fiche.`, inc.some((d) => d.total - d.manque <= 1) ? "orange" : "");
+  }
   if (ar && ar.date) {
     for (const t of ar.urgents || []) dit("archiviste", "secretaire", t, "orange");
     if (!ar.urgents?.length) dit("archiviste", "directeur", `Contrôle du ${dateFr(ar.date)} : ${ar.fichiers} fichiers, rien d'urgent${ar.bleu ? `, ${ar.bleu} petits points de rangement` : ""}.`);
