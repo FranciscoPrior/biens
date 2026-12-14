@@ -2,7 +2,7 @@
 // Les échanges sont produits chaque fois à partir des données (règles), pas inventés.
 // Aucune donnée dans ce fichier.
 import { prolongation, eur, dateFr, joursEntre, nomMois, ajoutJours } from "./calcul.js";
-import { capacite, avisAchat, abonnements, progression } from "./comptable.js";
+import { capacite, avisAchat, abonnements, progression, depensesAVenir } from "./comptable.js";
 import { bilanCharges, controlePrecompte } from "./charges.js";
 
 const h = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -55,17 +55,7 @@ export function societe(S) {
     else if (cred) dit("comptable", "directeur", `${apres1er - cred < 500 ? "Trésorerie juste" : "Trésorerie correcte"} : ${reste ? `il reste ${eur(Math.round(reste))} de crédits à prélever ce mois-ci, couverts` : "les crédits de ce mois sont payés"} ; début du mois prochain, comptes + loyers sûrs (${eur(Math.round(apres1er))}${douteux ? `, sans les ${eur(douteux)} d’un locataire en retard` : ""}) couvrent les ${eur(Math.round(cred))} de crédits${apres1er - cred < 500 ? `, mais il ne restera qu’environ ${eur(Math.round(apres1er - cred))} pour les factures (charges, énergie) : marge faible` : ""}.`, apres1er - cred < 500 ? "orange" : "");
     // Grosses dépenses déjà annoncées (appels de fonds, factures à payer) dans les 6 mois : sont-elles couvertes par l'épargne ?
     {
-      const fin6 = ajoutJours(AUJ, 183), vus = new Map();
-      for (const e of S.cfg.evenements || []) {
-        if (e.fait || !e.rappel || e.rappel < AUJ || e.rappel > fin6 || !/payer|appel de fonds/i.test(e.texte || "")) continue;
-        const m = String(e.texte).match(/(\d{1,3}(?:[ .\u202f\u00a0]\d{3})*(?:,\d{2})?)\s*€/); if (!m) continue;
-        const montant = +m[1].replace(/[ .\u202f\u00a0]/g, "").replace(",", "."); if (montant < 1000) continue;
-        const dt = (String(e.texte).match(/payer (?:le |avant le )?(\d{2})\/(\d{2})\/(\d{4})/) || []), quand = dt[3] ? `${dt[3]}-${dt[2]}-${dt[1]}` : e.rappel;
-        const af = String(e.texte).match(/appel de fonds(?: [a-zà-ü]+)?/i), nb = (S.cfg.biens.find((b) => b.id === e.bien) || {}).nom;
-        const quoi = (af ? af[0].trim() : String(e.texte).split(/ : |\(/)[0].trim()) + (nb ? ", " + nb.split(" – ")[0] : "");
-        if (!vus.has(montant) || vus.get(montant).quand > quand) vus.set(montant, { montant, quand, quoi });
-      }
-      const L = [...vus.values()].sort((x, y) => x.quand.localeCompare(y.quand)), tot = L.reduce((t, x) => t + x.montant, 0);
+      const L = depensesAVenir(S.cfg, AUJ), tot = L.reduce((t, x) => t + x.montant, 0);
       if (L.length) {
         const ep = cap.epargne || 0, apres = ep - tot;
         dit("comptable", "directeur", `À prévoir d'ici 6 mois : ${L.map((x) => `${eur(x.montant)} (${x.quoi}, le ${dateFr(x.quand)})`).join(" ; ")}. ` +
