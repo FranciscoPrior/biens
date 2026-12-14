@@ -199,7 +199,7 @@ export function societe(S) {
     if (textesPanne.length) dit("chasseur", "directeur", textesPanne.join(" "), "orange");
     for (const p of [...(ch.pepites || [])].sort((x, y) => (y.urgent ? 1 : 0) - (x.urgent ? 1 : 0)).slice(0, 6)) {
       const fin = p.fin_enchere ? ` Fin de l'enchère : ${dateFr(p.fin_enchere.slice(0, 10))}${p.fin_enchere.length > 10 ? " à " + p.fin_enchere.slice(11, 16) : ""}.` : "";
-      dit("chasseur", "directeur", `${p.urgent ? "URGENT – " : ""}Pépite (score ${p.score}) : ${p.raison} Source : ${[...new Set((p.sources || [{ nom: p.source }]).map((x) => x.nom))].join(" + ")}.${fin}`, p.urgent ? "rouge" : "vert");
+      dit("chasseur", "directeur", `${p.urgent ? "URGENT – " : ""}Pépite (score ${p.score}) : ${p.raison} Source : ${[...new Set((p.sources || [{ nom: p.source }]).map((x) => x.nom))].join(" + ")}.${fin}${(() => { const act = Math.max(p.enchere_actuelle || 0, p.prix || 0); return p.prix_max && act > p.prix_max ? ` Déjà au-dessus du prix qui donne 10 % (${eur(act)}${p.enchere_actuelle ? " en enchère" : ""} pour ${eur(p.prix_max)}) : hors de nos critères à ce prix.` : p.enchere_actuelle ? ` Enchère actuelle : ${eur(p.enchere_actuelle)}.` : ""; })()}`, p.urgent ? "rouge" : "vert");
     }
     if ((ch.pepites || []).length) dit("directeur", "chasseur", `Bien noté. Les faits viennent des annonces, le reste est ton estimation : on vérifie sur place avant toute offre.`);
     const baisses = [...(ch.go || []), ...(ch.surveiller || [])].filter((b) => b.baisse);
