@@ -359,7 +359,7 @@ function vueFiche() {
   </div>
   ${!b.termine ? `<div class="carte"><h3 style="margin-top:0">Courriers</h3><div class="boutons">
     <button class="btn" data-a="courrier" data-x="rappel">Rappel</button><button class="btn" data-a="courrier" data-x="demeure">Mise en demeure</button>
-    <button class="btn" data-a="courrier" data-x="quittance">Quittance</button><button class="btn" data-a="courrier" data-x="decompte">Décompte de charges</button>${bl.fin && bl.renouveler !== false ? `<button class="btn" data-a="courrier" data-x="renouvellement">Renouvellement</button>` : ""}${S.cfg.alertes?.indexer_locataires_en_place ? `<button class="btn" data-a="courrier" data-x="indexation">Indexation</button>` : ""}</div>
+    <button class="btn" data-a="courrier" data-x="quittance">Quittance</button><button class="btn" data-a="courrier" data-x="decompte">Décompte de charges</button><button class="btn" data-a="courrier" data-x="documents">Demande de documents</button>${bl.fin && bl.renouveler !== false ? `<button class="btn" data-a="courrier" data-x="renouvellement">Renouvellement</button>` : ""}${S.cfg.alertes?.indexer_locataires_en_place ? `<button class="btn" data-a="courrier" data-x="indexation">Indexation</button>` : ""}</div>
     ${b.relocation && b.relocation.gain > 0 ? `<p class="gris petit" style="margin-top:8px">Pas d'indexation pendant ce bail. Pour le prochain locataire de cette chambre : <b>${eur(b.relocation.loyer)}</b> hors charges (${eur(b.relocation.base)} remis à l'indice de ${nomMois(b.relocation.dernier)}).</p>` : ""}
     ${S.cfg.alertes?.indexer_locataires_en_place && b.indexation && b.indexation.loyer && !b.indexation.dejaFait && b.indexation.gain > 0 ? `<p class="gris petit" style="margin-top:8px">Indexation possible depuis l'anniversaire du ${dateFr(b.indexation.anniv)} : ${eur(b.indexation.base)} → <b>${eur(b.indexation.loyer)}</b> (+${eur(b.indexation.gain)}/mois). Une fois la lettre envoyée : <button class="btn petit" data-a="appliquerIndexation">Indexation envoyée</button></p>` : ""}</div>` : ""}
   ${b.mois.length ? `<div class="carte"><h3 style="margin-top:0">Loyers mois par mois</h3>${grilleMois(b, 24)}
@@ -600,9 +600,9 @@ function noterEvenement(locataire, type, texte) {
 }
 window.apresCourrier = (type, nom, details) => {
   const ev = { action: "ajouter", chemin: ["evenements"], valeur: { id: nouvelId(), date: aujourdhui(), locataire: nom, type: "Courrier", texte: `${type} préparé${details ? " (" + details + ")" : ""}` } };
-  const m = type === "Proposition de renouvellement" && /avant le (\d\d)\/(\d\d)\/(\d{4})/.exec(details || "");
+  const m = (type === "Proposition de renouvellement" || type === "Demande de documents") && /avant le (\d\d)\/(\d\d)\/(\d{4})/.exec(details || "");
   // La secrétaire suit la réponse du locataire (par e-mail) et relance à la date demandée
-  const suivi = m ? [{ action: "ajouter", chemin: ["suivis"], valeur: { id: nouvelId(), a: nom, objet: "Renouvellement du bail – réponse par e-mail", date_envoi: aujourdhui(), relance: `${m[3]}-${m[2]}-${m[1]}`, statut: "attente" } }] : [];
+  const suivi = m ? [{ action: "ajouter", chemin: ["suivis"], valeur: { id: nouvelId(), a: nom, objet: type === "Demande de documents" ? "Documents demandés – réponse par e-mail" : "Renouvellement du bail – réponse par e-mail", date_envoi: aujourdhui(), relance: `${m[3]}-${m[2]}-${m[1]}`, statut: "attente" } }] : [];
   modifier([ev, ...suivi], `Courrier ${nom || ""}`);
 };
 window.ouvrirDecompteAppli = (nom) => { const bien = bienDeChambre(S.cfg.baux[nom]?.chambre); S.filtreCharges = bien?.id; aller("charges"); ACTIONS.preparerDecompte(); };
