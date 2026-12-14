@@ -598,7 +598,13 @@ function vueReglages() {
 function noterEvenement(locataire, type, texte) {
   modifier([{ action: "ajouter", chemin: ["evenements"], valeur: { id: nouvelId(), date: aujourdhui(), locataire, type, texte } }], `${type} ${locataire || ""}`);
 }
-window.apresCourrier = (type, nom, details) => noterEvenement(nom, "Courrier", `${type} préparé${details ? " (" + details + ")" : ""}`);
+window.apresCourrier = (type, nom, details) => {
+  const ev = { action: "ajouter", chemin: ["evenements"], valeur: { id: nouvelId(), date: aujourdhui(), locataire: nom, type: "Courrier", texte: `${type} préparé${details ? " (" + details + ")" : ""}` } };
+  const m = type === "Proposition de renouvellement" && /avant le (\d\d)\/(\d\d)\/(\d{4})/.exec(details || "");
+  // La secrétaire suit la réponse du locataire (par e-mail) et relance à la date demandée
+  const suivi = m ? [{ action: "ajouter", chemin: ["suivis"], valeur: { id: nouvelId(), a: nom, objet: "Renouvellement du bail – réponse par e-mail", date_envoi: aujourdhui(), relance: `${m[3]}-${m[2]}-${m[1]}`, statut: "attente" } }] : [];
+  modifier([ev, ...suivi], `Courrier ${nom || ""}`);
+};
 window.ouvrirDecompteAppli = (nom) => { const bien = bienDeChambre(S.cfg.baux[nom]?.chambre); S.filtreCharges = bien?.id; aller("charges"); ACTIONS.preparerDecompte(); };
 
 function champsBail(bl = {}, nouveau = false, chambre) {
