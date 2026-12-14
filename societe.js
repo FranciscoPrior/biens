@@ -160,12 +160,19 @@ export function societe(S) {
     if (baisses.length) dit("chasseur", "directeur", `Baisse de prix : ${baisses.slice(0, 3).map((b) => `${b.ville} ${eur(b.prix)} (−${b.baisse.pct} %, ${String(b.rendement).replace(".", ",")} % estimé)`).join(" ; ")}. Un vendeur qui baisse est souvent prêt à négocier.`, "orange");
     const vp = [...(ch.go || []), ...(ch.surveiller || [])].filter((b) => b.vente_publique);
     if (vp.length) dit("chasseur", "directeur", `Vente publique (enchères) : ${vp.slice(0, 3).map((b) => `${b.ville} mise à prix ${eur(b.prix)}`).join(" ; ")}. Vérifier la date et les conditions de vente avant de miser.`);
+    // Le chasseur présente les biens à 10 % ; le comptable répond une fois pour tous ceux qu'on ne peut pas suivre (raisons communes), et en détail pour les autres.
+    const refus = [];
     for (const b of go) {
       const v = avisAchat(cap, b); avis[b.id] = v;
-      dit("chasseur", "comptable", `${b.ville} : ${b.titre || "bien"} à ${eur(b.prix)}, rendement estimé ${String(b.rendement).replace(".", ",")} %, budget tout compris ~${eur(v.budget)}. On peut se positionner ?`);
-      dit("comptable", "chasseur", v.ok
-        ? `Oui, c'est dans nos moyens${v.cfNouveau != null ? ` (cash-flow estimé ${eur(v.cfNouveau)}/mois)` : ""}. Je préviens le directeur.`
-        : `Pas maintenant : ${v.raisons.join(" ")}`, v.ok ? "vert" : "");
+      if (v.ok) {
+        dit("chasseur", "comptable", `${b.ville} : ${b.titre || "bien"} à ${eur(b.prix)}, rendement estimé ${String(b.rendement).replace(".", ",")} %, budget tout compris ~${eur(v.budget)}. On peut se positionner ?`);
+        dit("comptable", "chasseur", `Oui, c'est dans nos moyens${v.cfNouveau != null ? ` (cash-flow estimé ${eur(v.cfNouveau)}/mois)` : ""}. Je préviens le directeur.`, "vert");
+      } else refus.push({ b, v });
+    }
+    if (refus.length) {
+      const communes = refus[0].v.raisons.filter((r) => refus.every((x) => x.v.raisons.includes(r)));
+      dit("chasseur", "comptable", `${refus.length} bien(s) à 10 % ou plus : ${refus.map(({ b, v }) => `${b.ville} ${eur(b.prix)} (${String(b.rendement).replace(".", ",")} %, ~${eur(v.budget)} tout compris)`).join(" ; ")}. On peut se positionner ?`);
+      dit("comptable", "chasseur", `Pas maintenant${communes.length ? ` : ${communes.join(" ")}` : ""}${refus.some(({ v }) => v.raisons.length > communes.length) ? ` En plus : ${refus.filter(({ v }) => v.raisons.length > communes.length).map(({ b, v }) => `${b.ville} – ${v.raisons.filter((r) => !communes.includes(r)).join(" ").replace(/\.$/, "")}`).join(" ; ")}.` : ""}`);
     }
   }
 
