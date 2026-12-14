@@ -16,12 +16,16 @@ const ICO = {
 };
 const NOMS = { directeur: "Directeur", comptable: "Comptable", secretaire: "Secrétaire", archiviste: "Archiviste", chasseur: "Chasseur", location: "Agent de location", patron: "toi" };
 const icone = (a) => `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${ICO[a]}</svg>`;
+// Peaufinage du texte : « 474,00 € » → « 474 € » (les centimes restent quand il y en a)
+const poli = (t) => String(t).replace(/(\d),00(?=\s*€)/g, "$1");
+// Pluriel propre : pl(1, "réponse") → « 1 réponse », pl(3, "réponse") → « 3 réponses »
+const pl = (n, un, plusieurs) => `${n} ${n > 1 ? plusieurs || un.split(" ").map((m) => m + "s").join(" ") : un}`;
 
 export function societe(S) {
   const R = S.res, E = S.base, AUJ = R.AUJ;
   const cap = capacite(R, E);
   const msgs = [];
-  const dit = (de, a, texte, niveau = "") => msgs.push({ de, a, texte, niveau });
+  const dit = (de, a, texte, niveau = "") => msgs.push({ de, a, texte: poli(texte), niveau });
 
   // --- Comptable ---
   const m = cap.maintenant, ap = cap.apres;
@@ -57,17 +61,23 @@ export function societe(S) {
       const hausse = R.biens.flatMap((b) => b.credits || []).reduce((t, c) => t + (c.mensualite_pleine > (c.mensualite || 0) ? c.mensualite_pleine - (c.mensualite || 0) : 0), 0);
       dit("comptable", "directeur", `Cash-flow des biens loués : ${cf >= 0 ? "+" : ""}${eur(Math.round(cf))}/mois après crédits et charges.` + (prep.length ? ` Quand ${prep.map((b) => b.nom.split(" – ")[0]).join(" et ")} sera loué au loyer visé, il passera à ${futur >= 0 ? "+" : ""}${eur(Math.round(futur))}/mois.` + (hausse > 0 ? ` Attention : à la fin des différés de crédit, les mensualités augmenteront d'environ ${eur(Math.round(hausse))}/mois, soit ${futur - hausse >= 0 ? "+" : ""}${eur(Math.round(futur - hausse))}/mois quand les crédits seront en remboursement complet.` : "") : ""), cf >= 0 ? "" : "orange");
     }
+    if (R.total.principalMois > 0) {
+      const surLoues = R.biens.filter((b) => b.loue).reduce((t, b) => t + (b.principalMois || 0), 0);
+      dit("comptable", "directeur", `Patrimoine : chaque mois, environ ${eur(Math.round(R.total.principalMois))} de crédits sont remboursés en capital${surLoues ? ` (dont ${eur(Math.round(surLoues))} sur les biens loués)` : ""}. À valeur des biens égale, ton patrimoine net grandit donc d'environ ${eur(Math.round(R.total.principalMois * 12 / 100) * 100)} par an. Détail dans Biens → Faire progresser le patrimoine.`);
+    }
   }
 
   // --- Secrétaire ---
   const rappels = (S.cfg.evenements || []).filter((e) => e.rappel && !e.fait).sort((a, b) => a.rappel.localeCompare(b.rappel));
   for (const b of R.baux.filter((x) => !x.termine && x.totalDu > 0)) {
     const r = rappels.find((e) => e.locataire === b.nom);
-    dit("secretaire", "comptable", r ? `Prévu le ${dateFr(r.rappel)} : ${r.texte}` : `Rien de prévu pour ${b.nom} : je propose un rappel de loyer (à te faire valider).`);
+    const jr = r ? joursEntre(AUJ, r.rappel) : null, quandR = r ? (jr < 0 ? `le ${dateFr(r.rappel)} (en retard)` : jr === 0 ? "aujourd'hui" : jr === 1 ? `demain (${dateFr(r.rappel)})` : `le ${dateFr(r.rappel)}`) : "";
+    dit("secretaire", "comptable", r ? `Prévu ${quandR} pour ${b.nom} : ${r.texte.replace(/^Décidé le [^:]+:\s*/i, "")}` : `Rien de prévu pour ${b.nom} : je propose un rappel de loyer (à te faire valider).`);
   }
   const attenteS = (S.cfg.suivis || []).filter((x) => x.statut === "attente");
   const enRetard = attenteS.filter((x) => x.relance && x.relance <= AUJ);
-  if (attenteS.length) dit("secretaire", "directeur", `J'attends ${attenteS.length} réponse(s)${enRetard.length ? `, dont ${enRetard.length} à relancer : ${enRetard.map((x) => x.a).join(", ")}` : `. Prochaine relance : ${attenteS.filter((x) => x.relance).sort((a, b) => a.relance.localeCompare(b.relance))[0]?.a || "–"} le ${dateFr(attenteS.filter((x) => x.relance).sort((a, b) => a.relance.localeCompare(b.relance))[0]?.relance || AUJ)}`}.`, enRetard.length ? "orange" : "");
+  if (attenteS.length) { const tri = [...attenteS].sort((a, b) => (a.relance || "9").localeCompare(b.relance || "9"));
+    dit("secretaire", "directeur", `J'attends ${pl(attenteS.length, "réponse")} : ${tri.map((x) => `${x.a.split(" (")[0]} – ${(x.objet || "").split(" (")[0].split(" + ")[0]}${x.relance ? (x.relance <= AUJ ? ` (relance en retard depuis le ${dateFr(x.relance)})` : ` (relance le ${dateFr(x.relance)})`) : ""}`).join(" ; ")}.`, enRetard.length ? "orange" : ""); }
   const proches = rappels.filter((e) => joursEntre(AUJ, e.rappel) <= 7);
   const idx = S.res.baux.filter((b) => !b.termine && b.indexation && b.indexation.loyer && !b.indexation.dejaFait && b.indexation.gain > 0);
   if (idx.length && S.cfg.alertes?.indexer_locataires_en_place) dit("secretaire", "comptable", `Indexation à envoyer : ${idx.map((b) => `${b.nom} +${eur(b.indexation.gain)}/mois`).join(", ")}, soit ${eur(idx.reduce((t, b) => t + b.indexation.gain, 0) * 12)} de plus par an. La lettre est prête (Bureau → Courriers → Indexation).`, "orange");
@@ -76,14 +86,14 @@ export function societe(S) {
   if (partants.length) dit("location", "directeur", `Au changement de locataire, je remettrai le loyer à l'indice : ${partants.map((b) => `${b.bail.chambre} ${eur(b.relocation.base)} → ${eur(b.relocation.loyer)} (fin du bail le ${dateFr(b.bail.fin)})`).join(" ; ")}. Soit ${eur(partants.reduce((t, b) => t + b.relocation.gain, 0) * 12)} de plus par an.`);
   for (const c of bilanCharges(S.res)) {
     const nomB = c.bien.nom.split(" – ")[0], autres = c.aVerifier.map((x) => `« ${x.poste} » (${eur(x.total)})`).join(" et ");
-    const tiers = c.viaTiers.map((v) => `dont ${eur(v.recuperable)} de « ${v.poste} » (mazout, eau, communs, d'après le dernier décompte ; l'assurance reste à ta charge)`).join(", ");
+    const tiers = c.viaTiers.map((v) => `dont ${eur(Math.round(v.recuperable))} payés via « ${v.poste} » (part mazout, eau et communs du dernier décompte ; l'assurance reste à ta charge)`).join(", ");
     if (tiers && c.couverture != null && c.couverture >= 90 && c.couverture <= 120)
-      dit("comptable", "directeur", `${nomB}, charges sur 12 mois : ${eur(c.provisions)} de provisions dues pour environ ${eur(c.reel)} de frais récupérables (${tiers}). Couverture ${c.couverture} % : les provisions suffisent.${autres ? ` À vérifier : ${autres}.` : ""} Au décompte, encoder poste par poste le décompte annuel réel reçu pour cette provision.`);
+      dit("comptable", "directeur", `${nomB}, charges sur 12 mois : ${eur(c.provisions)} de provisions dues pour environ ${eur(Math.round(c.reel))} de frais récupérables, ${tiers}. Couverture : ${c.couverture} %, les provisions suffisent.${autres ? ` À vérifier : ${autres}.` : ""} Au décompte, encoder poste par poste le décompte annuel réel reçu pour cette provision.`);
     else if (c.couverture != null && (c.couverture > 120 || c.couverture < 90)) {
       const nb = Math.max(1, (c.bien.chambres || []).length), conseil = Math.ceil(c.reel / 12 / nb / 5) * 5;
-      dit("comptable", "directeur", `${nomB}, charges sur 12 mois : ${eur(c.provisions)} de provisions dues pour environ ${eur(c.reel)} de frais récupérables${tiers ? " (" + tiers + ")" : ""}, soit ${c.couverture} %. ` +
-        (c.couverture < 90 ? `Les provisions ne couvrent pas les frais : au décompte, il faudra réclamer environ ${eur(-c.ecart)} au total (≈ ${eur(-c.ecart / nb)} par chambre sur un an). Pour les prochains baux, une provision d'environ ${eur(conseil)} par chambre couvrirait les frais.`
-          : `Les provisions dépassent les frais : prévoir un remboursement d'environ ${eur(c.ecart)} au décompte, ou une provision d'environ ${eur(conseil)} par chambre pour les prochains baux.`) +
+      dit("comptable", "directeur", `${nomB}, charges sur 12 mois : ${eur(c.provisions)} de provisions dues pour environ ${eur(Math.round(c.reel))} de frais récupérables${tiers ? ", " + tiers : ""}. Couverture : ${c.couverture} %. ` +
+        (c.couverture < 90 ? `Les provisions ne couvrent pas les frais : au décompte, il faudra réclamer environ ${eur(Math.round(-c.ecart))} au total (≈ ${eur(Math.round(-c.ecart / nb))} par chambre sur un an). Pour les prochains baux, une provision d'environ ${eur(conseil)} par chambre couvrirait les frais.`
+          : `Les provisions dépassent les frais : prévoir un remboursement d'environ ${eur(Math.round(c.ecart))} au décompte, ou une provision d'environ ${eur(conseil)} par chambre pour les prochains baux.`) +
         (autres ? ` À vérifier : ${autres} (déjà refacturé au décompte précédent ?).` : "") + (tiers ? " Au décompte, encoder poste par poste le décompte annuel réel reçu pour cette provision." : ""), "orange");
     }
   }
@@ -97,7 +107,8 @@ export function societe(S) {
     const suite = (p.etapes || []).find((e) => !e.fait), b = S.res.baux.find((x) => x.nom === p.locataire);
     const jA = p.audience ? joursEntre(AUJ, p.audience) : null;
     if (jA != null && jA >= 0 && jA <= 7) dit("secretaire", "directeur", `Audience ${p.type} pour ${p.locataire} le ${dateFr(p.audience)} : imprimer le décompte à jour (${eur((b?.arriere || 0) + (b?.dettesDues || 0))}) et emporter les originaux des pièces.`, "rouge");
-    else if (suite) dit("secretaire", "directeur", `Procédure ${p.locataire} : prochaine étape « ${suite.libelle} »${suite.quand ? " (" + suite.quand + ")" : ""}.${b?.arriere ? ` Dû aujourd'hui : ${eur(b.arriere + (b.dettesDues || 0))}.` : ""}`, p.statut === "en attente" ? "" : "orange");
+    else if (suite) { const memeJour = suite.quand ? (p.etapes || []).filter((e) => !e.fait && e.quand === suite.quand) : [suite];
+      dit("secretaire", "directeur", `Procédure ${p.locataire} : ${memeJour.length > 1 ? `à faire le ${suite.quand} : ${memeJour.map((e, i) => `${i + 1}) ${e.libelle.split(" (")[0]}`).join(" ; ")}` : `prochaine étape « ${suite.libelle} »${suite.quand ? " (" + suite.quand + ")" : ""}`}.${b?.arriere ? ` Dû aujourd'hui : ${eur(b.arriere + (b.dettesDues || 0))}.` : ""}`, p.statut === "en attente" ? "" : "orange"); }
   }
   for (const c of chambresARelouer(S)) {
     if (c.sansRenom && c.bail?.renouveler !== false) {
@@ -107,13 +118,17 @@ export function societe(S) {
       continue;
     }
     if (c.sansRenom) { const lim = new Date(Date.parse(c.bail.fin) - 99 * 864e5).toISOString().slice(0, 10);
-      dit("location", "directeur", `Renom de ${c.nom} pas encore envoyé : à poster en recommandé au plus tard le ${dateFr(lim)} (il doit arriver 3 mois avant la fin du bail, le ${dateFr(c.bail.fin)}). Sans renom, le bail continue et la chambre ne se libère pas.`, AUJ >= new Date(Date.parse(lim) - 14 * 864e5).toISOString().slice(0, 10) ? "rouge" : "orange"); }
+      const pr = (S.cfg.procedures || []).find((p) => p.locataire === c.locataire && p.statut !== "terminée"), st = pr && (pr.etapes || []).find((e) => e.id === "conge" && !e.fait);
+      dit("location", "directeur", st
+        ? `Renom de ${c.nom} : prévu${st.quand ? " le " + st.quand : ""} avec la procédure, en recommandé (garder la preuve de dépôt). Dernier délai pour qu'il arrive 3 mois avant la fin du bail (${dateFr(c.bail.fin)}) : le ${dateFr(lim)}. Sans renom, le bail continue et la chambre ne se libère pas.`
+        : `Renom de ${c.nom} pas encore envoyé : à poster en recommandé au plus tard le ${dateFr(lim)} (il doit arriver 3 mois avant la fin du bail, le ${dateFr(c.bail.fin)}). Sans renom, le bail continue et la chambre ne se libère pas.`, AUJ >= new Date(Date.parse(lim) - 14 * 864e5).toISOString().slice(0, 10) ? "rouge" : "orange"); }
     const j = c.libre ? 0 : joursEntre(AUJ, c.libreLe), ok = (c.R.candidats || []).some((x) => x.statut === "Retenu");
     if (ok) continue;
     if (j <= 60) dit("location", "directeur", `${c.nom} ${c.libre ? "est libre" : `se libère le ${dateFr(c.libreLe)}`} : il faut publier l'annonce maintenant (${eur(c.loyer)} + charges). Le texte est prêt dans Société → Chambres à relouer.`, "orange");
     else if (j <= 120) dit("location", "directeur", `${c.nom} se libère le ${dateFr(c.libreLe)}. Je publierai l'annonce vers le ${dateFr(new Date(Date.parse(c.libreLe) - 60 * 864e5).toISOString().slice(0, 10))}, à ${eur(c.loyer)} + charges.`);
   }
-  if (proches.length) dit("secretaire", "directeur", `${proches.length} rappel(s) cette semaine : ${proches.map((e) => `${dateFr(e.rappel)} (${e.locataire || e.type || "note"})`).join(" ; ")}.`);
+  const dejaDits = new Set(R.baux.filter((x) => !x.termine && x.totalDu > 0).map((x) => x.nom)), autresProches = proches.filter((e) => !dejaDits.has(e.locataire));
+  if (autresProches.length) dit("secretaire", "directeur", `${pl(autresProches.length, "rappel")} cette semaine : ${autresProches.map((e) => `${dateFr(e.rappel)} (${e.locataire || e.type || "note"})`).join(" ; ")}.`);
 
   // --- Archiviste ---
   const ar = E.archiviste;
@@ -134,22 +149,23 @@ export function societe(S) {
     if (mk && mk.m2) {
       const ref = mk.pareils.nb >= 3 ? mk.pareils.mediane : mk.parM2;
       const ecart = ref ? Math.round(ref - L.loyer_vise) : 0;
-      dit("location", "comptable", `${b.nom} : loyer visé ${eur(L.loyer_vise)}. Annonces d'appartements à moins de ${mk.rayon} km : ${String(mk.m2.toFixed(1)).replace(".", ",")} €/m² en médiane (≈ ${eur(mk.parM2)} pour ${L.surface} m²)${mk.pareils.nb >= 3 ? `, ${mk.pareils.nb} biens de taille proche à ${eur(mk.pareils.mediane)}` : ""}. L'expertise disait ${eur(L.valeur_locative_expertise)}.${ecart > 50 ? ` Le loyer visé semble prudent : on pourrait tester un peu plus haut.` : ecart < -50 ? ` Le loyer visé est au-dessus du marché.` : ""}`);
+      dit("location", "comptable", `${b.nom} : loyer visé ${eur(L.loyer_vise)}. Annonces d'appartements à moins de ${mk.rayon} km : ${String(mk.m2.toFixed(1)).replace(".", ",")} €/m² en médiane (≈ ${eur(mk.parM2)} pour ${L.surface} m²)${mk.pareils.nb >= 3 ? `, ${mk.pareils.nb} biens de taille proche à ${eur(mk.pareils.mediane)} en médiane` : ""}. L'expertise disait ${eur(L.valeur_locative_expertise)}.${ecart > 50 ? ` Le loyer visé semble prudent : on pourrait tester un peu plus haut.` : ecart < -50 ? ` Le loyer visé est au-dessus du marché.` : ""}`);
     }
     dit("location", "directeur", travaux.length
-      ? `${b.nom} pas encore prêt : ${travaux.length} étape(s) de travaux (${travaux.map((e) => e.libelle.split(" (")[0].toLowerCase()).join(", ")}) et ${oblig.length} obligation(s) avant de louer. ${L.fin_travaux_prevue ? `Fin prévue le ${dateFr(L.fin_travaux_prevue)} : je lance l'annonce ${L.semaines_avant || 4} semaines avant.` : "Il me faut une date de fin de travaux prévue pour planifier l'annonce."}${L.loyer_vise ? ` Chaque mois de retard coûte environ ${eur(L.loyer_vise)} de loyer.` : ""}${(() => { const bloq = travaux.map((e) => [e, (S.cfg.suivis || []).find((x) => x.statut === "attente" && x.relance && e.libelle.split(" ")[0].length > 3 && x.objet.toLowerCase().includes(e.libelle.split(" ")[0].toLowerCase().replace(/s$/, "")))]).find(([, x]) => x); return bloq ? ` Point critique : ${bloq[0].libelle.split(" (")[0].toLowerCase()}, on attend ${bloq[1].a} (relance le ${dateFr(bloq[1].relance)}) ; un retard décale toute la mise en location.` : ""; })()}`
-      : `${b.nom} : travaux finis. Reste ${reste.length} étape(s) pour louer : ${reste.slice(0, 3).map((e) => e.libelle.split(" (")[0].toLowerCase()).join(", ")}.`, travaux.length ? "" : "vert");
+      ? `${b.nom} pas encore prêt : ${pl(travaux.length, "étape")} de travaux (${travaux.map((e) => e.libelle.split(" (")[0].toLowerCase()).join(", ")}) et ${pl(oblig.length, "obligation")} avant de louer. ${L.fin_travaux_prevue ? `Fin prévue le ${dateFr(L.fin_travaux_prevue)} : je lance l'annonce ${L.semaines_avant || 4} semaines avant.` : "Il me faut une date de fin de travaux prévue pour planifier l'annonce."}${L.loyer_vise ? ` Chaque mois de retard coûte environ ${eur(L.loyer_vise)} de loyer.` : ""}${(() => { const bloq = travaux.map((e) => [e, (S.cfg.suivis || []).find((x) => x.statut === "attente" && x.relance && e.libelle.split(" ")[0].length > 3 && x.objet.toLowerCase().includes(e.libelle.split(" ")[0].toLowerCase().replace(/s$/, "")))]).find(([, x]) => x); return bloq ? ` Point critique : ${bloq[0].libelle.split(" (")[0].toLowerCase()}, on attend ${bloq[1].a} (relance le ${dateFr(bloq[1].relance)}) ; un retard décale toute la mise en location.` : ""; })()}`
+      : `${b.nom} : travaux finis. Reste ${pl(reste.length, "étape")} pour louer : ${reste.slice(0, 3).map((e) => e.libelle.split(" (")[0].toLowerCase()).join(", ")}.`, travaux.length ? "" : "vert");
     if (L.fin_travaux_prevue) {
       const jAvant = joursEntre(AUJ, L.fin_travaux_prevue) - 7 * (L.semaines_avant || 4);
       const annonce = et.find((e) => e.id === "annonce");
       const reserve = (L.candidats || []).some((c) => c.statut === "Retenu" || c.statut === "Pressenti");
       if (reserve) {} else if (jAvant <= 0 && annonce && !annonce.fait) dit("location", "directeur", `C'est le moment de publier l'annonce de ${b.nom} (fin des travaux le ${dateFr(L.fin_travaux_prevue)}). Le texte est prêt dans Société → Location → Annonce ; il faut les photos.`, "orange");
-      else if (jAvant > 0 && jAvant <= 21) dit("location", "directeur", `Dans ${jAvant} jour(s), je voudrais publier l'annonce de ${b.nom} : prévoir les photos.`);
+      else if (jAvant > 0 && jAvant <= 21) dit("location", "directeur", `Dans ${pl(jAvant, "jour")}, je voudrais publier l'annonce de ${b.nom} : prévoir les photos.`);
     }
     const cands = L.candidats || [];
     const pressenti = cands.find((c) => c.statut === "Retenu" || c.statut === "Pressenti");
-    if (pressenti) dit("location", "directeur", `Locataire ${pressenti.statut === "Retenu" ? "retenu" : "pressenti"} pour ${b.nom} : ${pressenti.nom}${pressenti.loyer_propose ? ` à ${eur(pressenti.loyer_propose)}` : ""}. Pas d'annonce tant qu'il confirme ; il faudra quand même ses revenus, un bail écrit et la garantie locative.`);
-    if (cands.length) { const bons = cands.filter((c) => c.statut !== "Refusé" && noteCandidat(c, L).niveau === "vert"); dit("location", "directeur", `${cands.length} candidat(s) pour ${b.nom}, dont ${bons.length} avec des revenus d'au moins 3 fois le loyer.`); }
+    if (pressenti) { const loyerTot = (+pressenti.loyer_propose || +L.loyer_vise || 0) + (+L.provision_charges || 0), nc = noteCandidat(pressenti, L);
+      dit("location", "directeur", `Locataire ${pressenti.statut === "Retenu" ? "retenu" : "pressenti"} pour ${b.nom} : ${pressenti.nom}${pressenti.loyer_propose ? ` à ${eur(pressenti.loyer_propose)}` : ""}. Pas d'annonce tant qu'il confirme. Avant de signer : ${+pressenti.revenus ? `revenus ${eur(+pressenti.revenus)}/mois (${nc.ratio >= 3 ? "suffisants" : "moins de 3 fois le loyer : demander un garant"})` : `ses revenus (au moins 3 fois le loyer charges comprises, soit ${eur(3 * loyerTot)} nets par mois, sinon un garant)`}, un bail écrit et la garantie locative.`); }
+    { const autres = cands.filter((c) => c !== pressenti && c.statut !== "Refusé"); if (autres.length) { const bons = autres.filter((c) => noteCandidat(c, L).niveau === "vert"); dit("location", "directeur", `${pl(autres.length, pressenti ? "autre candidat" : "candidat")} pour ${b.nom}, dont ${bons.length} avec des revenus d'au moins 3 fois le loyer.`); } }
     if (et.find((e) => e.id === "assurance" && !e.fait)) { const dem = (S.cfg.suivis || []).find((x) => x.statut === "attente" && (!x.bien || x.bien === b.id) && /assurance/i.test(x.objet || ""));
       dit("location", "secretaire", dem ? `Attestation d'assurance incendie de l'immeuble demandée le ${dateFr(dem.date_envoi)} à ${dem.a} : je ne peux pas louer sans elle. Relance prévue le ${dateFr(dem.relance)}.` : "Sans attestation d'assurance incendie de l'immeuble, je ne peux pas louer : il faut la demander au syndic.", dem ? "" : "orange"); }
   }
@@ -183,25 +199,28 @@ export function societe(S) {
     }
     if (refus.length) {
       const communes = refus[0].v.raisons.filter((r) => refus.every((x) => x.v.raisons.includes(r)));
-      dit("chasseur", "comptable", `${refus.length} bien(s) à 10 % ou plus : ${refus.map(({ b, v }) => `${b.ville} ${eur(b.prix)} (${String(b.rendement).replace(".", ",")} %, ~${eur(v.budget)} tout compris)`).join(" ; ")}. On peut se positionner ?`);
+      dit("chasseur", "comptable", `${pl(refus.length, "bien")} à 10 % ou plus : ${refus.map(({ b, v }) => `${b.ville} ${eur(b.prix)} (${String(b.rendement).replace(".", ",")} %, ~${eur(v.budget)} tout compris)`).join(" ; ")}. On peut se positionner ?`);
       dit("comptable", "chasseur", `Pas maintenant${communes.length ? ` : ${communes.join(" ")}` : ""}${refus.some(({ v }) => v.raisons.length > communes.length) ? ` En plus : ${refus.filter(({ v }) => v.raisons.length > communes.length).map(({ b, v }) => `${b.ville} – ${v.raisons.filter((r) => !communes.includes(r)).join(" ").replace(/\.$/, "")}`).join(" ; ")}.` : ""}`);
     }
   }
 
   const attente = (S.cfg.messages_directeur || []).filter((m) => m.statut === "nouveau");
-  if (attente.length) dit("patron", "directeur", `${attente.length} message(s) de toi en attente : « ${attente[0].texte.slice(0, 90)}${attente[0].texte.length > 90 ? "…" : ""} »`);
+  if (attente.length) dit("patron", "directeur", `${pl(attente.length, "message")} de toi en attente : « ${attente[0].texte.slice(0, 90)}${attente[0].texte.length > 90 ? "…" : ""} »`);
 
   // --- Directeur → toi : 3 points maximum ---
   const note = [];
   const dejaLoc = new Set();
   // Le directeur dit aussi CE QU'IL FAUT FAIRE et QUAND : la prochaine action prévue sous 3 jours pour ce locataire.
-  const action = (loc) => { const r = rappels.find((e) => e.locataire === loc && joursEntre(AUJ, e.rappel) <= 3); if (!r) return ""; const j = joursEntre(AUJ, r.rappel); return ` → ${j <= 0 ? "aujourd'hui" : j === 1 ? "demain" : "le " + dateFr(r.rappel)} : ${r.texte.replace(/^Décidé le [^:]+:\s*/i, "").slice(0, 160)}${r.texte.length > 160 ? "…" : ""}`; };
+  const action = (loc) => { const r = rappels.find((e) => e.locataire === loc && joursEntre(AUJ, e.rappel) <= 3); if (!r) return ""; const j = joursEntre(AUJ, r.rappel);
+    let t = r.texte.replace(/^Décidé le [^:]+:\s*/i, "").replace(/\s*\([^)]*\)/g, "").replace(/\s+([.,;])/g, "$1").trim();
+    if (t.length > 220) { t = t.slice(0, 220); t = t.slice(0, t.lastIndexOf(" ")).replace(/[,;:]$/, "") + "…"; }
+    return ` → ${j <= 0 ? "aujourd'hui" : j === 1 ? "demain" : "le " + dateFr(r.rappel)} : ${t}`; };
   for (const a of R.alertes.filter((x) => x.niveau === "rouge")) { if (note.length >= 2) break; if (a.locataire && dejaLoc.has(a.locataire)) continue; if (a.locataire) dejaLoc.add(a.locataire); note.push(a.texte + (a.locataire ? action(a.locataire) : "")); }
   const okAchat = Object.entries(avis).find(([, v]) => v.ok);
   if (okAchat) { const b = ch.go.find((x) => String(x.id) === okAchat[0]); note.push(`Achat possible : ${b.ville}, ${eur(b.prix)} (${String(b.rendement).replace(".", ",")} % estimé). Demande-moi l'analyse complète avant de visiter.`); }
   for (const a of R.alertes.filter((x) => x.niveau === "orange")) { if (note.length >= 3) break; if (a.locataire && dejaLoc.has(a.locataire)) continue; note.push(a.texte); }
-  if (note.length < 3 && cap.feu !== "vert") note.push(`Capacité d'achat : en pause (${cap.regles.filter((r) => !r.ok).length} règle(s) bloquent). Le comptable surveille.`);
-  return { cap, msgs, note: note.slice(0, 3), avis };
+  if (note.length < 3 && cap.feu !== "vert") note.push(`Capacité d'achat : en pause (${pl(cap.regles.filter((r) => !r.ok).length, "règle bloque", "règles bloquent")}). Le comptable surveille.`);
+  return { cap, msgs, note: note.slice(0, 3).map(poli), avis };
 }
 
 // ---------- Bulletin : les chiffres de chaque employé (vert = objectif atteint) ----------
