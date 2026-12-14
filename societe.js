@@ -1,7 +1,7 @@
 // Onglet « Société » : le directeur, les employés (agents) et ce qu'ils se disent.
 // Les échanges sont produits chaque fois à partir des données (règles), pas inventés.
 // Aucune donnée dans ce fichier.
-import { prolongation, eur, dateFr, joursEntre } from "./calcul.js";
+import { prolongation, eur, dateFr, joursEntre, nomMois } from "./calcul.js";
 import { capacite, avisAchat, abonnements, progression } from "./comptable.js";
 import { bilanCharges, controlePrecompte } from "./charges.js";
 
@@ -59,7 +59,7 @@ export function societe(S) {
       const cf = loues.reduce((t, b) => t + (b.cashflow || 0), 0);
       const futur = cf + prep.reduce((t, b) => t + (b.cashflow || 0) + (+b.location.loyer_vise || 0), 0);
       const hausse = R.biens.flatMap((b) => b.credits || []).reduce((t, c) => t + (c.mensualite_pleine > (c.mensualite || 0) ? c.mensualite_pleine - (c.mensualite || 0) : 0), 0);
-      dit("comptable", "directeur", `Cash-flow des biens loués : ${cf >= 0 ? "+" : ""}${eur(Math.round(cf))}/mois après crédits et charges.` + (prep.length ? ` Quand ${prep.map((b) => b.nom.split(" – ")[0]).join(" et ")} sera loué au loyer visé, il passera à ${futur >= 0 ? "+" : ""}${eur(Math.round(futur))}/mois.` + (hausse > 0 ? ` Attention : à la fin des différés de crédit, les mensualités augmenteront d'environ ${eur(Math.round(hausse))}/mois, soit ${futur - hausse >= 0 ? "+" : ""}${eur(Math.round(futur - hausse))}/mois quand les crédits seront en remboursement complet.` : "") : ""), cf >= 0 ? "" : "orange");
+      dit("comptable", "directeur", `Cash-flow des biens loués : ${cf >= 0 ? "+" : ""}${eur(Math.round(cf))}/mois après crédits et charges.` + (prep.length ? ` Quand ${prep.map((b) => b.nom.split(" – ")[0]).join(" et ")} sera loué au loyer visé, il passera à ${futur >= 0 ? "+" : ""}${eur(Math.round(futur))}/mois.` + (hausse > 0 ? ` Attention : à la fin du différé (${(() => { const d = R.biens.flatMap((b) => b.credits).filter((c) => c.enDiffere && c.interets_seuls_jusquau).map((c) => c.interets_seuls_jusquau).sort()[0]; return d ? nomMois(d.slice(0, 7)) : "plus tard"; })()}), les mensualités augmenteront d'environ ${eur(Math.round(hausse))}/mois : le cash-flow redescendra alors à ${futur - hausse >= 0 ? "+" : ""}${eur(Math.round(futur - hausse))}/mois.` : "") : ""), cf >= 0 ? "" : "orange");
     }
     if (R.total.principalMois > 0) {
       const surLoues = R.biens.filter((b) => b.loue).reduce((t, b) => t + (b.principalMois || 0), 0);
