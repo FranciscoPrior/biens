@@ -182,7 +182,9 @@ export function societe(S) {
   // --- Directeur → toi : 3 points maximum ---
   const note = [];
   const dejaLoc = new Set();
-  for (const a of R.alertes.filter((x) => x.niveau === "rouge")) { if (note.length >= 2) break; if (a.locataire && dejaLoc.has(a.locataire)) continue; if (a.locataire) dejaLoc.add(a.locataire); note.push(a.texte); }
+  // Le directeur dit aussi CE QU'IL FAUT FAIRE et QUAND : la prochaine action prévue sous 3 jours pour ce locataire.
+  const action = (loc) => { const r = rappels.find((e) => e.locataire === loc && joursEntre(AUJ, e.rappel) <= 3); if (!r) return ""; const j = joursEntre(AUJ, r.rappel); return ` → ${j <= 0 ? "aujourd'hui" : j === 1 ? "demain" : "le " + dateFr(r.rappel)} : ${r.texte.replace(/^Décidé le [^:]+:\s*/i, "").slice(0, 160)}${r.texte.length > 160 ? "…" : ""}`; };
+  for (const a of R.alertes.filter((x) => x.niveau === "rouge")) { if (note.length >= 2) break; if (a.locataire && dejaLoc.has(a.locataire)) continue; if (a.locataire) dejaLoc.add(a.locataire); note.push(a.texte + (a.locataire ? action(a.locataire) : "")); }
   const okAchat = Object.entries(avis).find(([, v]) => v.ok);
   if (okAchat) { const b = ch.go.find((x) => String(x.id) === okAchat[0]); note.push(`Achat possible : ${b.ville}, ${eur(b.prix)} (${String(b.rendement).replace(".", ",")} % estimé). Demande-moi l'analyse complète avant de visiter.`); }
   for (const a of R.alertes.filter((x) => x.niveau === "orange")) { if (note.length >= 3) break; if (a.locataire && dejaLoc.has(a.locataire)) continue; note.push(a.texte); }
