@@ -114,6 +114,21 @@ window.courrier=function(type,nom){
       "<p>Si vous ne pouvez pas payer la totalité dans ce délai, nous restons ouverts à un plan d'apurement écrit, à nous proposer dans le même délai. Le CPAS peut aussi, selon votre situation, intervenir dans des arriérés de loyer.</p>"+
       "<p>À défaut de paiement ou d'accord écrit dans ce délai, nous saisirons sans autre avis le juge de paix compétent afin d'obtenir le paiement des sommes dues, augmentées des intérêts au taux légal depuis chaque échéance, ainsi que, le cas échéant, la résolution du bail.</p>"+signature(L)};});
   }
+  if(type==="documents"){
+    const DOCS=[["assur","l'attestation de votre assurance incendie (risques locatifs), obligatoire en Wallonie, pour l'année en cours"],
+      ["garantie","l'attestation de votre garantie locative (compte bloqué ouvert à votre nom ou garantie bancaire)"],
+      ["pacte","une copie signée du pacte de colocation"],
+      ["bail","une copie de votre exemplaire signé du bail (nous ne retrouvons plus le nôtre)"],
+      ["edl","une copie de votre exemplaire signé de l'état des lieux d'entrée"]];
+    boite("Demande de documents – "+nom,DOCS.map(([k,t],i)=>'<label style="display:flex;gap:8px;align-items:flex-start;font-weight:normal"><input type="checkbox" id="doc_'+k+'"'+(i<1?" checked":"")+'> '+h(t.charAt(0).toUpperCase()+t.slice(1))+'</label>').join("")+
+      '<label>Merci de répondre avant le</label><input type="date" id="lim" value="'+plus(D.aujourdhui,15)+'">',()=>{
+      const choix=DOCS.filter(([k])=>document.getElementById("doc_"+k).checked), lim=document.getElementById("lim").value;
+      if(!choix.length){alert("Coche au moins un document.");return null;}
+      return {type:"Demande de documents",nom,details:choix.length+" document(s), réponse avant le "+dFr(lim),html:entete(L,false)+"<p><b>Objet : documents à nous transmettre – "+h(objetBail(L))+"</b></p><p>"+h(L.civilite)+" "+h(nomFamille(L))+",</p>"+
+      "<p>Dans le cadre de la mise à jour de nos dossiers, pourriez-vous nous transmettre :</p><ul>"+choix.map(([,t])=>"<li>"+h(t)+"</li>").join("")+"</ul>"+
+      "<p>Une photo ou un scan envoyé par e-mail à "+h(B().email)+" suffit, <b>avant le "+dLong(lim)+"</b>.</p>"+
+      "<p>Merci d'avance pour votre aide. Nous restons à votre disposition pour toute question.</p>"+signature(L)};});
+  }
   if(type==="renouvellement"){
     if(!L.fin){alert("Pas de date de fin pour le bail de "+nom+".");return;}
     if(L.renouveler===false&&!confirm("Le bail de "+nom+" est marqué « pas de renouvellement ». Ouvrir quand même ?"))return;
