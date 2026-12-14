@@ -6,7 +6,8 @@
 export const sansAccent = (s) => String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 export const nombre = (s) => parseFloat(String(s || "0").replace(/\s/g, "").replace(",", ".")) || 0;
 export const r2 = (n) => Math.round(n * 100) / 100;
-export const eur = (n) => (n == null || isNaN(n) ? "–" : new Intl.NumberFormat("fr-BE", { style: "currency", currency: "EUR", maximumFractionDigits: Math.abs(n) >= 1000 ? 0 : 2 }).format(n));
+// Montant en euros : sans centimes au-delà de 1 000 € ou quand le montant est rond (474 €), avec centimes sinon (93,27 €)
+export const eur = (n) => (n == null || isNaN(n) ? "–" : new Intl.NumberFormat("fr-BE", { style: "currency", currency: "EUR", minimumFractionDigits: Math.abs(n) >= 1000 || Number.isInteger(Math.round(n * 100) / 100) ? 0 : 2, maximumFractionDigits: Math.abs(n) >= 1000 ? 0 : 2 }).format(n));
 export const MOIS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"];
 export const nomMois = (m) => `${MOIS[+m.slice(5, 7) - 1]} ${m.slice(0, 4)}`;
 export const dateFr = (d) => (d ? `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}` : "–");
@@ -205,7 +206,30 @@ export function calculer(entrees, auj) {
     for (const o of ops) if (o.date >= depuis && o.date < MOIS_COURANT + "-01") parMois[o.date.slice(0, 7)] = (parMois[o.date.slice(0, 7)] || 0) - o.montant;
     const vals = Object.values(parMois);
     const moyenne = vals.length ? r2(vals.reduce((a, b) => a + b, 0) / vals.length) : null;
-    return { ...c, dernier: ops[0] ? { date: ops[0].date, montant: ops[0].montant } : null, moyenne, mensuel: moyenne ?? (c.mensualite || 0) };
+    // Capital restant dû À JOUR : on part du dernier capital connu (capital_restant à la date capital_au, relevé de la banque)
+    // et on amortit chaque mensualité réellement prélevée depuis (taux annuel → taux mensuel actuariel, comme la banque).
+    // Pendant un différé (intérêts seuls jusqu'à interets_seuls_jusquau), le capital ne bouge pas. Prêt sans intérêt : tout le versement rembourse.
+    const saisi = +c.capital_restant || 0, r = c.taux != null && c.taux !== "" ? Math.pow(1 + (+c.taux) / 100, 1 / 12) - 1 : null;
+    const enDiffere = !!(c.interets_seuls_jusquau && AUJ < c.interets_seuls_jusquau);
+    let k = saisi, nbAmortis = 0;
+    if (c.capital_au && saisi > 0 && (r != null || c.sans_interet)) {
+      for (const o of [...ops].reverse()) {
+        if (o.date <= c.capital_au || (c.interets_seuls_jusquau && o.date < c.interets_seuls_jusquau)) continue;
+        const paye = -o.montant, rr = c.sans_interet ? 0 : r;
+        k -= rr ? Math.max(0, paye - k * rr) : paye; nbAmortis++;
+        if (k <= 0) { k = 0; break; }
+      }
+    }
+    k = r2(k);
+    // Ce dont le capital baisse à la prochaine mensualité : c'est l'enrichissement mensuel (à valeur des biens égale).
+    const rr = c.sans_interet ? 0 : r, m = +(c.mensualite || 0);
+    const principalMois = enDiffere || !k ? 0 : r2(rr ? Math.max(0, Math.min(k, m - k * rr)) : Math.min(k, m));
+    // Mois restants (estimés) au rythme actuel
+    let moisRestants = null;
+    if (k > 0 && m > 0 && !enDiffere) { if (!rr) moisRestants = Math.ceil(k / m); else if (m > k * rr) moisRestants = Math.ceil(-Math.log(1 - (k * rr) / m) / Math.log(1 + rr)); }
+    const finEstimee = moisRestants != null ? ajoutMois(MOIS_COURANT, moisRestants) : null;
+    return { ...c, capital_saisi: saisi, capital_restant: k, capitalEstime: nbAmortis > 0, nbAmortis, principalMois, enDiffere, moisRestants, finEstimee,
+      dernier: ops[0] ? { date: ops[0].date, montant: ops[0].montant } : null, moyenne, mensuel: moyenne ?? (c.mensualite || 0) };
   }
 
   const debut12 = ajoutMois(MOIS_COURANT, -12);
@@ -220,6 +244,7 @@ export function calculer(entrees, auj) {
     const recu12 = paiements.filter((p) => p.type === "loyer" && p.date.slice(0, 7) >= debut12 && p.date.slice(0, 7) < MOIS_COURANT && cles.has(p.bien)).reduce((s, p) => s + p.montant, 0);
     const totalCredits = credits.reduce((s, c) => s + c.mensuel, 0);
     const capital = credits.reduce((s, c) => s + (c.capital_restant || 0), 0);
+    const principalMois = r2(credits.reduce((s, c) => s + (c.principalMois || 0), 0));
     const charges = b.charges_mensuelles_estimees || 0;
     const loue = actifs.length > 0;
     const travaux = cfg.travaux.filter((t) => t.bien === b.id);
@@ -245,7 +270,7 @@ export function calculer(entrees, auj) {
     const coutTotal = ac ? r2((+ac.prix || 0) + (+ac.frais || 0) + (+ac.travaux || 0)) : null;
     const base = coutTotal || valeur;
     return {
-      ...b, valeur, valeurSource, ageExpertise, coutTotal, plusValue: coutTotal ? r2(valeur - coutTotal) : null, credits, chambres, nbActifs: actifs.length, loyerAttendu, provisions, loyerHorsCharges: loyerAttendu - provisions, recu12: r2(recu12),
+      ...b, valeur, valeurSource, ageExpertise, coutTotal, plusValue: coutTotal ? r2(valeur - coutTotal) : null, credits, principalMois, chambres, nbActifs: actifs.length, loyerAttendu, provisions, loyerHorsCharges: loyerAttendu - provisions, recu12: r2(recu12),
       totalCredits: r2(totalCredits), capital, charges, loue,
       cashflow: r2((loue ? loyerAttendu : 0) - totalCredits - charges),
       rendementBrut: loue ? ((loyerAttendu - provisions) * 12) / base : b.loyer_prevu ? (b.loyer_prevu * 12) / base : null,
@@ -338,8 +363,8 @@ export function calculer(entrees, auj) {
   const ar = entrees.archiviste;
   if (ar && ar.date) {
     const vu = dateFr(ar.date);
-    (ar.urgents || []).forEach((t, i) => ajoute(`archiv:${ar.date}:${i}`, "orange", `Archiviste (${vu}) : ${t}`, ar.date));
-    if (ar.bleu) ajoute(`archiv:${ar.date}:bleu`, "bleu", `Archiviste (${vu}) : ${ar.bleu} petit(s) point(s) de rangement dans tes dossiers (rapport sur le PC, rien n'a été touché).`, ar.date);
+    (ar.urgents || []).forEach((t, i) => ajoute(`archiv:${ar.date}:${i}`, "orange", `${String(t).trim().replace(/\.?$/, ".")} Relevé par l'archiviste le ${vu}.`, ar.date));
+    if (ar.bleu) ajoute(`archiv:${ar.date}:bleu`, "bleu", `Archiviste (${vu}) : ${ar.bleu} ${ar.bleu > 1 ? "petits points" : "petit point"} de rangement dans tes dossiers (rapport sur le PC, rien n'a été touché).`, ar.date);
     if (joursEntre(ar.date, AUJ) > 10) ajoute(`archiv-vieux:${ar.date}`, "orange", `L'archiviste n'a plus vérifié les dossiers depuis le ${vu} : la tâche du dimanche fonctionne-t-elle ?`);
   }
   for (const [banque, d] of Object.entries(entrees.accesBanque || {}))
@@ -357,6 +382,7 @@ export function calculer(entrees, auj) {
     valeur: biens.reduce((s, b) => s + b.valeur, 0),
     capital: biens.reduce((s, b) => s + b.capital, 0),
     credits: r2(biens.reduce((s, b) => s + b.totalCredits, 0)),
+    principalMois: r2(biens.reduce((s, b) => s + (b.principalMois || 0), 0)),
   };
 
   // Données pour les courriers
