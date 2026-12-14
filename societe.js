@@ -149,7 +149,8 @@ export function societe(S) {
     const pressenti = cands.find((c) => c.statut === "Retenu" || c.statut === "Pressenti");
     if (pressenti) dit("location", "directeur", `Locataire ${pressenti.statut === "Retenu" ? "retenu" : "pressenti"} pour ${b.nom} : ${pressenti.nom}${pressenti.loyer_propose ? ` à ${eur(pressenti.loyer_propose)}` : ""}. Pas d'annonce tant qu'il confirme ; il faudra quand même ses revenus, un bail écrit et la garantie locative.`);
     if (cands.length) { const bons = cands.filter((c) => c.statut !== "Refusé" && noteCandidat(c, L).niveau === "vert"); dit("location", "directeur", `${cands.length} candidat(s) pour ${b.nom}, dont ${bons.length} avec des revenus d'au moins 3 fois le loyer.`); }
-    if (et.find((e) => e.id === "assurance" && !e.fait)) dit("location", "secretaire", "Sans attestation d'assurance incendie de l'immeuble, je ne peux pas louer : le brouillon au syndic attend le feu vert du patron.");
+    if (et.find((e) => e.id === "assurance" && !e.fait)) { const dem = (S.cfg.suivis || []).find((x) => x.statut === "attente" && (!x.bien || x.bien === b.id) && /assurance/i.test(x.objet || ""));
+      dit("location", "secretaire", dem ? `Attestation d'assurance incendie de l'immeuble demandée le ${dateFr(dem.date_envoi)} à ${dem.a} : je ne peux pas louer sans elle. Relance prévue le ${dateFr(dem.relance)}.` : "Sans attestation d'assurance incendie de l'immeuble, je ne peux pas louer : il faut la demander au syndic.", dem ? "" : "orange"); }
   }
 
   // --- Chasseur ↔ Comptable ---
