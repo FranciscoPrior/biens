@@ -268,7 +268,12 @@ export function calculer(entrees, auj) {
     if (b.bail.fin) {
       const j = joursEntre(AUJ, b.bail.fin);
       const conge = ajoutJours(b.bail.fin, -91);
-      if (j >= 0 && j <= Math.max(A.jours_avant_fin_bail || 0, 91 + 45))
+      const congeFait = b.bail.conge_envoye || b.bail.conge_locataire;
+      if (congeFait && j >= 0 && j <= A.jours_avant_fin_bail)
+        ajoute(`fin:${b.nom}:${b.bail.fin}`, j <= 30 ? "orange" : "bleu",
+          `Bail de ${b.nom} (${b.bail.chambre}) : fin le ${dateFr(b.bail.fin)}, congé ${b.bail.conge_envoye ? "envoyé le " + dateFr(b.bail.conge_envoye) : "donné par le locataire"}. Prévoir l'état des lieux de sortie, les compteurs, les clés et la relocation.` +
+          (b.relocation && b.relocation.gain > 0 ? ` Pour le prochain locataire : ${eur(b.relocation.loyer)} hors charges (loyer actuel ${eur(b.relocation.base)} remis à l'indice).` : ""), b.bail.fin, b.nom);
+      else if (!congeFait && j >= 0 && j <= Math.max(A.jours_avant_fin_bail || 0, 91 + 45))
         ajoute(`fin:${b.nom}:${b.bail.fin}`, j <= 30 ? "rouge" : "orange",
           `Bail de ${b.nom} (${b.bail.chambre}) : fin le ${dateFr(b.bail.fin)}${b.bail.fin_a_confirmer ? " (date à confirmer)" : ""}. ` +
           (conge >= AUJ ? `Congé à envoyer au plus tard le ${dateFr(conge)} (reçu 3 mois avant la fin). Sans congé, un bail court devient un bail de 9 ans.` : `Le délai de congé de 3 mois est passé : vérifier si le bail est prolongé.`) +
