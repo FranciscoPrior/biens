@@ -290,7 +290,8 @@ function heroAccueil(R, t) {
     <div class="graphe"><div class="ligne"><small>Loyers encaissés · 12 mois</small><small>moy. ${eur(Math.round(moy))}/mois</small></div>
     <svg viewBox="0 0 ${W} ${H + 16}" preserveAspectRatio="none"><defs><linearGradient id="gA" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#b18cff"/><stop offset="1" stop-color="#7c9cff"/></linearGradient></defs>${barres}${lettres}</svg></div></div>
   <div class="tuiles">
-    <div class="tuile cliquable" data-a="seg" data-x="biens"><small>Cash-flow / mois</small><strong class="${t.cashflowLocatif >= 0 ? "pos" : "neg"}">${eur(t.cashflowLocatif)}</strong></div>
+    ${(() => { const cfL = R.biens.filter((b) => b.loue).reduce((x, b) => x + (b.cashflow || 0), 0), chantier = R.biens.some((b) => !b.loue && b.loyer_prevu);
+      return `<div class="tuile cliquable" data-a="seg" data-x="biens"><small>Cash-flow des biens loués / mois</small><strong class="${cfL >= 0 ? "pos" : "neg"}">${eur(Math.round(cfL))}</strong>${chantier ? `<small>${eur(Math.round(t.cashflowLocatif))} avec le chantier</small>` : ""}</div>`; })()}
     <div class="tuile cliquable" data-a="seg" data-x="locataires"><small>Arriérés</small><strong class="${t.arriere ? "neg" : "pos"}">${eur(t.arriere)}</strong></div>
     <div class="tuile cliquable" data-a="seg" data-x="locataires"><small>Loyers attendus / mois</small><strong>${eur(t.attendu)}</strong></div>
     <div class="tuile cliquable" data-a="seg" data-x="biens"><small>Crédits / mois</small><strong>${eur(t.credits)}</strong></div>
