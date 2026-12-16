@@ -5,6 +5,9 @@ import { ajoutJours, r2 } from "./calcul.js";
 import { impotsBiens } from "./comptable.js";
 import { bilanCharges } from "./charges.js";
 
+// Loyers en retard de plus d'un mois dans un bien : on ne compte pas dessus
+export const loyerAbsent = (R, b) => { const cles = new Set((b.chambres || []).map((c) => c.cle)); return r2(R.baux.filter((x) => !x.termine && cles.has(x.bail.chambre) && x.totalDu > (x.loyerActuel || 0)).reduce((t, x) => t + (x.loyerActuel || 0), 0)); };
+
 export function tenueProjet(R) {
   const L = R.biens.filter((b) => !/principale/i.test(b.type || "")), loues = L.filter((b) => b.loue), prep = L.filter((b) => !b.loue && b.loyer_prevu);
   if (!loues.length) return null;
@@ -33,5 +36,6 @@ export function tenueProjet(R) {
   if (prov >= 1) pistes.push({ nom: "Provisions au niveau des vraies charges", v: r2(prov) });
   const loue = etapes.find((e) => e.cle === "loue"), nbMois = loue?.quand && fin.cle === "plein" ? Math.max(0, Math.round((Date.parse(fin.quand) - Date.parse(loue.quand)) / 2629800000)) : 0;
   const avecPistes = r2(fin.reste + som(pistes, (x) => x.v)), reserve = loue?.reste > 0 ? Math.round(nbMois * loue.reste) : 0, partFrais = tout ? (frais + impot - som(loues, (b) => b.provisions) - som(prep, (b) => +b.location?.provision_charges || 0)) / (tout - som(loues, (b) => b.provisions) - som(prep, (b) => +b.location?.provision_charges || 0)) : null;
-  return { pistes, avecPistes, nbMois, reserve, partFrais, etapes, retard, futurs, chocs, moyen: r2(moyen), pire: Math.min(...etapes.slice(etapes.length > 1 ? 1 : 0).map((e) => e.reste)), moisVides: moyen > 0 ? Math.max(0, r2(12 * fin.reste / moyen)) : 0 };
+  const avantImpot = r2(etapes[0].reste + impot); // ce que les biens à louer laissent ou coûtent aujourd'hui, chaque mois
+  return { avantImpot, impot, pistes, avecPistes, nbMois, reserve, partFrais, etapes, retard, futurs, chocs, moyen: r2(moyen), pire: Math.min(...etapes.slice(etapes.length > 1 ? 1 : 0).map((e) => e.reste)), moisVides: moyen > 0 ? Math.max(0, r2(12 * fin.reste / moyen)) : 0 };
 }
