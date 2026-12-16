@@ -275,7 +275,7 @@ function rendre() {
   $("#onglets").querySelectorAll("button").forEach((b) => (b.onclick = () => { S.agent = null; aller(b.dataset.v); }));
   etatSynchro();
   const vues = { accueil: vueAccueil, locataires: S.fiche ? vueFiche : vueLocataires, charges: vueCharges, biens: vueBiens, suivi: vueSuivi, bureau: () => vueBureau(S), societe: () => vueSociete(S), reglages: vueReglages, attribution: vueAttribution };
-  $("#titre").textContent = { accueil: salutation(), locataires: S.fiche ? "Locataire" : "Locataires", charges: "Biens", biens: "Biens", suivi: "Bureau", bureau: "Bureau", societe: "Ma société", reglages: "Réglages", attribution: "Mes fournisseurs" }[S.vue];
+  $("#titre").textContent = { accueil: salutation(), locataires: S.fiche ? "Locataire" : "Locataires", charges: "Biens", biens: "Biens", suivi: "Bureau", bureau: "Bureau", societe: "Ma société", reglages: "Réglages", attribution: "Fournisseurs" }[S.vue];
   $("#contenu").innerHTML = (S.vue === "locataires" && S.fiche ? "" : segments(S.vue)) + vues[S.vue]();
   const cle = [S.vue, S.fiche, S.ssoc, S.agent].join("|");
   if (cle !== S.derniereCle) { S.derniereCle = cle; const c = $("#contenu"); c.classList.remove("anim"); void c.offsetWidth; c.classList.add("anim"); }
@@ -552,6 +552,15 @@ function visuelCharges(factures) {
     ${bloc("totaux-an", "Totaux par année", "", `<table>${ans.map((a) => `<tr><td>${a}${a === AUJ.slice(0, 4) ? " (en cours)" : ""}</td><td class="n">${eur(Math.round(factures.filter((x) => x.date.startsWith(a)).reduce((s, x) => s + x.montant, 0)))}</td></tr>`).join("")}</table>`)}</div>`;
 }
 
+// Une dépense de la banque est-elle déjà une facture ? (reconnue toute seule, ou ajoutée à la main)
+const dejaCompte = (o) => S.res.factures.find((x) => x.id === o.id || (!x.auto && (x.op === o.id || (x.date === o.date && Math.abs(x.montant + o.montant) < .01)))) || S.cfg.travaux.find((x) => x.montant > 200 && Math.abs(x.montant + o.montant) < .01);
+const nomCourtBien = (id) => (S.cfg.biens.find((b) => b.id === id)?.nom || "").split(" – ")[0];
+// L'essentiel d'un libellé de banque : la communication s'il y en a une, sinon le type de paiement
+function motif(o) {
+  const c = String(o.communication || "").replace(/\s+/g, " "), m = /(?<!pas de )communication ?: ?(.+?)(?= info personnelle| r[eé]f[eé]rence| ex[eé]cut[eé] le| date valeur|$)/i.exec(c);
+  if (m && m[1].trim()) return m[1].trim().slice(0, 60);
+  return [[/retrait/i, "Retrait d'argent"], [/domiciliation/i, "Domiciliation"], [/ordre permanent/i, "Ordre permanent"], [/bancontact|mastercard|visa/i, "Paiement par carte"], [/int[eé]r[eê]ts/i, "Intérêts"], [/cr[eé]dit/i, "Crédit"], [/virement/i, "Virement"], [/frais/i, "Frais de banque"]].find(([re]) => re.test(c))?.[1] || c.slice(0, 60);
+}
 // ---------- Attribution des fournisseurs ----------
 const MOTS_FOURNISSEURS = /engie|luminus|swde|wallonne des eaux|\bcile\b|\beaux?\b|orange|proximus|\bvoo\b|telenet|scarlet|\bores\b|\bresa\b|mazout|gasoil|combustible|\baxa\b|ethias|\bnn\b|nationale|insurance|assurance|federale|baloise|vivium|precompte|wallonie fin|service public de wallonie|spf finances|syndic|copro|real estate|vidange|ramonage|chauffag|electrabel|electricite|\bgaz\b/i;
 function posteDevine(nom) {
@@ -589,12 +598,11 @@ function vueAttribution() {
   const tous = fournisseursAAttribuer();
   const l = S.tousF ? tous.slice(0, 80) : tous.filter((x) => x.probable);
   S.listeF = l;
-  const optBiens = S.cfg.biens.map((b) => `<option value="${h(b.id)}">${h(b.nom.split(" – ")[0])}</option>`).join("") + `<option value="perso">Pas un bien (perso) : masquer</option>`;
+  const optBiens = `<option value="">Bien ?</option>` + S.cfg.biens.map((b) => `<option value="${h(b.id)}">${h(b.nom.split(" – ")[0])}</option>`).join("") + `<option value="perso">Perso : masquer</option>`;
   return `<p><a href="#" data-a="retourCharges">← Charges</a></p>
   <div class="carte"><p class="gris petit" style="margin-top:0">Pour chaque fournisseur payé depuis tes comptes, choisis le bien et le poste. Ensuite, toutes ses factures (passées et futures) sont comptées toutes seules. « Perso » le retire de cette liste.</p>
-  ${l.length ? `<table>${l.map((x, i) => `<tr><td><b>${h(x.nom)}</b><div class="gris petit">${x.n} ${x.n > 1 ? "paiements" : "paiement"} · souvent ${eur(x.median)} · total ${eur(x.total)} (18 mois)</div>
-    <div class="deux" style="margin-top:6px"><select id="fb${i}">${optBiens}</select><select id="fp${i}">${S.cfg.postes.map((p) => `<option${p.nom === posteDevine(x.nom) ? " selected" : ""}>${h(p.nom)}</option>`).join("")}</select></div></td>
-    <td class="n" style="vertical-align:bottom"><button class="btn principal petit" data-a="attribuerF" data-x="${i}">OK</button></td></tr>`).join("")}</table>` : `<div class="ok">Tous les fournisseurs probables sont attribués.</div>`}
+  ${l.length ? `${l.map((x, i) => `<div class="dec"><div class="ligne"><b>${h(x.nom)}</b><b class="n">${eur(Math.round(x.total))}</b></div><div class="gris petit">${pluriel(x.n, "paiement")} en 18 mois · souvent ${eur(x.median)}</div>
+    <div class="choix"><select id="fb${i}" aria-label="Bien">${optBiens}</select><select id="fp${i}" aria-label="Poste">${S.cfg.postes.map((p) => `<option${p.nom === posteDevine(x.nom) ? " selected" : ""}>${h(p.nom)}</option>`).join("")}</select><button class="btn principal" data-a="attribuerF" data-x="${i}">OK</button></div></div>`).join("")}` : `<div class="ok">Tous les fournisseurs probables sont attribués.</div>`}
   <div class="boutons"><button class="btn petit" data-a="basculerTousF">${S.tousF ? "Seulement les fournisseurs probables" : `Voir aussi les autres paiements réguliers (${tous.length - tous.filter((x) => x.probable).length})`}</button></div></div>`;
 }
 
@@ -981,13 +989,14 @@ const ACTIONS = {
   modifierFacture: (id) => formulaireFacture(S.cfg.factures.find((f) => f.id === id)),
   ignorerFacture: (id) => { if (confirm("Ne plus compter cette dépense comme facture de ce bien ?")) modifier([{ action: "ajouter", chemin: ["ignorees"], valeur: id }], "Facture ignorée"); },
   chercherBanque: () => {
-    fenetre(`<h2>Chercher dans la banque</h2><input class="recherche" id="qB" placeholder="Fournisseur, communication, montant…" autofocus><div id="rB" class="tableau"></div><div class="actions"><button class="btn" onclick="fermer()">Fermer</button></div>`);
+    fenetre(`<h2>Chercher dans la banque</h2><input class="recherche" id="qB" placeholder="Fournisseur, communication, montant…" autofocus><div id="rB"></div><div class="actions"><button class="btn" onclick="fermer()">Fermer</button></div>`);
     const go = () => {
       const q = sansAccent($("#qB").value.trim());
-      if (q.length < 2) { $("#rB").innerHTML = `<p class="gris">Tape au moins 2 lettres.</p>`; return; }
-      const res = S.res.operations.filter((o) => o.montant < 0 && (o.texte.includes(q) || String(-o.montant).replace(".", ",").includes(q))).slice(0, 60);
-      $("#rB").innerHTML = `<table>${res.map((o) => `<tr><td>${dateFr(o.date)}</td><td>${h(o.contrepartie)}<div class="gris petit">${h(o.communication.slice(0, 90))}</div></td><td class="n">${eur(-o.montant)}</td><td class="n"><button class="btn petit" data-op="${o.id}">Ajouter</button></td></tr>`).join("") || `<tr><td class="gris">Rien trouvé.</td></tr>`}</table>`;
-      $("#rB").querySelectorAll("[data-op]").forEach((b) => (b.onclick = () => { const o = S.res.operations.find((x) => x.id === b.dataset.op); formulaireFacture({ bien: S.filtreCharges, date: o.date, montant: -o.montant, libelle: o.contrepartie, note: "depuis la banque" }); }));
+      if (q.length < 2) { $("#rB").innerHTML = `<p class="gris petit">Tape au moins 2 lettres, puis touche un paiement pour l'ajouter comme facture.</p>`; return; }
+      const tout = S.res.operations.filter((o) => o.montant < 0 && (o.texte.includes(q) || String(-o.montant).replace(".", ",").includes(q))), res = tout.slice(0, 60);
+      $("#rB").innerHTML = res.length ? `<p class="gris petit">${pluriel(tout.length, "paiement")}${tout.length > 60 ? ", les 60 derniers affichés" : ""}</p><div class="menu-l sans">${res.map((o) => { const d = dejaCompte(o), m = motif(o), corps = `<b>${h(o.contrepartie || m)}<small>${[dateFr(o.date), o.contrepartie ? h(m) : ""].filter(Boolean).join(" · ")}</small>${d ? `<small class="pos">✓ déjà compté · ${h(nomCourtBien(d.bien))}</small>` : ""}</b><strong>${eur(-o.montant)}</strong>`;
+        return d ? `<div class="fixe">${corps}</div>` : `<button data-op="${h(o.id)}">${corps}</button>`; }).join("")}</div>` : `<p class="gris">Rien trouvé.</p>`;
+      $("#rB").querySelectorAll("[data-op]").forEach((b) => (b.onclick = () => { const o = S.res.operations.find((x) => x.id === b.dataset.op); formulaireFacture({ bien: S.filtreCharges, date: o.date, montant: -o.montant, libelle: o.contrepartie, note: "depuis la banque", op: o.id }); }));
     };
     $("#qB").oninput = go; go();
   },
@@ -998,6 +1007,7 @@ const ACTIONS = {
   basculerTousF: () => { S.tousF = !S.tousF; rendre(); },
   attribuerF: (i) => {
     const x = S.listeF[+i]; const bien = $("#fb" + i).value; const poste = $("#fp" + i).value;
+    if (!bien) { toast("Choisis d'abord le bien, ou « Perso »"); $("#fb" + i).focus(); return; }
     if (bien === "perso") { modifier([{ action: "ajouter", chemin: ["fournisseurs_perso"], valeur: x.nom }], `« ${x.nom} » masqué (perso)`); toast("Masqué"); return; }
     modifier([{ action: "ajouter", chemin: ["regles"], valeur: { id: nouvelId(), cherche: x.nom, bien, poste, part: 100 } }], `Règle « ${x.nom} » → ${poste}`);
     toast(`${x.n} ${x.n > 1 ? "paiements comptés" : "paiement compté"} pour ce bien`);
@@ -1061,11 +1071,11 @@ function formulaireFacture(f = {}) {
   formulaire(existe ? "Modifier la facture" : "Nouvelle facture", [
     { id: "bien", label: "Bien", type: "select", options: S.cfg.biens.map((b) => [b.id, b.nom]), valeur: f.bien },
     { id: "date", label: "Date", type: "date", valeur: f.date, requis: true },
-    { id: "poste", label: "Poste", type: "select", options: S.cfg.postes.map((p) => [p.nom, p.nom + (p.recuperable ? " (récupérable)" : "")]), valeur: f.poste },
+    { id: "poste", label: "Poste", type: "select", options: S.cfg.postes.map((p) => [p.nom, p.nom + (p.recuperable ? " (récupérable)" : "")]), valeur: f.poste || (f.libelle ? posteDevine(f.libelle) : undefined) },
     { id: "libelle", label: "Fournisseur / libellé", valeur: f.libelle },
     { id: "montant", label: "Montant (total du logement)", type: "number", valeur: f.montant, requis: true },
     { id: "note", label: "Note", valeur: f.note },
-  ], (v) => modifier([{ action: existe ? "remplacer" : "ajouter", chemin: ["factures"], valeur: { id: f.id || nouvelId(), ...v } }], `Facture ${v.poste} ${eur(v.montant)}`),
+  ], (v) => modifier([{ action: existe ? "remplacer" : "ajouter", chemin: ["factures"], valeur: { id: f.id || nouvelId(), ...(f.op ? { op: f.op } : {}), ...v } }], `Facture ${v.poste} ${eur(v.montant)}`),
   existe ? { supprimer: "Supprimer", surSupprimer: () => modifier([{ action: "supprimer", chemin: ["factures"], id: f.id }], "Facture supprimée") } : {});
 }
 function formulaireRegle(r = {}) {
