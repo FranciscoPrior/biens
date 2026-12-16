@@ -11,6 +11,7 @@ import { bascule, colonnes, barres, anneau, escalier, brancherVisuels, COUL_BIEN
 import { prevision } from "./prevision.js";
 import { budgetComptes, comptesEnsemble, epargneAVenir } from "./budget.js";
 import { tenueProjet, loyerAbsent } from "./tenue.js";
+import { avenirPatrimoine } from "./avenir.js";
 import { indexRecherche, chercher } from "./recherche.js";
 import { TYPES_DOC, typeDoc, preparerFichier, TAILLE_MAX } from "./documents.js";
 import { alertesGroupees, vueSociete, annonceTexte, PHOTOS, chambresARelouer, annonceChambre } from "./societe.js";
@@ -721,6 +722,7 @@ function cartePatrimoine() {
   if (!P.principalMois && !P.leviers.length) return "";
   return `<div>
     ${P.principalMois ? `<div class="gros moyen" style="margin-top:4px">${eur(arr(P.dans12))}</div><div class="gris petit">patrimoine net dans 12 mois, <span class="pos">+${eur(arr(P.gain12))}</span> grâce aux crédits remboursés</div>` : ""}
+    <div class="menu-l"><button data-a="patrimoineAvenir"><b>À quand le million ?<small>ton patrimoine dans le temps, selon le rythme d'achat</small></b></button></div>
     ${P.leviers.length ? `<h4 style="margin:18px 0 0">Ce qui rapporterait le plus</h4><div class="menu-l sans leviers">${P.leviers.map((l) => { const [, titre, suite] = l.texte.match(/^(.+?) : ([\s\S]+)$/) || [0, l.texte, ""]; return `<div class="fixe"><b>${h(titre)}<small>${h(suite.charAt(0).toUpperCase() + suite.slice(1))}</small></b><strong class="pos">+ ${eur(Math.round(l.gainAn))}<small>${l.uneFois ? "une fois" : "par an"}</small></strong></div>`; }).join("")}</div>` : ""}
     <p class="gris petit" style="margin:10px 0 0">Estimations : valeurs des biens inchangées, crédits amortis au rythme actuel à partir du dernier relevé. Pas un conseil d'investissement.</p></div>`;
 }
@@ -1100,6 +1102,19 @@ const ACTIONS = {
     ${bloc("versez-calcul", "Comment c’est calculé", "", `<p class="gris petit">Famille : moyenne des ${n} derniers mois complets du compte commun, sans les frais des biens loués, les virements entre vos comptes ni les mouvements de 4 000 € et plus.${E.finies.length ? " Plus compté, car arrêté : " + E.finies.map((x) => `${h(x.nom)} (${eur(x.montant)}, dernier paiement le ${dateFr(x.depuis)})`).join(", ") + "." : ""} Biens loués : loyers et crédits du moment, frais moyens sur 12 mois.${c ? ` Dans les faits, vous avez mis en moyenne ${eur(arr(c.mis))} par mois sur le compte commun.` : ""} Impôt sur les biens loués non compris.</p>`, { simple: true })}
     <div class="actions"><button class="btn" onclick="fermer()">Fermer</button></div>`);
     $("#fenetre").querySelectorAll("[data-f]").forEach((x) => (x.onclick = () => ACTIONS[x.dataset.f](x.dataset.x)));
+  },
+  // Le patrimoine dans le temps, selon le rythme d'achat
+  patrimoineAvenir: (x) => {
+    const base = avenirPatrimoine(S.res), moi = base.pas ? 1 / (Math.round(base.pas * 2) / 2) : .5, cle = x || "moi", parAn = { zero: 0, moi, un: 1, deux: 2 }[cle] ?? moi, A = avenirPatrimoine(S.res, { parAn }), an0 = A.lignes[0].an;
+    const M = (v) => (v >= 1e6 ? (v / 1e6).toFixed(1).replace(".", ",") + " M€" : Math.round(v / 1e3) + " k€"), rythme = String(Math.round(10 / moi) / 10).replace(".", ",");
+    const jalon = (nom, c, s) => { const l = A.passe(c, s); return `<div class="fixe"><b>${nom}${l && l.achats ? `<small>après ${pluriel(l.achats, "achat")}</small>` : ""}</b><strong>${l ? (l.an === an0 ? "déjà fait" : l.an + `<small>dans ${pluriel(l.an - an0, "an")}</small>`) : "plus de 60 ans"}</strong></div>`; };
+    fenetre(`<h2>À quand le million ?</h2><div class="segments">${[["zero", "Aucun"], ["moi", "Actuel"], ["un", "1 / an"], ["deux", "2 / an"]].map(([v, l]) => `<button class="${v === cle ? "actif" : ""}" data-f="patrimoineAvenir" data-x="${v}">${l}</button>`).join("")}</div>
+    <p class="gris petit" style="margin:8px 0 0">${cle === "moi" ? `Ton rythme : un achat tous les ${rythme} ans environ.` : cle === "zero" ? "Seulement tes biens d'aujourd'hui." : "Premier achat dans deux ans."}</p>
+    <div class="dec" style="margin-top:10px"><div class="menu-l sans leviers">${jalon("1 million net", "net", 1e6)}${jalon("10 millions nets", "net", 1e7)}${jalon("1 million en valeur des biens", "valeur", 1e6)}${jalon("10 millions en valeur des biens", "valeur", 1e7)}</div>
+      ${colonnes(A.lignes.filter((l, i) => i % 5 === 0 && i <= 50).map((l) => ({ lettre: "’" + String(l.an).slice(2), v: Math.max(0, l.net), texte: `${l.an} : ${M(l.net)}` })), { titre: "Patrimoine net", choisi: 2 })}</div>
+    <p class="gris petit">Net : la valeur des biens moins ce que tu dois encore. Simulation, pas une promesse : prix +2 % par an, ${cle === "zero" ? "" : `achats pareils au dernier (${eur(Math.round(A.val))} après travaux, payés ${Math.round(100 * A.part)} % de cette valeur), `}crédit à 100 % sur ${A.duree} ans à ${(100 * A.taux).toFixed(1).replace(".", ",")} %. Les montants futurs sont en euros de l'époque. Pas un conseil d'investissement.</p>
+    <div class="actions"><button class="btn" onclick="fermer()">Fermer</button></div>`);
+    brancherVisuels($("#fenetre")); $("#fenetre").querySelectorAll("[data-f]").forEach((b) => (b.onclick = () => ACTIONS[b.dataset.f](b.dataset.x)));
   },
   // Les six prochains mois : ce qui manque chaque mois et les gros paiements, pris sur l'épargne
   epargneTient: (d) => {
