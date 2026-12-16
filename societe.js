@@ -32,7 +32,7 @@ export function societe(S) {
   dit("comptable", "directeur", cap.feu === "vert"
     ? `Feu vert pour un achat : jusqu'à ${eur(m.budget)} tout compris (emprunt ${eur(m.emprunt)} + épargne ${eur(cap.epargneDispo)}).`
     : `Pas d'achat pour l'instant. ${cap.regles.filter((r) => !r.ok).map((r) => r.texte).join(" ")}${cap.loyersPrevus && ap.budget > m.budget ? ` Quand les loyers prévus arriveront, la capacité montera à environ ${eur(ap.budget)}.` : ""}`, cap.feu === "vert" ? "vert" : "orange");
-  for (const b of R.baux.filter((x) => !x.termine && x.totalDu > 0))
+  for (const b of R.baux.filter((x) => x.totalDu > 0))
     dit("comptable", "secretaire", `${b.nom} doit ${eur(b.totalDu)} (${b.impayes.length} mois). Où en est le suivi ?`, "rouge");
 
   // Trésorerie : les comptes courants couvrent-ils les crédits du mois ?
@@ -156,7 +156,9 @@ export function societe(S) {
     else if (j <= 120) dit("location", "directeur", `${c.nom} se libère le ${dateFr(c.libreLe)}. Je publierai l'annonce vers le ${dateFr(new Date(Date.parse(c.libreLe) - 60 * 864e5).toISOString().slice(0, 10))}, à ${eur(c.loyer)} + charges${conseilCh[c.nom.split(" – ")[0]] ? ` (Claire conseille ${eur(conseilCh[c.nom.split(" – ")[0]])} de provision pour couvrir les frais réels : à toi de décider)` : ""}.`);
   }
   const dejaDits = new Set(R.baux.filter((x) => !x.termine && x.totalDu > 0).map((x) => x.nom)), autresProches = proches.filter((e) => !dejaDits.has(e.locataire));
-  if (autresProches.length) dit("secretaire", "directeur", `${pl(autresProches.length, "rappel")} cette semaine : ${autresProches.map((e) => `${dateFr(e.rappel)} (${e.locataire || e.type || "note"})`).join(" ; ")}.`);
+  const rapRetard = autresProches.filter((e) => e.rappel < AUJ), rapSem = autresProches.filter((e) => e.rappel >= AUJ), court = (e) => `${dateFr(e.rappel).slice(0, 5)} ${e.locataire ? e.locataire + " – " : ""}${String(e.texte || e.type || "note").split(/ : |\. /)[0].slice(0, 60)}`;
+  if (rapSem.length) dit("secretaire", "directeur", `${pl(rapSem.length, "rappel")} cette semaine : ${rapSem.map(court).join(" ; ")}.`);
+  if (rapRetard.length) dit("secretaire", "directeur", `${pl(rapRetard.length, "rappel")} en retard, à faire ou à clôturer : ${rapRetard.slice(0, 4).map(court).join(" ; ")}${rapRetard.length > 4 ? ` ; et ${rapRetard.length - 4} de plus` : ""}.`, "orange");
 
   // --- Archiviste ---
   const ar = E.archiviste;
@@ -463,7 +465,7 @@ export function chambresARelouer(S) {
     if (rel.decision === "prolonge") continue;
     let libreLe = null, libre = false, ref = actuel;
     if (!actuel && !suivant) { libre = true; libreLe = AUJ; ref = R.baux.filter((x) => x.bail.chambre === ch.cle).sort((a, c) => (c.bail.fin || "").localeCompare(a.bail.fin || ""))[0]; }
-    else if (actuel?.bail.fin && !suivant && joursEntre(AUJ, actuel.bail.fin) <= jMax) libreLe = new Date(Date.parse(actuel.bail.fin) + 864e5).toISOString().slice(0, 10);
+    else if (actuel?.bail.fin && actuel.bail.fin >= AUJ && !suivant && joursEntre(AUJ, actuel.bail.fin) <= jMax) libreLe = new Date(Date.parse(actuel.bail.fin) + 864e5).toISOString().slice(0, 10);
     else continue;
     const conseil = ref?.relocation?.loyer || ref?.bail.loyer_base || 0;
     const sansRenom = !libre && actuel && !actuel.bail.conge_envoye && !actuel.bail.conge_locataire;
