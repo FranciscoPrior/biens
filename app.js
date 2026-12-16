@@ -322,9 +322,11 @@ function heroAccueil(R, t) {
 }
 // Les points de l'archiviste tiennent en une seule ligne : le détail est dans la fiche de Paul
 function alertesGroupees(A) {
+  // même personne, même jour : l'échéance du bail suffit, le rappel reste dans Bureau → Suivi
+  A = A.filter((a) => !(a.cle.startsWith("rappel:") && a.locataire && A.some((x) => x.cle.startsWith("ech:") && x.locataire === a.locataire && x.quand === a.quand)));
   const doc = A.filter((a) => /^archiv:.*:\d+$/.test(a.cle)); if (doc.length < 2) return A;
   const court = doc.map((a) => a.texte.split(/ \(| notée |\. /)[0].replace(/\.$/, "")), G = { cle: "archiv", niveau: "orange", texte: `${doc.length} points à régler dans tes dossiers : ${court.join(" ; ")}.` };
-  return A.filter((a) => a === doc[0] || !doc.includes(a)).map((a) => (a === doc[0] ? G : a));
+  return A.filter((a) => a === doc[0] || !(doc.includes(a) || /^archiv:.*:bleu$/.test(a.cle))).map((a) => (a === doc[0] ? G : a));
 }
 // Une alerte se lit en deux temps : le sujet en gras, puis le détail
 function texteAlerte(t) {
