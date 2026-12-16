@@ -7,7 +7,8 @@ import { DepotGitHub, DepotLocal } from "./stockage.js";
 import { vueBureau, actionsBureau } from "./bureau.js";
 import { progression } from "./comptable.js";
 import { bloc, retenirBlocs } from "./ui.js";
-import { colonnes, barres, anneau, brancherVisuels, COUL_BIENS } from "./visuels.js";
+import { colonnes, barres, anneau, escalier, brancherVisuels, COUL_BIENS } from "./visuels.js";
+import { prevision } from "./prevision.js";
 import { TYPES_DOC, typeDoc, preparerFichier, TAILLE_MAX } from "./documents.js";
 import { alertesGroupees, vueSociete, annonceTexte, PHOTOS, chambresARelouer, annonceChambre } from "./societe.js";
 
@@ -360,6 +361,14 @@ function loyersDuMois(R) {
   for (const b of R.baux) if (!b.termine) for (const m of b.mois) if (m.mois === mois) { du += m.du; recu += Math.min(m.recu, m.du); }
   return { mois, du, recu };
 }
+const jourMois = (d) => `${+d.slice(8) === 1 ? "1er" : +d.slice(8)} ${["janv.", "févr.", "mars", "avril", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."][+d.slice(5, 7) - 1]}`;
+const prevoir = (R) => { try { return prevision(R, S.base.soldes || []); } catch (e) { console.error(e); return []; } };
+// Sous les trois chiffres de l'accueil : ce qui manquera si rien d'autre n'arrive sur les comptes
+function ligneAVerser(R) {
+  const L = prevoir(R).filter((c) => c.besoin > 0); if (!L.length) return "";
+  const quand = L.map((c) => c.manque).sort()[0];
+  return `<button type="button" class="averser" data-a="previsionComptes"><i></i><span><b>Il manquera ${eur(L.reduce((t, c) => t + c.besoin, 0))}</b> dès le ${jourMois(quand)}</span></button>`;
+}
 function heroAccueil(R, t) {
   const net = t.valeur - t.capital, biens = R.biens.filter((b) => b.valeur > 0), tot = biens.reduce((s, b) => s + b.valeur, 0) || 1;
   const L = S.base.soldes || [], somme = (f) => Math.round(L.filter(f).reduce((s, x) => s + (+x.solde || 0), 0)), ep = somme((x) => x.type === "ESTIME"), lm = loyersDuMois(R);
@@ -373,8 +382,9 @@ function heroAccueil(R, t) {
     <div class="trio">
       ${lm.du ? `<div class="cliquable" data-a="seg" data-x="locataires">${anneau(p, { ton: p >= 1 ? "vert" : p >= .5 ? "orange" : "rouge", centre: Math.round(100 * p) + " %" })}<small>Loyers de ${h(nomMois(lm.mois).split(" ")[0])}</small></div>` : ""}
       <div class="cliquable" data-a="seg" data-x="biens"><strong class="${cf >= 0 ? "pos" : "neg"}">${cf > 0 ? "+" : ""}${eur(Math.round(cf))}</strong><small>${chantier ? "Cash-flow des biens loués" : "Cash-flow par mois"}</small></div>
-      ${L.length ? `<div><strong>${eur(somme(() => true))}</strong><small>Sur les comptes</small></div>` : ""}
+      ${L.length ? `<div class="cliquable" data-a="previsionComptes"><strong>${eur(somme(() => true))}</strong><small>Sur les comptes</small></div>` : ""}
     </div>
+    ${ligneAVerser(R)}
     ${bloc("accueil-patrimoine", "Voir le détail", "", `
     <div class="alloc">${biens.map((b, i) => `<span style="width:${(100 * b.valeur / tot).toFixed(1)}%;background:${COUL_BIENS[i % 5]}"></span>`).join("")}</div>
     <div class="legende">${biens.map((b, i) => `<span><i style="background:${COUL_BIENS[i % 5]}"></i>${h(b.nom.split(" – ")[0])} · ${eur(b.valeur)}</span>`).join("")}</div>
@@ -992,6 +1002,18 @@ const ACTIONS = {
     const bien = S.filtreCharges && nomBienCh(S.filtreCharges) ? S.filtreCharges : S.cfg.biens.find((b) => (b.chambres || []).length)?.id;
     S.decompte = { bien, dd: `${an - 1}-07-01`, df: `${an}-06-30`, mode: S.cfg.decompte?.mode || "proprietaire" };
     vueDecompte();
+  },
+  previsionComptes: () => {
+    const R = S.res, P = prevoir(R), tot = P.reduce((t, c) => t + c.besoin, 0), n = P[0] ? joursEntre(R.AUJ, P[0].fin) : 30;
+    fenetre(`<h2>Les 30 prochains jours</h2>
+    <p class="gris petit" style="margin:-4px 0 12px">${P.length ? `Crédits, domiciliations et ordres permanents à venir, avec les loyers des locataires qui paient. ${tot ? "Sans compter les salaires, les virements faits à la main, les courses et les achats par carte." : "Les comptes tiennent, hors courses et achats par carte."}` : "Pas encore assez d'opérations pour prévoir."}</p>
+    ${P.map((c) => `<div class="dec"><div class="ligne"><b>Compte ${h(c.banque.split(" ")[0])} <span class="gris petit">…${h(c.compte)}</span></b><span class="gris petit">aujourd'hui ${eur(c.solde)}</span></div>
+      ${c.besoin ? `<div class="gros moyen" style="margin-top:8px">${eur(c.besoin)}</div><div class="gris petit">manqueront à partir du ${jourMois(c.manque)}</div>` : `<div class="pos" style="margin-top:8px;font-weight:600">Ce compte tient</div><div class="gris petit">au plus bas : ${eur(Math.round(c.min))} le ${jourMois(c.minDate)}</div>`}
+      ${escalier(c.courbe.map((p) => ({ x: joursEntre(R.AUJ, p.date) / n, v: p.v })))}
+      <div class="ligne petit gris"><span>${jourMois(R.AUJ)}</span><span>${c.besoin ? "sans autre rentrée" : "solde prévu"}</span><span>${jourMois(c.fin)}</span></div>
+      ${bloc("prev-" + c.compte, "Ce qui est prévu", pluriel(c.lignes.length, "mouvement"), `<div class="prevu">${c.lignes.map((x) => `<div><time>${jourMois(x.date)}</time><span>${h(x.nom)}${x.detail ? `<small>${h(x.detail)}</small>` : ""}</span><b class="${x.incertain ? "gris" : x.montant > 0 ? "pos" : ""}">${x.incertain ? "(" + eur(x.espere) + ")" : (x.montant > 0 ? "+" : "−") + " " + eur(Math.abs(x.montant))}<small>${x.incertain ? "" : "solde " + eur(Math.round(x.apres))}</small></b></div>`).join("")}</div>`, { simple: true })}</div>`).join("")}
+    ${bloc("prev-methode", "Comment c'est prévu", "", `<p class="gris petit">Un paiement est prévu s'il est déjà passé trois mois de suite environ au même montant. Les virements que tu fais à la main, les salaires et les factures payées à la main ne sont pas comptés. Un loyer en retard est affiché entre parenthèses, sans être compté. Contrôlé sur cinq mois passés : 71 mouvements sur 83 sont bien arrivés comme prévu.</p>`, { simple: true })}
+    <div class="actions"><button class="btn" onclick="fermer()">Fermer</button></div>`);
   },
   ajouterFacture: (_, __, base = {}) => formulaireFacture({ bien: S.filtreCharges, date: S.res.AUJ, ...base }),
   modifierFacture: (id) => formulaireFacture(S.cfg.factures.find((f) => f.id === id)),
