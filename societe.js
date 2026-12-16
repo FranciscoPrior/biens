@@ -376,7 +376,7 @@ function filDirecteur(S) {
 const bloquants = (e, et) => (e.apres || []).map((id) => et.find((x) => x.id === id)).filter((x) => x && !x.fait);
 const nomEtape = (e) => e.libelle.split(" (")[0].toLowerCase();
 function infoEtape(e, et) {
-  const bl = bloquants(e, et), t = [e.prevu ? `prévu le ${dateFr(e.prevu)}` : "", bl.length ? `après : ${bl.map(nomEtape).join(", ")}` : ""].filter(Boolean).join(" · ");
+  const bl = bloquants(e, et), t = [e.prevu ? `prévu le ${dateFr(e.prevu)}` : "", e.cout > 0 ? `reste ${eur(e.cout)} à payer` : "", bl.length ? `après : ${bl.map(nomEtape).join(", ")}` : ""].filter(Boolean).join(" · ");
   return t ? `<span class="gris petit" style="display:block">${h(t)}</span>` : "";
 }
 // Incohérences du planning : étape en retard, dans le mauvais ordre, ou après la fin annoncée
@@ -398,7 +398,7 @@ function blocLocation(b) {
     <div class="boutons" style="margin:8px 0"><button class="btn petit" data-a="annonceLocation" data-x="${b.id}">Annonce</button><button class="btn petit" data-a="photosLocation" data-x="${b.id}">Photos à prendre</button><button class="btn petit" data-a="ajouterCandidat" data-x="${b.id}">+ Candidat</button></div>
     ${blocCandidats(b)}
     ${blocPlancher(b)}
-    ${groupes.map((g) => { const L1 = et.filter((e) => e.groupe === g), nf = L1.filter((e) => e.fait).length; return bloc(`loc-${b.id}-${g}`, g, `<span class="${nf === L1.length ? "pos" : ""}">${nf} / ${L1.length}</span>`, et.map((e, j) => [e, j]).filter(([e]) => e.groupe === g).sort(([a], [c]) => (a.apres || []).length - (c.apres || []).length).map(([e, j]) => `<div class="etape"><input type="checkbox" id="et_${b.id}_${j}" data-a="etapeLocation" data-x="${b.id}:${j}"${e.fait ? " checked" : ""}><label for="et_${b.id}_${j}" style="margin:0;flex:1${e.fait ? ";text-decoration:line-through;color:#888" : ""}">${h(e.libelle)}${e.fait ? "" : infoEtape(e, et)}</label>${e.fait ? "" : `<button class="btn petit" data-a="dateEtapeLoc" data-x="${b.id}:${j}">${e.prevu ? "✎" : "Date"}</button>`}</div>`).join("")); }).join("")}
+    ${groupes.map((g) => { const L1 = et.filter((e) => e.groupe === g), nf = L1.filter((e) => e.fait).length; return bloc(`loc-${b.id}-${g}`, g, `<span class="${nf === L1.length ? "pos" : ""}">${nf} / ${L1.length}</span>`, et.map((e, j) => [e, j]).filter(([e]) => e.groupe === g).sort(([a], [c]) => (a.apres || []).length - (c.apres || []).length).map(([e, j]) => `<div class="etape"><input type="checkbox" id="et_${b.id}_${j}" data-a="etapeLocation" data-x="${b.id}:${j}"${e.fait ? " checked" : ""}><label for="et_${b.id}_${j}" style="margin:0;flex:1${e.fait ? ";text-decoration:line-through;color:#888" : ""}">${h(e.libelle)}${e.fait ? "" : infoEtape(e, et)}</label>${e.fait ? "" : `<button class="btn petit" data-a="dateEtapeLoc" data-x="${b.id}:${j}" aria-label="Date et prix">${e.prevu || e.cout != null ? "✎" : "Date, prix"}</button>`}</div>`).join("")); }).join("")}
   </div>`;
 }
 function blocJournal(S) {
