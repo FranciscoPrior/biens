@@ -51,8 +51,20 @@ export function societe(S) {
     const douteux = R.baux.filter((b) => !b.termine && b.totalDu > 0).reduce((t, b) => t + (+b.loyerActuel || 0), 0); // loyers de mauvais payeurs : on ne compte pas dessus
     const sur = Math.max(0, (R.total.attendu || 0) - douteux), reste = restants.reduce((t, c) => t + c.m, 0), apres1er = cour - reste + sur;
     if (reste && cour < reste) dit("comptable", "directeur", `Trésorerie à surveiller : ${eur(Math.round(cour))} sur les comptes courants, et il reste ${eur(Math.round(reste))} de crédits à prélever ce mois-ci (${restants.map((c) => c.nom.split(" ")[0] + (c.jour ? " vers le " + c.jour : "")).join(", ")})${epa ? `. L'épargne (${eur(Math.round(epa))}) peut compléter` : ""}.`, "orange");
-    else if (cred && apres1er < cred) dit("comptable", "directeur", `Les crédits de ce mois sont payés. Début du mois prochain : ${eur(Math.round(cour - reste))} sur les comptes + ${eur(sur)} de loyers sûrs${douteux ? ` (sans les ${eur(douteux)} d’un locataire en retard)` : ""}, pour ${eur(Math.round(cred))} de crédits. Il manquerait environ ${eur(Math.round(cred - apres1er))} : prévoir un virement depuis l'épargne${epa ? ` (${eur(Math.round(epa))} disponibles)` : ""} avant le 1er.`, "orange");
-    else if (cred) dit("comptable", "directeur", `${apres1er - cred < 500 ? "Trésorerie juste" : "Trésorerie correcte"} : ${reste ? `il reste ${eur(Math.round(reste))} de crédits à prélever ce mois-ci, couverts` : "les crédits de ce mois sont payés"} ; début du mois prochain, comptes + loyers sûrs (${eur(Math.round(apres1er))}${douteux ? `, sans les ${eur(douteux)} d’un locataire en retard` : ""}) couvrent les ${eur(Math.round(cred))} de crédits${apres1er - cred < 500 ? `, mais il ne restera qu’environ ${eur(Math.round(apres1er - cred))} pour les factures (charges, énergie) : marge faible` : ""}.`, apres1er - cred < 500 ? "orange" : "");
+    else if (cred) {
+      // Paiements déjà programmés à la banque (datés après aujourd'hui) jusqu'au 10 du mois prochain : ni les crédits (comptés à part), ni les virements entre nos comptes
+      const mot = (t) => String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().match(/[a-z]{3,}/g) || [];
+      const nous = mot(S.cfg.bailleur?.noms), cles = (S.cfg.biens || []).flatMap((b) => (b.credits || []).map((c) => (c.cherche || "").toLowerCase())).filter(Boolean);
+      const limite = ajoutJours(AUJ, jFin + 9);
+      const prog = (E.operations || []).filter((o) => o.date > AUJ && o.date <= limite && +o.montant < 0 && !(mot(o.contrepartie).length && mot(o.contrepartie).every((m) => nous.includes(m)))
+        && !cles.some((k) => `${o.contrepartie} ${o.communication}`.toLowerCase().includes(k))).map((o) => ({ q: o.contrepartie || "paiement", m: -o.montant, d: o.date })).sort((x, y) => x.d.localeCompare(y.d));
+      const totP = prog.reduce((t, x) => t + x.m, 0), marge = apres1er - cred - totP;
+      const dep = `${eur(Math.round(cred))} de crédits${totP ? ` et ${eur(Math.round(totP))} de paiements déjà programmés (${prog.map((x) => `${x.q} ${eur(x.m)} le ${dateFr(x.d).slice(0, 5)}`).join(", ")})` : ""}`;
+      const avoir = `${eur(Math.round(cour - reste))} sur les comptes + ${eur(sur)} de loyers sûrs${douteux ? ` (sans les ${eur(douteux)} d’un locataire en retard)` : ""}`;
+      const deja = reste ? `il reste ${eur(Math.round(reste))} de crédits à prélever ce mois-ci, couverts` : "les crédits de ce mois sont payés";
+      if (marge < 0) dit("comptable", "directeur", `Trésorerie : ${deja}. Début du mois prochain : ${avoir}, pour ${dep}. Sans compter les salaires, il manquerait environ ${eur(Math.round(-marge))} : garder cette somme sur les comptes quand les salaires arrivent${epa ? ", sinon la prendre sur l'épargne" : ""}.`, "orange");
+      else dit("comptable", "directeur", `${marge < 500 ? "Trésorerie juste" : "Trésorerie correcte"} : ${deja}. Début du mois prochain : ${avoir}, pour ${dep}. Sans compter les salaires, il resterait environ ${eur(Math.round(marge))}${marge < 500 ? " pour les factures (charges, énergie) : marge faible" : ""}.`, marge < 500 ? "orange" : "");
+    }
     // Grosses dépenses déjà annoncées (appels de fonds, factures à payer) dans les 6 mois : sont-elles couvertes par l'épargne ?
     {
       const L = depensesAVenir(S.cfg, AUJ), tot = L.reduce((t, x) => t + x.montant, 0);
