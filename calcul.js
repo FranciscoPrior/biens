@@ -325,6 +325,7 @@ export function calculer(entrees, auj) {
     const facture = `${mf}-${jf}`, echeance = ajoutJours(facture, x.delai || 10);
     // Comptes pas relus depuis l'échéance : on ne conclut rien
     if (!derniereOperation || derniereOperation < echeance || facture < (x.depuis || "")) continue;
+    if ((x.reports?.[mf] || "") > AUJ) continue; // paiement reporté volontairement jusqu'à cette date
     if (!operations.some((o) => o.montant < 0 && o.date >= facture && o.texte.includes(sansAccent(x.cherche))))
       ajoute(`facture-${x.id}-${mf}`, "orange", `${x.nom}${x.montant ? `, environ ${eur(x.montant)}` : ""} : aucun paiement vu depuis la facture du ${dateFr(facture)}, à payer pour le ${dateFr(echeance)}. Vérifie si elle est payée, pour éviter des frais de rappel${x.frais_rappel ? ` (${eur(x.frais_rappel)})` : ""}.`, echeance);
   }
