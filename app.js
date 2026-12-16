@@ -10,7 +10,7 @@ import { bloc, retenirBlocs } from "./ui.js";
 import { bascule, colonnes, barres, anneau, escalier, brancherVisuels, COUL_BIENS } from "./visuels.js";
 import { prevision } from "./prevision.js";
 import { budgetComptes, comptesEnsemble, epargneAVenir } from "./budget.js";
-import { tenueProjet } from "./tenue.js";
+import { tenueProjet, loyerAbsent } from "./tenue.js";
 import { indexRecherche, chercher } from "./recherche.js";
 import { TYPES_DOC, typeDoc, preparerFichier, TAILLE_MAX } from "./documents.js";
 import { alertesGroupees, vueSociete, annonceTexte, PHOTOS, chambresARelouer, annonceChambre } from "./societe.js";
@@ -381,20 +381,20 @@ function heroAccueil(R, t) {
   const mois = []; for (let i = 11; i >= 0; i--) mois.push(ajoutMois(R.AUJ.slice(0, 7), -i));
   const parMois = mois.map((m) => R.paiements.filter((p) => p.type === "loyer" && (p.date || "").startsWith(m)).reduce((s, p) => s + (+p.montant || 0), 0));
   const partis = new Set(R.baux.filter((b) => b.termine).map((b) => b.nom)), anciens = R.paiements.filter((p) => p.type === "loyer" && partis.has(p.locataire) && (p.date || "").slice(0, 7) >= mois[0]).reduce((s, p) => s + (+p.montant || 0), 0);
-  const cf = R.biens.filter((b) => b.loue).reduce((x, b) => x + (b.cashflow || 0), 0), chantier = R.biens.some((b) => !b.loue && b.loyer_prevu);
+  const T = tenueProjet(R), cf = T ? T.avantImpot : R.total.cashflowLocatif;
   const p = lm.du ? lm.recu / lm.du : 0;
   return `<div class="hero"><small>Patrimoine net</small><div class="gros">${eur(net)}</div>
     ${t.principalMois ? `<div class="sous"><span class="pos">▲ ${eur(Math.round(t.principalMois))}</span> de crédit remboursés par mois</div>` : ""}
     <div class="trio">
       ${lm.du ? `<div class="cliquable" data-a="seg" data-x="locataires">${anneau(p, { ton: p >= 1 ? "vert" : p >= .5 ? "orange" : "rouge", centre: Math.round(100 * p) + " %" })}<small>Loyers de ${h(nomMois(lm.mois).split(" ")[0])}</small></div>` : ""}
-      <div class="cliquable" data-a="seg" data-x="biens"><strong class="${cf >= 0 ? "pos" : "neg"}">${cf > 0 ? "+" : ""}${eur(Math.round(cf))}</strong><small>${chantier ? "Cash-flow des biens loués" : "Cash-flow par mois"}</small></div>
+      <div class="cliquable" data-a="seg" data-x="biens"><strong class="${cf >= 0 ? "pos" : "neg"}">${cf > 0 ? "+" : ""}${eur(Math.round(cf))}</strong><small>Biens à louer, par mois</small></div>
       ${L.length ? `<div class="cliquable" data-a="previsionComptes"><strong>${eur(somme(() => true))}</strong><small>Sur les comptes</small></div>` : ""}
     </div>
     ${ligneAVerser(R)}
     ${bloc("accueil-patrimoine", "Voir le détail", "", `
     <div class="alloc">${biens.map((b, i) => `<span style="width:${(100 * b.valeur / tot).toFixed(1)}%;background:${COUL_BIENS[i % 5]}"></span>`).join("")}</div>
     <div class="legende">${biens.map((b, i) => `<span><i style="background:${COUL_BIENS[i % 5]}"></i>${h(b.nom.split(" – ")[0])} · ${eur(b.valeur)}</span>`).join("")}</div>
-    <dl class="detail"><dt>Valeur des biens</dt><dd>${eur(t.valeur)}</dd><dt>Crédits restants</dt><dd>− ${eur(t.capital)}</dd>${lm.du ? `<dt>Loyers reçus ce mois-ci</dt><dd>${eur(Math.round(lm.recu))} sur ${eur(Math.round(lm.du))}</dd>` : ""}${chantier ? `<dt>Cash-flow avec le chantier</dt><dd>${eur(Math.round(t.cashflowLocatif))}</dd>` : ""}${L.length ? `<dt>Dont épargne</dt><dd>${eur(ep)}</dd>` : ""}</dl>
+    <dl class="detail"><dt>Valeur des biens</dt><dd>${eur(t.valeur)}</dd><dt>Crédits restants</dt><dd>− ${eur(t.capital)}</dd>${lm.du ? `<dt>Loyers reçus ce mois-ci</dt><dd>${eur(Math.round(lm.recu))} sur ${eur(Math.round(lm.du))}</dd>` : ""}${T ? `<dt>Biens à louer, par mois</dt><dd>${signe(cf)}</dd>${T.retard ? `<dt>Si tous les loyers étaient payés</dt><dd>${signe(cf + T.retard)}</dd>` : ""}${T.futurs.length ? `<dt>Avec ${h(T.futurs.map((x) => x.nom).join(" et "))} loué en plus</dt><dd>${signe(cf + T.retard + T.futurs.reduce((s, x) => s + x.loyer, 0))}</dd>` : ""}` : ""}${L.length ? `<dt>Épargne</dt><dd>${eur(ep)}</dd>` : ""}</dl>
     ${courbePatrimoine(net)}
     ${colonnes(mois.map((m, i) => ({ lettre: "JFMAMJJASOND"[+m.slice(5) - 1], v: parMois[i], texte: `${nomMois(m)} : ${eur(Math.round(parMois[i]))}` })), { titre: "Encaissé" })}${anciens > 0 ? `<p class="gris petit" style="margin:10px 0 0">Dont ${eur(Math.round(anciens))} en 12 mois d'anciens locataires : leurs derniers loyers et remboursements.</p>` : ""}`, { simple: true })}</div>`;
 }
@@ -690,7 +690,7 @@ const signe = (v) => (v > 0 ? "+" : "") + eur(Math.round(v));
 function carteTenue(T) {
   const f = T.etapes.at(-1), quand = (d) => (d ? `${nomMois(d.slice(0, 7))}` : "");
   const verdict = f.reste < 0 ? `Non : à partir de ${quand(f.quand)}, il manquera ${eur(Math.round(-f.reste))} par mois.` : f.reste < T.moyen / 2 ? `Oui, mais de justesse à partir de ${quand(f.quand)}.` : "Oui, avec de la marge.";
-  return `<p style="margin:4px 0 10px"><b>${verdict}</b></p>
+  return `<p style="margin:4px 0 2px"><b>${verdict}</b></p><p class="gris petit" style="margin:0 0 10px">Par mois, avec environ ${eur(Math.round(T.impot))} d'impôt compté.</p>
   ${bascule(T.etapes.map((e) => ({ nom: e.nom + (e.quand ? " · " + quand(e.quand) : ""), v: e.reste, texte: signe(e.reste) })))}
   <h4 style="margin:14px 0 6px">Si un loyer manque${f.quand ? " après " + quand(f.quand) : ""}</h4>
   ${bascule(T.chocs.map((c) => ({ nom: c.nom, v: c.v, texte: signe(c.v) })))}
@@ -742,7 +742,7 @@ function vueBiens() {
     <div class="bien-tete">${illuBien(b, i)}<div style="flex:1;min-width:0"><div class="ligne" style="flex-wrap:nowrap;align-items:flex-start"><h2 style="margin:0">${h(b.nom)}</h2><button class="btn petit" data-a="modifierBien" data-x="${i}" aria-label="Modifier" style="flex:0 0 auto">✎</button></div>
     <div class="gris petit">${h(b.type || "")}</div>
     ${part != null ? `<div class="part"><div class="ligne petit"><span class="gris">Part à toi</span><b>${part} %</b></div><div class="barre"><span style="width:${part}%"></span></div></div>` : ""}${jaugeRendement(b)}</div></div>
-    <div class="kpis trois">${k("Valeur", eur(Math.round(b.valeur)))}${k("Reste dû", eur(Math.round(b.capital || 0)))}${aLouer ? k("Cash-flow / mois", eur(Math.round(b.cashflow)), b.cashflow >= 0 ? "pos" : "neg") : k("Crédits / mois", eur(Math.round(b.totalCredits)))}</div>
+    <div class="kpis trois">${k("Valeur", eur(Math.round(b.valeur)))}${k("Reste dû", eur(Math.round(b.capital || 0)))}${aLouer ? k("Laisse par mois", signe(b.cashflow - loyerAbsent(S.res, b)), b.cashflow - loyerAbsent(S.res, b) >= 0 ? "pos" : "neg") : k("Crédits / mois", eur(Math.round(b.totalCredits)))}</div>
     ${bloc("chiffres-" + b.id, "Tous les chiffres", b.loue ? eur(Math.round(b.loyerAttendu)) + " de loyers" : b.loyer_prevu ? "loyer prévu " + eur(b.loyer_prevu) : "", `<dl class="detail">
       ${b.loue ? d("Loyers attendus / mois", eur(b.loyerAttendu)) + d("Reçus sur 12 mois", eur(Math.round(b.recu12))) : b.loyer_prevu ? d("Loyer prévu / mois", eur(b.loyer_prevu)) : ""}${aLouer ? d("Crédits / mois", eur(Math.round(b.totalCredits))) : ""}${b.charges ? d(b.chargesReelles != null ? "Frais réels / mois" : "Charges estimées / mois", eur(Math.round(b.charges))) : ""}${b.factures12 ? d("Factures sur 12 mois", eur(Math.round(b.factures12))) : ""}
       ${b.coutTotal ? d("Coût total, frais et travaux compris", eur(Math.round(b.coutTotal))) + d("Plus-value", eur(Math.round(b.plusValue)), b.plusValue >= 0 ? "pos" : "neg") : ""}</dl>
