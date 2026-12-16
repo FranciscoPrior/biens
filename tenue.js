@@ -3,6 +3,7 @@
 // Calcul prudent : loyers et frais d'aujourd'hui, sans hausse. Aucune donnée dans ce fichier.
 import { ajoutJours, r2 } from "./calcul.js";
 import { impotsBiens } from "./comptable.js";
+import { bilanCharges } from "./charges.js";
 
 export function tenueProjet(R) {
   const L = R.biens.filter((b) => !/principale/i.test(b.type || "")), loues = L.filter((b) => b.loue), prep = L.filter((b) => !b.loue && b.loyer_prevu);
@@ -11,7 +12,9 @@ export function tenueProjet(R) {
   // Précompte d'un bien tout juste acheté : même rapport au revenu cadastral que sur les biens déjà imposés
   const pre = (b) => som(R.factures.filter((f) => f.bien === b.id && /pr[ée]compte/i.test(f.poste) && f.date >= ajoutJours(R.AUJ, -395)), (f) => f.montant);
   const ref = loues.filter((b) => +b.revenu_cadastral > 0 && pre(b) > 0), taux = ref.length ? som(ref, pre) / som(ref, (b) => +b.revenu_cadastral) : 0;
-  const frais = r2(som(L, (b) => b.charges) + som(prep, (b) => pre(b) ? 0 : taux * (+b.revenu_cadastral || 0) / 12)), impot = r2(impotsBiens(R, +R.AUJ.slice(0, 4) + 1).bas / 12);
+  // Hausse déjà annoncée par un fournisseur (cfg.frais_prevus), régularisations passées comprises dans la comparaison
+  const hausse = som((R.cfg.frais_prevus || []).filter((x) => loues.some((b) => b.id === x.bien && b.chargesReelles != null) && x.annuel > 0 && (!x.jusquau || x.jusquau >= R.AUJ)), (x) => Math.max(0, x.annuel - som(R.factures.filter((f) => f.bien === x.bien && (f.poste === x.poste || f.poste.startsWith(x.poste + " –")) && f.date > ajoutJours(R.AUJ, -365)), (f) => f.montant)));
+  const frais = r2(som(L, (b) => b.charges) + hausse / 12 + som(prep, (b) => pre(b) ? 0 : taux * (+b.revenu_cadastral || 0) / 12)), impot = r2(impotsBiens(R, +R.AUJ.slice(0, 4) + 1).bas / 12);
   const credits = som(L, (b) => b.totalCredits), differes = L.flatMap((b) => b.credits).filter((c) => c.enDiffere && c.mensualite_pleine > (c.mensualite || 0));
   const pleins = credits + som(differes, (c) => c.mensualite_pleine - (c.mensualite || 0)), finDiff = differes.map((c) => c.interets_seuls_jusquau).sort().pop();
   const retard = r2(som(enPlace.filter((b) => b.totalDu > (b.loyerActuel || 0)), (b) => b.loyerActuel)), actuel = som(loues, (b) => b.loyerAttendu);
@@ -22,5 +25,12 @@ export function tenueProjet(R) {
   if (futurs.length) etapes.push(E("loue", "Tout est loué", futurs.map((x) => x.des).sort().pop() || "", tout, credits));
   if (differes.length) etapes.push(E("plein", "Crédits à plein", finDiff, tout, pleins));
   const fin = etapes.at(-1), chocs = [{ nom: "Une chambre vide", v: r2(fin.reste - moyen) }, ...futurs.map((x) => ({ nom: `${x.nom} vide`, v: r2(fin.reste - x.loyer) }))];
-  return { etapes, retard, futurs, chocs, moyen: r2(moyen), pire: Math.min(...etapes.slice(etapes.length > 1 ? 1 : 0).map((e) => e.reste)), moisVides: moyen > 0 ? Math.max(0, r2(12 * fin.reste / moyen)) : 0 };
+  // Ce qui peut s'ajouter au fil des changements de locataires, sans toucher aux baux en cours
+  const pistes = [], indice = som(enPlace, (b) => Math.max(0, b.relocation?.gain || 0));
+  const prov = som(bilanCharges(R), (c) => Math.max(0, c.conseil * c.bien.chambres.length - (loues.find((b) => b.id === c.bien.id)?.provisions || 0)));
+  if (indice >= 1) pistes.push({ nom: "Loyers remis à l'indice", v: r2(indice) });
+  if (prov >= 1) pistes.push({ nom: "Provisions au niveau des vraies charges", v: r2(prov) });
+  const loue = etapes.find((e) => e.cle === "loue"), nbMois = loue?.quand && fin.cle === "plein" ? Math.max(0, Math.round((Date.parse(fin.quand) - Date.parse(loue.quand)) / 2629800000)) : 0;
+  const avecPistes = r2(fin.reste + som(pistes, (x) => x.v)), reserve = loue?.reste > 0 ? Math.round(nbMois * loue.reste) : 0, partFrais = tout ? (frais + impot - som(loues, (b) => b.provisions) - som(prep, (b) => +b.location?.provision_charges || 0)) / (tout - som(loues, (b) => b.provisions) - som(prep, (b) => +b.location?.provision_charges || 0)) : null;
+  return { pistes, avecPistes, nbMois, reserve, partFrais, etapes, retard, futurs, chocs, moyen: r2(moyen), pire: Math.min(...etapes.slice(etapes.length > 1 ? 1 : 0).map((e) => e.reste)), moisVides: moyen > 0 ? Math.max(0, r2(12 * fin.reste / moyen)) : 0 };
 }
