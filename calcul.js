@@ -89,7 +89,7 @@ export function appliquerChangement(cfg, ch) {
   let o = cfg;
   const n = ch.action === "definir" ? chemin.length - 1 : chemin.length;
   for (let i = 0; i < n; i++) {
-    if (o[chemin[i]] == null) o[chemin[i]] = typeof chemin[i + 1] === "number" ? [] : (i === n - 1 && ch.action === "ajouter" ? [] : {});
+    if (o[chemin[i]] == null) o[chemin[i]] = typeof chemin[i + 1] === "number" ? [] : (i === n - 1 && (ch.action === "ajouter" || ch.action === "remplacer") ? [] : {});
     o = o[chemin[i]];
   }
   if (ch.action === "definir") { if (ch.valeur === undefined) delete o[chemin[chemin.length - 1]]; else o[chemin[chemin.length - 1]] = ch.valeur; }
