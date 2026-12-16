@@ -217,7 +217,7 @@ function brancher() {
 // ---------- Petits composants ----------
 const pastille = { paye: "✓", partiel: "½", impaye: "✗", attendu: "…" };
 const grilleMois = (b, n = 12) => `<div class="mois">${b.mois.slice(-n).map((m) => `<span class="m ${m.statut}" title="${nomMois(m.mois)} : ${eur(m.recu)} sur ${eur(m.du)}"><b>${["janv","févr","mars","avr","mai","juin","juil","août","sept","oct","nov","déc"][+m.mois.slice(5) - 1]}</b>${pastille[m.statut]}</span>`).join("")}</div>`;
-const etatBail = (b) => b.termine ? `<span class="badge gris">Parti</span>` : b.totalDu > 0 ? `<span class="badge rouge">${eur(b.totalDu)} dû</span>` : `<span class="badge vert">À jour</span>`;
+const etatBail = (b) => b.termine ? `<span class="badge gris">Parti</span>${b.totalDu > 0 ? ` <span class="badge rouge">${eur(b.totalDu)} dû</span>` : ""}` : b.totalDu > 0 ? `<span class="badge rouge">${eur(b.totalDu)} dû</span>` : `<span class="badge vert">À jour</span>`;
 const nomBien = (id) => S.cfg.biens.find((b) => b.id === id)?.nom || id;
 // Un bien sans chambres mais à louer (appartement, maison) est proposé en entier : sa « chambre » unique porte le nom du bien
 const logementEntier = (b) => !(b.chambres || []).length && !!b.loyer_prevu;
@@ -369,7 +369,7 @@ function vueFiche() {
       <dt>Reconnu en banque par</dt><dd>« ${h(bl.cherche || sansAccent(b.nom))} »</dd>
     </dl>
     ${bl.statut ? `<p class="gris">${h(bl.statut)}</p>` : ""}
-    <div class="boutons"><button class="btn" data-a="modifierLoc">Modifier le bail</button>${!b.termine && bl.fin && prolongation(bl).possible && bl.renouveler !== false ? `<button class="btn" data-a="renouvAccepte">Renouvellement accepté</button>` : ""}${!b.termine && !bl.enregistre && (S.cfg.alertes?.enregistrement_depuis || "9") <= (bl.date_signature || bl.debut) ? `<button class="btn" data-a="bailEnregistre">Bail enregistré</button>` : ""}${!b.termine ? `<button class="btn" data-a="nouveauLoyer">Changer le loyer</button><button class="btn" data-a="departLoc">Départ du locataire</button>` : ""}</div>
+    <div class="boutons"><button class="btn" data-a="modifierLoc">Modifier le bail</button>${!b.termine && bl.fin && prolongation(bl).possible && bl.renouveler !== false ? `<button class="btn" data-a="renouvAccepte">Renouvellement accepté</button>` : ""}${!b.termine && !bl.enregistre && (S.cfg.alertes?.enregistrement_depuis || "9") <= (bl.date_signature || bl.debut) ? `<button class="btn" data-a="bailEnregistre">Bail enregistré</button>` : ""}${!b.termine ? `<button class="btn" data-a="nouveauLoyer">Changer le loyer</button>` : ""}${!bl.archive ? `<button class="btn" data-a="departLoc">Départ du locataire</button>` : ""}${bl.archive && bl.dette_suivie ? `<button class="btn" data-a="oublierDette">Ne plus suivre sa dette</button>` : ""}</div>
   </div>
   ${!b.termine ? `<div class="carte"><h3 style="margin-top:0">Courriers</h3><div class="boutons">
     <button class="btn" data-a="courrier" data-x="rappel">Rappel</button><button class="btn" data-a="courrier" data-x="demeure">Mise en demeure</button>
@@ -751,21 +751,27 @@ const ACTIONS = {
     formulaire("Bail enregistré", [{ id: "date", label: "Date de l'enregistrement (MyRent)", type: "date", valeur: aujourdhui(), requis: true }],
       (v) => modifier([{ action: "definir", chemin: ["baux", nom, "enregistre"], valeur: v.date }], `Bail ${nom} enregistré`)); },
   departLoc: () => {
-    const nom = S.fiche, bl = S.cfg.baux[nom];
+    const nom = S.fiche, bl = S.cfg.baux[nom], du = S.res.baux.find((x) => x.nom === nom)?.totalDu || 0;
     formulaire(`Départ de ${nom}`, [
       { id: "fin", label: "Date de départ", type: "date", valeur: bl.fin || S.res.AUJ, requis: true },
-      { id: "caution_rendue", label: "Caution rendue (montant)", type: "number", valeur: bl.caution },
+      { id: "caution_rendue", label: "Caution rendue (montant)", type: "number", valeur: du ? Math.max(0, r2((bl.caution || 0) - du)) : bl.caution, aide: du ? `Il doit encore ${eur(du)}. Ce que tu gardes de la garantie est déduit de sa dette, mais il faut son accord écrit ou un jugement.` : undefined },
+      ...(du ? [{ id: "dette_suivie", label: "Garder sa dette affichée jusqu'au paiement", type: "case", valeur: true }] : []),
       { id: "statut", label: "Remarque", type: "textarea", valeur: `Parti le ${dateFr(bl.fin || S.res.AUJ)}.` },
       { type: "texte-libre", label: "Le locataire passe dans les anciens locataires. Ses paiements restent visibles et il compte toujours dans les décomptes de charges de la période." },
     ], (v) => {
+      // Départ annoncé mais pas encore arrivé : le bail court jusque-là, on note seulement la date et le congé
+      if (v.fin > S.res.AUJ) { modifier([{ action: "definir", chemin: ["baux", nom, "fin"], valeur: v.fin }, ...(bl.conge_envoye || bl.conge_locataire ? [] : [{ action: "definir", chemin: ["baux", nom, "conge_locataire"], valeur: aujourdhui() }])], `Départ prévu ${nom}`);
+        setTimeout(() => toast(`Départ noté pour le ${dateFr(v.fin)}. Refais « Départ » ce jour-là pour la garantie.`), 1800); return; }
       modifier([
         { action: "definir", chemin: ["baux", nom, "fin"], valeur: v.fin },
         { action: "definir", chemin: ["baux", nom, "archive"], valeur: true },
         { action: "definir", chemin: ["baux", nom, "caution_rendue"], valeur: v.caution_rendue },
+        ...(v.dette_suivie ? [{ action: "definir", chemin: ["baux", nom, "dette_suivie"], valeur: true }] : []),
         { action: "definir", chemin: ["baux", nom, "statut"], valeur: v.statut },
       ], `Départ ${nom}`);
     }, { valider: "Confirmer le départ" });
   },
+  oublierDette: () => { if (confirm("Ne plus suivre la dette de ce locataire ? Elle disparaît des alertes.")) modifier([{ action: "definir", chemin: ["baux", S.fiche, "dette_suivie"], valeur: null }], `Dette plus suivie : ${S.fiche}`); },
   ajouterDette: () => formulaire("Somme due en plus du loyer", [
     { id: "libelle", label: "Libellé", valeur: "Régularisation charges", requis: true },
     { id: "montant", label: "Montant", type: "number", requis: true },
