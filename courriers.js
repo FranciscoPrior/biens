@@ -65,7 +65,12 @@ function lignesDues(L){
   for(const d of L.dettes) l.push([d.libelle+(d.echeance?" (échue le "+dFr(d.echeance)+")":""),d.reste]);
   return l;
 }
-const objetBail=L=>"bail de colocation"+(L.date_signature?" du "+dLong(L.date_signature):"")+", "+(L.chambreNom||"");
+// Chambre d'une colocation ou logement entier (appartement, maison) : bons mots et bons articles
+const lieu=L=>String(L.chambreNom||"chambre");
+const voyelle=L=>/^[aeiouyéèh]/i.test(lieu(L)), masc=L=>/^(logement|studio|duplex|kot)/i.test(lieu(L));
+const leLieu=L=>voyelle(L)?"l'"+lieu(L):(masc(L)?"le ":"la ")+lieu(L), duLieu=L=>voyelle(L)?"de l'"+lieu(L):masc(L)?"du "+lieu(L):"de la "+lieu(L), auLieu=L=>voyelle(L)?"à l'"+lieu(L):masc(L)?"au "+lieu(L):"à la "+lieu(L);
+const dansLogement=L=>L.entier?" situé"+(/^(maison|chambre)/i.test(lieu(L))?"e ":" "):" du logement situé ";
+const objetBail=L=>(L.entier?"bail de résidence principale":"bail de colocation")+(L.date_signature?" du "+dLong(L.date_signature):"")+", "+(L.chambreNom||"");
 
 // Lettre de décompte détaillée. postes = [{poste, total, base, jours, joursPeriode, part}]
 function lettreDecompte(L,{dd,df,postes,provisions,lim,mode}){
@@ -76,7 +81,7 @@ function lettreDecompte(L,{dd,df,postes,provisions,lim,mode}){
     :"Chaque frais est réparti à parts égales entre les chambres du logement, puis au prorata de vos jours de présence sur la période.";
   const lignes=postes.map(p=>[p.poste,p.total,p.individuel?"à votre seule charge":mode==="occupants"?p.jours+" j":eur(p.base)+" × "+p.jours+"/"+p.joursPeriode,p.part]);
   return entete(L,false)+"<p><b>Objet : décompte des charges – période du "+dFr(dd)+" au "+dFr(df)+"</b></p><p>"+h(L.civilite)+" "+h(nomFamille(L))+",</p>"+
-   "<p>Conformément à votre bail, vous trouverez ci-dessous le décompte des charges relatif à la "+h(L.chambreNom||"chambre")+" pour la période du "+dFr(dd)+" au "+dFr(df)+". "+explication+" Les justificatifs peuvent être consultés sur simple demande.</p>"+
+   "<p>Conformément à votre bail, vous trouverez ci-dessous le décompte des charges relatif "+h(auLieu(L))+" pour la période du "+dFr(dd)+" au "+dFr(df)+". "+explication+" Les justificatifs peuvent être consultés sur simple demande.</p>"+
    tableau(lignes,null,["Poste","Total du logement","Calcul","Votre part"])+
    tableau([["Total de vos charges réelles",reel],["Provisions dues sur la période",-provisions]],solde)+
    (solde>0.005?"<p>Nous vous invitons à verser le solde de <b>"+eur(solde)+"</b> sur le compte "+h(B().compte_loyers)+" avant le "+dLong(lim)+", avec la communication « Régularisation charges "+h(nomFamille(L))+" ».</p>":
@@ -107,7 +112,7 @@ window.courrier=function(type,nom){
       if(!lignes.length&&!confirm("Aucun impayé visible pour "+nom+". Ouvrir quand même ?"))return null;
       const dp=L.dernierPaiement?"<p>Votre dernier paiement, de "+eur(L.dernierPaiement.montant)+", date du "+dLong(L.dernierPaiement.date)+".</p>":"";
       return {type:"Mise en demeure",nom,details:eur(tot)+", délai "+dFr(lim),html:entete(L,true)+"<p><b>Objet : mise en demeure – loyers et charges impayés – "+h(objetBail(L))+"</b></p><p>"+h(L.civilite)+" "+h(nomFamille(L))+",</p>"+
-      "<p>Nous sommes vos bailleurs pour la "+h(L.chambreNom||"chambre")+" du logement situé "+L.adresse.map(h).join(" à ")+", en vertu du bail prenant effet le "+dLong(L.debut)+(L.fin?" et se terminant le "+dLong(L.fin):"")+".</p>"+
+      "<p>Nous sommes vos bailleurs pour "+h(leLieu(L))+dansLogement(L)+L.adresse.map(h).join(" à ")+", en vertu du bail prenant effet le "+dLong(L.debut)+(L.fin?" et se terminant le "+dLong(L.fin):"")+".</p>"+
       "<p>Ce bail vous oblige à payer chaque mois, au plus tard le 1er, un loyer et une provision de charges, soit actuellement "+eur(L.loyerActuel)+". À ce jour, les montants suivants restent impayés :</p>"+tableau(lignes,tot)+dp+
       (extra?"<p>"+h(extra).replace(/\n/g,"<br>")+"</p>":"")+
       "<p>Par la présente, nous vous mettons en demeure de payer la somme de <b>"+eur(tot)+"</b> sur le compte "+h(b.compte_loyers)+", avec la communication « "+h(com)+" », au plus tard le <b>"+dLong(lim)+"</b>. Les loyers suivants restent dus normalement, le 1er de chaque mois.</p>"+
@@ -142,9 +147,23 @@ window.courrier=function(type,nom){
         ?"<p>Nous vous proposons de <b>prolonger votre bail"+(L.prolongation&&!L.prolongation.unAn?"":" d'un an")+"</b>, soit jusqu'au <b>"+dLong(nf)+"</b>, aux mêmes conditions (loyer et provision de charges inchangés : "+eur(L.loyerActuel)+" par mois). Toutes les autres clauses du bail restent d'application.</p>"
         :"<p>Nous vous proposons de <b>continuer la location avec un nouveau bail de 9 ans</b> à partir du "+dLong(plus(L.fin,1))+", aux mêmes conditions de loyer et de provision de charges ("+eur(L.loyerActuel)+" par mois). Comme pour tout bail de 9 ans, vous pourrez y mettre fin à tout moment avec un préavis de 3 mois.</p>";
       return {type:"Proposition de renouvellement",nom,details:(f==="prolong"?"prolongation jusqu'au "+dFr(nf):"nouveau bail de 9 ans")+", réponse avant le "+dFr(r),html:entete(L,false)+"<p><b>Objet : fin de votre bail le "+dLong(L.fin)+" – proposition de renouvellement – "+h(objetBail(L))+"</b></p><p>"+h(L.civilite)+" "+h(nomFamille(L))+",</p>"+
-      "<p>Votre bail pour la "+h(L.chambreNom||"chambre")+" prend fin le "+dLong(L.fin)+". Nous sommes satisfaits de notre collaboration et serions heureux que vous restiez.</p>"+offre+
+      "<p>Votre bail pour "+h(leLieu(L))+" prend fin le "+dLong(L.fin)+". Nous sommes satisfaits de notre collaboration et serions heureux que vous restiez.</p>"+offre+
       (f==="prolong"?"<p>Si vous êtes d'accord, il vous suffit de nous répondre <b>par e-mail à "+h(B().email)+", avant le "+dLong(r)+"</b>, en écrivant que vous acceptez la prolongation de votre bail jusqu'au "+dLong(nf)+" aux mêmes conditions. Votre e-mail vaudra accord écrit ; nous vous confirmerons la prolongation par retour d'e-mail.":"<p>Si vous êtes d'accord, il vous suffit de nous répondre <b>par e-mail à "+h(B().email)+", avant le "+dLong(r)+"</b> ; nous vous enverrons ensuite le nouveau bail à signer.")+" Si vous préférez partir à la fin du bail, merci de nous le confirmer par écrit, au plus tard le "+dLong(lim)+" (3 mois avant la fin), afin que nous puissions organiser l'état des lieux de sortie.</p>"+
       "<p>Nous restons à votre disposition pour en parler.</p>"+signature(L)};});
+  }
+  if(type==="conge"){
+    if(!L.fin){alert("Pas de date de fin pour le bail de "+nom+" : un bail de 9 ans ne se termine pas avec cette lettre.");return;}
+    const der=plus(L.fin,-91), trop=D.aujourdhui>der;
+    boite("Congé (fin du bail court) – "+nom,'<label>Date de la lettre (jour du dépôt à la poste)</label><input type="date" id="dcg" value="'+D.aujourdhui+'">'+
+      '<p class="gris">'+(trop?"⚠ Le délai de 3 mois avant la fin du bail ("+dFr(L.fin)+") est dépassé : ce congé risque de ne pas être valable. Demande conseil avant de l\'envoyer.":"À envoyer en recommandé, pour qu\'il arrive au plus tard le "+dFr(der)+" (3 mois avant la fin du bail, le "+dFr(L.fin)+"). Deux exemplaires sont préparés : un à envoyer, un à garder avec la preuve de dépôt. Signez tous les deux.")+"</p>",()=>{
+      const dcg=document.getElementById("dcg").value||D.aujourdhui, dus=lignesDues(L).length>0, colo=L.entier?"bail de résidence principale de courte durée":"bail de colocation de courte durée";
+      const qui=String(b.noms).split(/ et /), lettre=ex=>'<div style="text-align:right;font:9pt system-ui;color:#666">'+ex+"</div>"+entete(L,false).replace(dLong(D.aujourdhui),dLong(dcg))+"<p><b>Recommandé</b></p><p><b>Objet : congé – "+colo+(L.date_signature?" du "+dLong(L.date_signature):"")+(L.entier?"":", "+h(lieu(L)))+"</b></p><p>"+h(L.civilite)+" "+h(nomFamille(L))+",</p>"+
+      "<p>Vous occupez "+h(leLieu(L))+dansLogement(L)+L.adresse.map(h).join(" à ")+" en vertu d'un "+colo+(L.date_signature?" conclu le "+dLong(L.date_signature):"")+", du "+dLong(L.debut)+" au "+dLong(L.fin)+".</p>"+
+      "<p>Par la présente, et conformément aux règles applicables aux baux de courte durée en Région wallonne, nous vous notifions notre <b>congé</b> : nous ne souhaitons pas poursuivre la location au-delà de son terme. Le bail prendra donc fin le <b>"+dLong(L.fin)+"</b>, date à laquelle vous devrez avoir libéré les lieux et remis toutes les clés.</p>"+
+      "<p>Nous prendrons contact avec vous pour fixer la date de l'état des lieux de sortie.</p>"+
+      "<p>Ce congé ne vous dispense pas du paiement des loyers et charges jusqu'à la fin du bail"+(dus?", ni des arriérés encore dus. Il est donné sans préjudice de nos autres droits, notamment d'une procédure en résiliation du bail et en paiement introduite ou à introduire devant le juge de paix":"")+".</p>"+
+      "<p>Veuillez agréer, "+h(L.civilite)+", nos salutations distinguées.</p><p class=\"sig\" style=\"display:flex;justify-content:space-around\">"+qui.map(q=>"<span>"+h(q)+"</span>").join("")+"</p>";
+      return {type:"Congé du bail",nom,details:"fin le "+dFr(L.fin)+", daté du "+dFr(dcg)+" – à envoyer en recommandé",html:lettre("Exemplaire à envoyer")+'<div style="page-break-before:always;break-before:page;margin-top:2cm"></div>'+lettre("Copie à conserver")};});
   }
   if(type==="quittance"){
     if(!L.moisPayes.length){alert("Aucun mois entièrement payé n'est visible pour "+nom+".");return;}
@@ -154,7 +173,7 @@ window.courrier=function(type,nom){
       const prov=L.provision_charges||0;
       const fin=new Date(Date.UTC(+m.slice(0,4),+m.slice(5,7),0)).toISOString().slice(0,10);
       return {type:"Quittance",nom,details:nomMois(m),html:entete(L,false)+"<p><b>Objet : quittance de loyer – "+nomMois(m)+"</b></p>"+
-      "<p>Nous soussignés, "+h(b.noms)+", bailleurs, déclarons avoir reçu de "+h(L.civilite)+" "+h(L.nom_courrier)+" la somme de <b>"+eur(mt)+"</b> pour la location de la "+h(L.chambreNom||"chambre")+" du logement situé "+L.adresse.map(h).join(" à ")+", pour la période du "+dFr(m+"-01")+" au "+dFr(fin)+".</p>"+
+      "<p>Nous soussignés, "+h(b.noms)+", bailleurs, déclarons avoir reçu de "+h(L.civilite)+" "+h(L.nom_courrier)+" la somme de <b>"+eur(mt)+"</b> pour la location "+h(duLieu(L))+dansLogement(L)+L.adresse.map(h).join(" à ")+", pour la période du "+dFr(m+"-01")+" au "+dFr(fin)+".</p>"+
       tableau([["Loyer",mt-prov],["Provision pour charges",prov]],mt)+
       "<p>Cette quittance est délivrée sous réserve de tous nos droits et ne libère le locataire que pour la période indiquée.</p><p class=\"sig\">"+h(b.noms)+"</p>"};});
   }
