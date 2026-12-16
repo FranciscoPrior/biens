@@ -425,8 +425,8 @@ function blocSuivis(S) {
   const liste = (S.cfg.suivis || []).map((x, i) => ({ ...x, i })).filter((x) => x.statut === "attente").sort((a, b) => (a.relance || "9").localeCompare(b.relance || "9"));
   return `<div class="ligne"><h2>Réponses attendues</h2><button class="btn petit" data-a="ajouterSuivi">+ Ajouter</button></div>
   ${liste.length ? `<div style="display:grid;gap:8px">${liste.map((x) => { const retard = x.relance && x.relance <= AUJ; return `<div class="carte" style="margin:0;padding:9px 12px;">
-    <div class="ligne"><b>${h(x.a)}</b><span class="badge ${retard ? "orange" : "bleu"}">${retard ? "à relancer" : x.relance ? "relance le " + dateFr(x.relance) : "en attente"}</span></div>
-    <div style="margin:4px 0">${h(x.objet)}</div><div class="gris petit">${x.date_envoi ? "Envoyé le " + dateFr(x.date_envoi) : ""}</div>
+    <div class="ligne"><b>${h(x.a)}</b>${retard ? `<span class="badge orange">à relancer</span>` : ""}</div>
+    <div style="margin:4px 0">${h(x.objet)}</div><div class="gris petit">${[x.date_envoi ? "Envoyé le " + dateFr(x.date_envoi) : "", x.relance ? (retard ? "relance prévue le " : "relance le ") + dateFr(x.relance) : ""].filter(Boolean).join(" · ").replace(/^r/, "R")}</div>
     <div class="boutons" style="margin-top:6px"><button class="btn petit" data-a="suiviRecu" data-x="${x.i}">Réponse reçue</button><button class="btn petit" data-a="suiviRelance" data-x="${x.i}">Relancé</button>${retard ? mailRelance(S, x) : ""}</div></div>`; }).join("")}</div>` : `<p class="gris petit">Aucune réponse attendue.</p>`}`;
 }
 
@@ -653,6 +653,12 @@ function momentJournee(d = new Date()) {
 export function alertesGroupees(A, res) {
   // même personne, même jour : l'échéance du bail suffit, le rappel reste dans Bureau → Suivi
   A = A.filter((a) => !(a.cle.startsWith("rappel:") && a.locataire && A.some((x) => x.cle.startsWith("ech:") && x.locataire === a.locataire && x.quand === a.quand)));
+  // Un rappel porte le nom de son sujet, pas sa date : « Copropriété : demain · … »
+  A = A.map((a) => {
+    const m = a.cle.startsWith("rappel:") && a.quand && a.texte.match(/^Rappel \d\S+(?: \([^)]*\))? : ([\s\S]+)$/); if (!m) return a;
+    const n = joursEntre(res.AUJ, a.quand), q = n < 0 ? "En retard" : n === 0 ? "Aujourd'hui" : n === 1 ? "Demain" : "Le " + dateFr(a.quand), s = m[1].match(/^(.{4,60}?) : ([\s\S]+)$/);
+    return { ...a, texte: s ? `${s[1]} : ${q} · ${s[2].charAt(0).toUpperCase() + s[2].slice(1)}` : `Rappel ${q.toLowerCase()} : ${m[1]}` };
+  });
   for (const p of A.filter((a) => a.cle.startsWith("proc:"))) {
     const nom = p.cle.split(":")[1], imp = A.find((a) => a.cle.startsWith("impaye:" + nom + ":")), ech = A.find((a) => a.cle.startsWith("ech:" + nom + ":")), b = res.baux.find((x) => x.nom === nom);
     if (!imp || !b) continue;
