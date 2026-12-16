@@ -8,6 +8,7 @@ import { blocChasseur, blocArchiviste } from "./bureau.js";
 import { barres, jauge } from "./visuels.js";
 import { tenueProjet } from "./tenue.js";
 import { oeilPatrimoine, prixRegle } from "./strategie.js";
+import { prochainAchat } from "./budget.js";
 import { bloc } from "./ui.js";
 
 const h = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -30,6 +31,18 @@ const PART = {
   location: "Remplit vite, au bon loyer : un mois vide mange le cash de l'achat suivant.",
 };
 const blocRegle = (S) => { const b = oeilPatrimoine({ prix: 1, travaux: 0, loyer: 1 }, S.cfg.regle_achat); return bloc("regle-achat", "Notre règle d'achat", "4 questions", `<p style="margin:0 0 4px"><b>On n'achète que ce qui permet d'acheter le suivant.</b></p><div class="menu-l sans">${b.questions.map((x, i) => `<div class="fixe"><b>${i + 1}. ${x.q}<small>${x.but.charAt(0).toUpperCase() + x.but.slice(1)}</small></b></div>`).join("")}</div><p class="gris petit">Un seul « non », ou une réponse inconnue, et l'équipe ne propose pas l'achat à ce prix. Ce sont des estimations, à vérifier sur place.</p>`); };
+// Ce qui débloque le prochain achat, avec les dates
+function blocProchainAchat(S, cap) {
+  const P = prochainAchat(S.res, S.base.soldes || [], cap); if (!P) return "";
+  const quand = !P.tard ? "pas avant six ans" : P.tot.mois === P.tard.mois ? nomMois(P.tard.mois) : `entre ${nomMois(P.tot.mois)} et ${nomMois(P.tard.mois)}`, L = [];
+  const E = (titre, texte, d) => L.push(`<div class="fixe"><b>${titre}<small>${texte}</small></b><strong>${d}</strong></div>`), date = (d) => dateFr(d).slice(3);
+  if (P.loue) E(`Louer ${h(P.biens.join(" et "))}`, `Les biens passent de ${eur(Math.round(P.cash))} à ${P.cashApres >= 0 ? "+" : ""}${eur(Math.round(P.cashApres))} par mois, et le budget d'achat de ${eur(cap.maintenant.budget)} à environ ${eur(cap.apres.emprunt)}.`, date(P.loue));
+  if (P.retard) E("Régler le loyer en retard", `${eur(Math.round(S.res.total.arriere))} dus aujourd'hui. Le bail finit le ${dateFr(P.retard)}.`, date(P.retard));
+  E("Refaire la réserve", `${cap.P.reserve_mois} mois de crédits, soit ${eur(Math.round(cap.reserve / 100) * 100)}. Au plus bas, l'épargne sera à ${eur(Math.round(P.bas.solde / 10) * 10)} en ${nomMois(P.bas.mois)}.`, P.tard ? date(P.tard.mois + "-01") : "plus tard");
+  return `<h2>Quand racheter ?</h2><div class="carte"><small class="gris">Prochain achat sans fragiliser la famille</small><div class="gros moyen" style="font-size:24px">${quand.charAt(0).toUpperCase() + quand.slice(1)}</div>
+    <div class="menu-l sans leviers">${L.join("")}</div>${P.gagne > 0 ? `<p style="margin:10px 0 0"><b>Avec ${eur(P.effort)} de plus par mois, ce serait ${P.gagne} mois plus tôt.</b></p>` : ""}
+    ${bloc("calcul-racheter", "Comment c'est calculé", "", `<p class="gris petit">Vos versements, moins les besoins moyens de la famille et des biens, moins les gros paiements connus. La date au plus tôt ne compte pas l'impôt sur les biens ; la date au plus tard le compte. Il faut que tout reste loué et payé.${P.sansPrix ? ` ${pl(P.sansPrix, "étape")} du chantier sans prix ne ${P.sansPrix > 1 ? "sont" : "est"} pas ${P.sansPrix > 1 ? "comptées" : "comptée"} : la date peut reculer.` : ""} Un bien acheté bien en dessous de sa valeur peut changer le calcul. Estimation, pas un conseil d'investissement.</p>`, { simple: true })}</div>`;
+}
 const icone = (a) => `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${ICO[a]}</svg>`;
 // Peaufinage du texte : « 474,00 € » → « 474 € » (les centimes restent quand il y en a)
 const poli = (t) => String(t).replace(/(\d),00(?=\s*€)/g, "$1");
@@ -372,7 +385,7 @@ export function vueSociete(S) {
     <ul class="regles">${cap.regles.map((r) => `<li class="${r.ok ? "oui" : "non"}">${h(r.texte)}</li>`).join("")}</ul>
     ${bloc("mois-capacite", "Chaque mois", "", barres([{ nom: "Revenus du travail", v: cap.revenus, texte: eur(cap.revenus), sous: (cap.parPersonne || []).length > 1 ? cap.parPersonne.map((p) => `${p.nom} ${eur(p.moyenne)}`).join(" · ") : "" }, { nom: "Loyers hors charges", v: cap.loyers, texte: eur(cap.loyers) }, { nom: "Mensualités de crédit", v: cap.mensualites, texte: "− " + eur(cap.mensualites), ton: "neutre", sous: cap.mensualites - S.res.total.credits > 1 ? `${eur(S.res.total.credits)} aujourd'hui, ${eur(cap.mensualites)} quand les différés seront finis` : "" }]) + `<p class="gris petit">Épargne : ${eur(cap.epargne)}, dont la réserve à garder.</p>`)}
     ${bloc("calcul-capacite", "Comment c’est calculé", "", `<p class="gris petit">Calcul du comptable, à la manière d'une banque : toutes les mensualités ≤ ${pctT(cap.P.taux_endettement_max)} des revenus (loyers comptés à ${pctT(cap.P.part_loyers)}, loyer du futur bien compris à ${pctT(cap.P.rendement_nouveau)} de rendement), dettes ≤ ${pctT(cap.P.ltv_max)} de la valeur des biens, réserve de ${cap.P.reserve_mois} mois de mensualités gardée sur l'épargne. Le plus bas des deux plafonds l'emporte (aujourd'hui : ${m.limite}). Crédits en différé comptés à leur mensualité pleine. Estimation, pas une décision de banque.</p>`, { simple: true })}
-  </div>` + blocAbonnements(S);
+  </div>` + blocProchainAchat(S, cap) + blocAbonnements(S);
   return seg;
 }
 
