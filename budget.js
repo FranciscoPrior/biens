@@ -42,11 +42,28 @@ export function budgetComptes(R, soldes, n = 12) {
   }).sort((a, b) => b.besoins - a.besoins);
 }
 
-// Tous les comptes suivis ensemble : ce qu'il faut y mettre chaque mois, face aux versements prévus
+// Le budget par nature, quel que soit le compte qui paie : d'un côté la maison et la famille, de l'autre les biens loués.
+// Le virement entre les deux comptes ne compte pas : il rembourse des frais des biens loués payés par le compte commun.
 export function comptesEnsemble(R, soldes, n = 12) {
-  const C = budgetComptes(R, soldes, n), P = prevision(R, soldes, 30); let besoin = 0, retard = 0;
-  for (const c of C) { const p = P.find((x) => x.compte === c.compte), l = p?.lignes.filter((x) => x.genre === "loyer") || []; besoin += l.length ? -p.sorties - p.entrees : c.aMettre; retard += l.reduce((t, x) => t + (x.incertain ? x.espere : 0), 0); }
-  return { comptes: C, prevu: C.reduce((t, c) => t + c.prevu, 0), besoin: r2(besoin), retard: r2(retard) };
+  const T = tenueProjet(R), V = R.cfg.versements_mensuels || [], comptes = [...new Set(V.map((x) => x.compte))], prevu = V.reduce((t, x) => t + (+x.montant || 0), 0);
+  if (!T || !prevu) return { prevu: 0 };
+  const fin = ajoutMois(R.AUJ.slice(0, 7), -1), debut = ajoutMois(fin, 1 - n), loues = R.biens.filter((b) => !/principale/i.test(b.type || ""));
+  const ids = new Set(R.factures.filter((f) => loues.some((b) => b.id === f.bien)).map((f) => f.id)), credits = loues.flatMap((b) => b.credits.map((c) => c.cherche).filter(Boolean)), gens = R.baux.map((b) => sansAccent(b.nom));
+  const miens = new Set(R.operations.map((o) => o.compte).concat(soldes.map((s) => s.compte), R.cfg.comptes_internes || []).map((c) => String(c).slice(-4)));
+  const noms = [].concat(R.cfg.bailleur?.noms || []).flatMap((x) => sansAccent(x).split(/\s+/)).filter((x) => x.length > 4);
+  const interne = (o) => (o.cpte !== o.compte && miens.has(o.cpte)) || noms.some((x) => sansAccent(o.contrepartie).includes(x)) || /^compte (courant|epargne)/.test(sansAccent(o.contrepartie));
+  const L = R.operations.filter((o) => comptes.includes(o.compte) && o.montant && o.date.slice(0, 7) >= debut && o.date.slice(0, 7) <= fin && Math.abs(o.montant) < GROS && !interne(o) && !/transaction d.investissement/.test(o.texte));
+  const loue = (o) => ids.has(o.id) || credits.some((c) => o.texte.includes(c)) || gens.some((g) => sansAccent(o.contrepartie).includes(g));
+  // Une dépense mensuelle fixe qui a cessé (plus vue depuis 45 jours) ne reviendra pas : on ne la garde pas dans la moyenne
+  const cle = (o) => sansAccent(o.contrepartie).replace(/[^a-z]/g, "").slice(0, 6) + o.montant, vues = {};
+  for (const o of R.operations) if (comptes.includes(o.compte) && o.montant <= -100 && !interne(o) && o.date >= ajoutMois(debut, -6)) (vues[cle(o)] ||= []).push(o);
+  const finies = new Map(Object.entries(vues).filter(([, v]) => new Set(v.map((o) => o.date.slice(0, 7))).size >= 3 && joursEntre(v.map((o) => o.date).sort().pop(), R.AUJ) > 45 && !loue(v[0])
+    && !R.operations.some((o) => comptes.includes(o.compte) && cle(o).slice(0, 6) === cle(v[0]).slice(0, 6) && o.montant <= .6 * v[0].montant && joursEntre(o.date, R.AUJ) <= 45)).map(([k, v]) => [k, v.sort((a, b) => b.date.localeCompare(a.date))[0]]));
+  const M = L.filter((o) => !loue(o) && !finies.has(cle(o))), s = (l, f) => r2(l.filter(f).reduce((t, o) => t + o.montant, 0) / n), carte = (o) => /bancontact|mastercard|\bvisa\b|retrait/.test(o.texte), credit = (o) => /hypothec/.test(o.texte) && !carte(o);
+  const maison = { cout: -s(M, (o) => o.montant < 0), credit: -s(M, (o) => o.montant < 0 && credit(o)), cartes: -s(M, (o) => o.montant < 0 && carte(o)), recettes: s(M, (o) => o.montant > 0) };
+  maison.factures = r2(maison.cout - maison.credit - maison.cartes); maison.aMettre = r2(maison.cout - maison.recettes);
+  const now = T.etapes[0], biens = { loyers: now.loyers, credits: now.credits, frais: now.frais, aMettre: r2(now.credits + now.frais - now.loyers), payesIci: -s(L, loue) };
+  return { prevu, maison, biens, retard: T.retard, besoin: r2(maison.aMettre + biens.aMettre), futurs: T.futurs, finies: [...finies.values()].filter((o) => o.date.slice(0, 7) >= debut).map((o) => ({ nom: o.contrepartie, montant: -o.montant, depuis: o.date })) };
 }
 
 // L'épargne tient-elle ? Mois par mois : les versements prévus moins les besoins, et les gros paiements connus.
@@ -54,7 +71,7 @@ export function comptesEnsemble(R, soldes, n = 12) {
 // Précompte et décomptes annuels : déjà dans la moyenne des besoins.
 export function epargneAVenir(R, soldes, { nbMois = 6, decalage = 0 } = {}) {
   const epargne = r2(soldes.filter((s) => s.type === "ESTIME").reduce((t, s) => t + s.solde, 0)), E = comptesEnsemble(R, soldes), T = tenueProjet(R), mois = R.AUJ.slice(0, 7);
-  if (!epargne || !E.prevu || !E.comptes.length) return null;
+  if (!epargne || !E.prevu) return null;
   const finRetard = R.baux.filter((b) => !b.termine && b.totalDu > (b.loyerActuel || 0)).map((b) => (b.bail.fin || "").slice(0, 7)).sort().pop() || "", gros = depensesAVenir(R.cfg, R.AUJ, 31 * nbMois).filter((x) => !/pr[ée]compte|d[ée]compte/i.test(x.quoi));
   // Étapes du chantier pas encore faites : leur prix s'il est noté, sinon la liste de ce qui manque au calcul
   const sansPrix = [], premier = ajoutMois(mois, 1);
@@ -65,7 +82,7 @@ export function epargneAVenir(R, soldes, { nbMois = 6, decalage = 0 } = {}) {
   });
   let solde = epargne; const L = [];
   for (let i = 1; i <= nbMois; i++) {
-    const m = ajoutMois(mois, i), neufs = (T?.futurs || []).filter((x) => x.des && ajoutMois(x.des.slice(0, 7), decalage) <= m).reduce((t, x) => t + x.loyer - x.frais, 0);
+    const m = ajoutMois(mois, i), neufs = (T?.futurs || []).filter((x) => x.des && ajoutMois(x.des.slice(0, 7), decalage) <= m).reduce((t, x) => t + x.loyer, 0);
     const courant = r2(E.prevu - E.besoin + neufs + (finRetard && m > ajoutMois(finRetard, 1) ? E.retard : 0)), G = gros.filter((x) => x.quand.slice(0, 7) === m);
     solde = r2(solde + courant - G.reduce((t, x) => t + x.montant, 0)); L.push({ mois: m, courant, gros: G, solde });
   }
