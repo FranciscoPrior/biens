@@ -57,7 +57,7 @@ function ecranConfiguration() {
   $("#cOk").onclick = () => { localStorage.setItem(CLE.config, JSON.stringify({ p: $("#cP").value.trim(), d: $("#cD").value.trim(), j: $("#cJ").value.trim() })); demarrer(); };
 }
 function ecranCode(erreur) {
-  $("#contenu").innerHTML = `<form class="carte entree formulaire" id="fCode"><h2>Biens et locataires</h2>
+  $("#contenu").innerHTML = `<form class="carte entree formulaire" id="fCode"><img src="icone.svg" alt="" width="72" height="72"><h2>Biens et locataires</h2>
     <p class="gris">Entre ton code secret pour ouvrir tes données.</p>${erreur ? `<p class="neg">${h(erreur)}</p>` : ""}
     <label>Code secret</label><input id="iCode" type="password" autocomplete="current-password" autofocus>
     <div class="case"><input type="checkbox" id="iSouvenir" checked><label for="iSouvenir" style="margin:0">Se souvenir sur cet appareil</label></div>
@@ -158,6 +158,13 @@ function fermer() { $("#fond").style.display = "none"; }
 $("#fond").addEventListener("click", (e) => { if (e.target.id === "fond") fermer(); });
 window.fermer = fermer;
 
+// Dates et montants qui se suivent : deux par ligne, pour des fenêtres plus courtes
+function parPaires(champs, ch) {
+  const court = (c) => c && (c.type === "date" || c.type === "number") && !c.aide && (c.label || "").length <= 30;
+  let out = "";
+  for (let i = 0; i < champs.length; i++) { if (court(champs[i]) && court(champs[i + 1])) { out += `<div class="deux"><div>${ch(champs[i])}</div><div>${ch(champs[++i])}</div></div>`; } else out += ch(champs[i]); }
+  return out;
+}
 // champs : [{ id, label, type, valeur, options, aide, requis }]
 function formulaire(titre, champs, surValider, extra = {}) {
   const ch = (c) => {
@@ -172,7 +179,7 @@ function formulaire(titre, champs, surValider, extra = {}) {
     else input = `<input id="f_${c.id}" type="${c.type || "text"}" ${c.type === "number" ? 'step="0.01" inputmode="decimal"' : ""} value="${h(v)}">`;
     return `<label for="f_${c.id}">${h(c.label)}${c.requis ? " *" : ""}</label>${input}${c.aide ? `<div class="gris petit">${h(c.aide)}</div>` : ""}`;
   };
-  fenetre(`<form class="formulaire" id="fForm"><h2>${h(titre)}</h2>${champs.map(ch).join("")}
+  fenetre(`<form class="formulaire" id="fForm"><h2>${h(titre)}</h2>${parPaires(champs, ch)}
     <div class="actions">${extra.supprimer ? `<button type="button" class="btn danger" id="fSuppr">${h(extra.supprimer)}</button>` : ""}<button type="button" class="btn" onclick="fermer()">Annuler</button><button class="btn principal" type="submit">${h(extra.valider || "Enregistrer")}</button></div></form>`);
   $("#fForm").onsubmit = (e) => {
     e.preventDefault();
@@ -561,20 +568,21 @@ function vueDecompte() {
   const r = decompte(S.res, d.bien, d.dd, d.df, d.mode);
   S.decompte.resultat = r;
   const postes = Object.entries(r.postes);
+  // Frais récupérables payés par acompte à quelqu'un d'autre : sans son décompte annuel, le solde serait trop bas
+  const oublis = S.cfg.postes.filter((p) => p.repartition_annuelle?.bien === d.bien).flatMap((p) => Object.entries(p.repartition_annuelle).filter(([k, v]) => typeof v === "number" && !(r.postes[k] > 0))), manque = oublis.reduce((t, [, v]) => t + v, 0) * r.joursPeriode / 365;
   fenetre(`<h2>Décompte ${h(r.bien.nom.split(" – ")[0])}</h2>
     <div class="formulaire"><div class="deux"><div><label>Du</label><input type="date" id="dDd" value="${d.dd}"></div><div><label>Au</label><input type="date" id="dDf" value="${d.df}"></div></div>
     <label>Répartition</label><select id="dMode"><option value="proprietaire"${d.mode === "proprietaire" ? " selected" : ""}>Par chambre, au prorata des jours (chambre vide = à ma charge)</option><option value="occupants"${d.mode === "occupants" ? " selected" : ""}>Entre les occupants, au prorata des jours</option></select></div>
-    <h3>Frais du logement (${r.joursPeriode} jours, ${r.nbChambres} chambres)</h3>
-    ${postes.length ? `<table>${postes.map(([p, m]) => `<tr><td>${h(p)}</td><td class="n">${eur(m)}</td></tr>`).join("")}<tr><td><b>Total</b></td><td class="n"><b>${eur(r.totalFactures)}</b></td></tr></table>` : `<p class="neg">Aucune facture récupérable sur cette période. Ajoute les factures (onglet Charges) ou une règle de reconnaissance.</p>`}
+    ${oublis.length ? `<div class="avis"><b>Décompte incomplet</b><br>Il manque : ${h(oublis.map(([k]) => k.toLowerCase()).join(", "))}, environ ${eur(Math.round(manque))} pour la période d'après le dernier décompte reçu. Encode ces factures avant d'envoyer un courrier, sinon les soldes sont trop bas.</div>` : ""}
+    <h3>Frais du logement</h3><p class="gris petit" style="margin-top:-4px">${r.joursPeriode} jours, ${r.nbChambres} chambres</p>
+    ${postes.length ? barres(postes.sort((x, y) => y[1] - x[1]).map(([p, m]) => ({ nom: p, v: m, texte: eur(m) }))) + `<div class="ligne" style="margin-top:12px"><b>Total</b><b>${eur(r.totalFactures)}</b></div>` : `<p class="neg">Aucune facture récupérable sur cette période. Ajoute les factures (onglet Charges) ou une règle de reconnaissance.</p>`}
     <h3>Par locataire</h3>
-    <div class="tableau"><table><tr><th>Locataire</th><th class="n">Jours</th><th class="n">Charges</th><th class="n">Provisions</th><th class="n">Solde</th></tr>
-    ${r.occupants.map((o, i) => `<tr><td>${h(o.nom)}<div class="gris petit">${dateFr(o.debut)} → ${dateFr(o.fin)}</div></td><td class="n">${o.jours}</td><td class="n">${eur(o.charges)}</td>
-      <td class="n"><input type="number" step="0.01" inputmode="decimal" style="width:90px;text-align:right;padding:4px;border:1px solid var(--bord);border-radius:6px" id="dProv${i}" value="${(d.provisions?.[o.nom] ?? o.provisions).toFixed(2)}"></td>
-      <td class="n" id="dSolde${i}"></td></tr>
-      <tr><td colspan="5"><div class="boutons" style="margin:0 0 6px"><button class="btn petit" data-d="lettre" data-i="${i}">Courrier</button><button class="btn petit" data-d="dette" data-i="${i}">Ajouter le solde à ses sommes dues</button></div></td></tr>`).join("")}</table></div>
+    ${r.occupants.map((o, i) => `<div class="dec"><div class="ligne"><b>${h(o.nom)}</b><span id="dSolde${i}"></span></div><div class="gris petit">${dateFr(o.debut)} → ${dateFr(o.fin)} · ${o.jours} jours</div>
+      <dl class="detail"><dt>Sa part des charges</dt><dd>${eur(o.charges)}</dd><dt><label for="dProv${i}" style="margin:0">Provisions payées</label></dt><dd><input type="number" step="0.01" inputmode="decimal" class="montant" id="dProv${i}" value="${(d.provisions?.[o.nom] ?? o.provisions).toFixed(2)}"></dd></dl>
+      <div class="boutons"><button class="btn petit" data-d="lettre" data-i="${i}">Courrier</button><button class="btn petit" data-d="dette" data-i="${i}">Ajouter à ses sommes dues</button></div></div>`).join("")}
     <p class="gris petit">À ta charge (chambres vides) : ${eur(r.chargeProprietaire)}. Les provisions sont calculées depuis les baux (110 €/mois au prorata) : corrige-les si besoin avant le courrier.</p>
     <div class="actions"><button class="btn" onclick="fermer()">Fermer</button></div>`);
-  const majSoldes = () => r.occupants.forEach((o, i) => { const p = parseFloat($("#dProv" + i).value) || 0; const s = r2(o.charges - p); $("#dSolde" + i).innerHTML = `<b class="${s > 0 ? "neg" : "pos"}">${eur(s)}</b>`; (d.provisions = d.provisions || {})[o.nom] = p; });
+  const majSoldes = () => r.occupants.forEach((o, i) => { const p = parseFloat($("#dProv" + i).value) || 0; const s = r2(o.charges - p); $("#dSolde" + i).innerHTML = `<span class="badge ${oublis.length ? "gris" : s > 0 ? "rouge" : "vert"}">${oublis.length ? "provisoire · " : ""}${s > 0 ? `doit ${eur(s)}` : s < 0 ? `à rembourser ${eur(-s)}` : "en ordre"}</span>`; (d.provisions = d.provisions || {})[o.nom] = p; });
   majSoldes();
   r.occupants.forEach((o, i) => ($("#dProv" + i).oninput = majSoldes));
   const relancer = () => { S.decompte = { ...d, dd: $("#dDd").value, df: $("#dDf").value, mode: $("#dMode").value }; vueDecompte(); };
