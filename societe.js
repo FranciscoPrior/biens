@@ -198,7 +198,9 @@ export function societe(S) {
     }
     const cands = L.candidats || [];
     const pressenti = cands.find((c) => c.statut === "Retenu" || c.statut === "Pressenti");
-    if (pressenti) { const loyerTot = (+pressenti.loyer_propose || +L.loyer_vise || 0) + (+L.provision_charges || 0), nc = noteCandidat(pressenti, L);
+    const rs = (b.chambres || []).map((x) => x.reserve).find(Boolean);
+    if (rs) dit("location", "directeur", `${b.nom} : bail signé avec ${rs.nom}, entrée le ${dateFr(rs.bail.debut)} (dans ${pl(joursEntre(AUJ, rs.bail.debut), "jour")}). D’ici là : travaux et obligations terminés, garantie versée sur un compte bloqué, état des lieux d’entrée fixé, bail enregistré.`, joursEntre(AUJ, rs.bail.debut) <= 21 ? "orange" : "");
+    else if (pressenti) { const loyerTot = (+pressenti.loyer_propose || +L.loyer_vise || 0) + (+L.provision_charges || 0), nc = noteCandidat(pressenti, L);
       dit("location", "directeur", `Locataire ${pressenti.statut === "Retenu" ? "retenu" : "pressenti"} pour ${b.nom} : ${pressenti.nom}${pressenti.loyer_propose ? ` à ${eur(pressenti.loyer_propose)}` : ""}. Pas d'annonce tant qu'il confirme. Avant de signer : ${+pressenti.revenus ? `revenus ${eur(+pressenti.revenus)}/mois (${nc.ratio >= 3 ? "suffisants" : "moins de 3 fois le loyer : demander un garant"})` : `ses revenus (au moins 3 fois le loyer charges comprises, soit ${eur(3 * loyerTot)} nets par mois, sinon un garant)`}, un bail écrit et la garantie locative.`); }
     { const autres = cands.filter((c) => c !== pressenti && c.statut !== "Refusé"); if (autres.length) { const bons = autres.filter((c) => noteCandidat(c, L).niveau === "vert"); dit("location", "directeur", `${pl(autres.length, pressenti ? "autre candidat" : "candidat")} pour ${b.nom}, dont ${bons.length} avec des revenus d'au moins 3 fois le loyer.`); } }
     if (et.find((e) => e.id === "assurance" && !e.fait)) { const dem = (S.cfg.suivis || []).find((x) => x.statut === "attente" && (!x.bien || x.bien === b.id) && /assurance/i.test(x.objet || ""));
@@ -442,7 +444,7 @@ function blocCandidats(b) {
   if (!cands.length) return "";
   return `<h4 style="margin:10px 0 4px">Candidats</h4>${cands.map((c) => { const n = noteCandidat(c, L); return `<div class="ligne" style="padding:6px 0;border-bottom:1px solid var(--bord)">
     <div><b>${h(c.nom)}</b> <span class="badge ${n.niveau}">${n.ratio ? n.ratio.toFixed(1).replace(".", ",") + " × le loyer" : "revenus ?"}</span><div class="gris petit">${h(c.statut || "Nouveau")}${c.visite ? " · visite le " + dateFr(c.visite) : ""}${c.dossier_complet ? " · dossier complet" : " · dossier incomplet"}${c.garant ? " · garant" : ""}</div></div>
-    <span style="white-space:nowrap">${/Retenu|Pressenti/.test(c.statut || "") ? `<button class="btn petit" data-a="creerBail" data-x="${b.id}:${c.j}">Créer son bail</button> ` : ""}<button class="btn petit" data-a="modifierCandidat" data-x="${b.id}:${c.j}">✎</button></span></div>`; }).join("")}
+    <span style="white-space:nowrap">${/Retenu|Pressenti/.test(c.statut || "") && !(b.chambres || []).some((x) => x.reserve || x.bail) ? `<button class="btn petit" data-a="creerBail" data-x="${b.id}:${c.j}">Créer son bail</button> ` : ""}<button class="btn petit" data-a="modifierCandidat" data-x="${b.id}:${c.j}">✎</button></span></div>`; }).join("")}
   <p class="gris petit">Revenus nets du ménage comparés au loyer + charges (garant compté à moitié). On ne demande que ce que la loi permet : identité, composition de ménage, montant des revenus, preuve de paiement des loyers précédents.</p>`;
 }
 
