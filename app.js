@@ -643,6 +643,8 @@ function champsBail(bl = {}, nouveau = false, chambre) {
     { id: "debut", label: "Début du bail", type: "date", valeur: bl.debut, requis: true },
     { id: "fin", label: "Fin du bail", type: "date", valeur: bl.fin },
     { id: "date_signature", label: "Date de signature", type: "date", valeur: bl.date_signature },
+    ...(nouveau ? [] : [{ id: "conge_envoye", label: "Congé envoyé par toi le", type: "date", valeur: bl.conge_envoye, aide: "Date du recommandé. Vide = pas de congé : le bail continue après sa date de fin." },
+      { id: "conge_locataire", label: "Congé reçu du locataire le", type: "date", valeur: bl.conge_locataire, aide: "S'il t'annonce son départ. Vérifie aussi la date de fin du bail." }]),
     ...(nouveau ? [
       { id: "loyer_base", label: "Loyer (hors charges)", type: "number", requis: true },
       { id: "supplement", label: "Supplément (balcon…)", type: "number", valeur: 0 },
@@ -681,7 +683,7 @@ const ACTIONS = {
     const nom = S.fiche, bl = S.cfg.baux[nom];
     formulaire("Modifier le bail", champsBail(bl), (v) => {
       const ch = [];
-      for (const k of ["chambre", "civilite", "nom_courrier", "debut", "fin", "date_signature", "provision_charges", "caution", "telephone", "email", "cherche", "statut", "fin_a_confirmer"]) {
+      for (const k of ["chambre", "civilite", "nom_courrier", "debut", "fin", "date_signature", "conge_envoye", "conge_locataire", "provision_charges", "caution", "telephone", "email", "cherche", "statut", "fin_a_confirmer"]) {
         let val = v[k] === "" ? null : v[k];
         if (k === "fin_a_confirmer" && !val) val = undefined;
         if ((bl[k] ?? null) !== (val ?? null)) ch.push({ action: "definir", chemin: ["baux", nom, k], valeur: val });
