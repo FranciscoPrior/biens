@@ -61,7 +61,7 @@ details.plus .alertes{border:0;border-top:1px solid var(--bord);border-radius:0}
 .m b{font-weight:500;font-size:11.5px;color:var(--gris)}
 .m::after{content:"";width:10px;height:10px;border-radius:50%;background:#2a3040}
 .m.paye::after{background:var(--vert);box-shadow:0 0 8px rgba(61,220,151,.5)}.m.impaye::after{background:var(--rouge);box-shadow:0 0 8px rgba(255,107,107,.55)}.m.partiel::after{background:var(--orange)}.m.attendu::after{background:transparent;box-shadow:inset 0 0 0 1.5px #3a4152}
-.grille{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:10px}
+.grille{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:10px}
 .grille>.carte{margin:0}
 .cliquable{cursor:pointer;transition:border-color .15s,transform .15s}.cliquable:hover{border-color:#343b4d}
 dl{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;margin:10px 0}dt{color:var(--gris)}dd{margin:0}
