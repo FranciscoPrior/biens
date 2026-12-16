@@ -180,7 +180,7 @@ function toast(t, annuler) {
   toast.t = setTimeout(() => (el.style.display = "none"), annuler ? 7000 : 2600);
 }
 // Une saisie commencée n'est jamais perdue par un geste à côté ou le bouton retour
-let saisie = false;
+var saisie = false;
 const abandonner = () => !saisie || confirm("Abandonner ce que tu as encodé ?");
 // Montant tapé à la main : « 12,50 », « 1 234,56 » ou « 1.234,56 € » ; NaN si illisible
 const nombre = (t) => { let s = String(t).replace(/[\s\u202f\u00a0€]/g, ""); if (s.includes(",")) s = s.replace(/\./g, "").replace(",", "."); return /^[-−]?(\d+\.?\d*|\.\d+)$/.test(s) ? +s.replace("−", "-") : NaN; };
@@ -1079,12 +1079,14 @@ function formulaireFacture(f = {}) {
   formulaire(existe ? "Modifier la facture" : "Nouvelle facture", [
     { id: "bien", label: "Bien", type: "select", options: S.cfg.biens.map((b) => [b.id, b.nom]), valeur: f.bien },
     { id: "date", label: "Date", type: "date", valeur: f.date, requis: true },
-    { id: "poste", label: "Poste", type: "select", options: S.cfg.postes.map((p) => [p.nom, p.nom + (p.recuperable ? " (récupérable)" : "")]), valeur: f.poste || (f.libelle ? posteDevine(f.libelle) : undefined) },
     { id: "libelle", label: "Fournisseur / libellé", valeur: f.libelle },
+    { id: "poste", label: "Poste", type: "select", options: S.cfg.postes.map((p) => [p.nom, p.nom + (p.recuperable ? " (récupérable)" : "")]), valeur: f.poste || (f.libelle ? posteDevine(f.libelle) : undefined) },
     { id: "montant", label: "Montant (total du logement)", type: "number", valeur: f.montant, requis: true },
     { id: "note", label: "Note", valeur: f.note },
   ], (v) => modifier([{ action: existe ? "remplacer" : "ajouter", chemin: ["factures"], valeur: { id: f.id || nouvelId(), ...(f.op ? { op: f.op } : {}), ...v } }], `Facture ${v.poste} ${eur(v.montant)}`),
   existe ? { supprimer: "Supprimer", surSupprimer: () => modifier([{ action: "supprimer", chemin: ["factures"], id: f.id }], "Facture supprimée") } : {});
+  // Le poste suit le fournisseur tapé, sauf si on l'a choisi soi-même
+  if (!existe) { let choisi = false; $("#f_poste").onchange = () => (choisi = true); $("#f_libelle").oninput = (e) => { if (!choisi && e.target.value.trim().length > 2) $("#f_poste").value = posteDevine(e.target.value); }; }
 }
 function formulaireRegle(r = {}) {
   const existe = !!r.id;
