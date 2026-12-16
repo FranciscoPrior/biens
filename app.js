@@ -273,7 +273,7 @@ function salutation() {
   const d = new Date(), hr = d.getHours(), prenom = String(S.cfg.bailleur?.noms || "").trim().split(/[\s,&]+/)[0] || "";
   const mot = hr < 5 ? "Bonne nuit" : hr < 12 ? "Bonjour" : hr < 18 ? "Bon après-midi" : "Bonsoir";
   const jour = d.toLocaleDateString("fr-BE", { weekday: "long", day: "numeric", month: "long" });
-  return `<div class="salut"><b>${mot}${prenom ? " " + h(prenom) : ""}</b><span>${jour}</span></div>`;
+  return `<div class="salut"><b>${mot}${prenom ? " " + h(prenom) : ""}</b><span>${jour.charAt(0).toUpperCase() + jour.slice(1)}</span></div>`;
 }
 function heroAccueil(R, t) {
   const COUL = ["#7c9cff", "#3ddc97", "#f5b75b", "#b18cff", "#ff8fab"];
