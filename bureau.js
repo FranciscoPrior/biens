@@ -157,17 +157,17 @@ export function vueBureau(S) {
   <div class="carte">
     <div class="ligne"><label class="gris" for="locB">Locataire</label>
       <select id="locB" style="flex:1;padding:6px 8px;border:1px solid var(--bord);border-radius:8px">${actifs.map((b) => `<option>${h(b.nom)}</option>`).join("")}</select></div>
-    <div class="boutons">
-      <button class="btn" data-a="courrierBureau" data-x="quittance">Quittance</button>
-      <button class="btn" data-a="courrierBureau" data-x="rappel">Rappel de loyer</button>
-      <button class="btn" data-a="courrierBureau" data-x="demeure">Mise en demeure</button>
-      <button class="btn" data-a="courrierBureau" data-x="decompte">Décompte de charges</button>
+    <div class="menu-l">
+      <button data-a="courrierBureau" data-x="quittance"><b>Quittance</b><small>loyer payé</small></button>
+      <button data-a="courrierBureau" data-x="rappel"><b>Rappel de loyer</b><small>première relance</small></button>
+      <button data-a="courrierBureau" data-x="demeure"><b>Mise en demeure</b><small>en recommandé</small></button>
+      <button data-a="courrierBureau" data-x="decompte"><b>Décompte de charges</b><small>régularisation</small></button>
     </div>
     <p class="gris petit">Le courrier est préparé avec les vrais montants ; rien n'est envoyé au locataire : tu l'imprimes ou l'envoies toi-même.</p>
   </div>
   <h2>Bilans du mois</h2>
-  <div class="carte">${(S.base.bilans || []).length ? `<div class="tableau"><table><tr><th>Mois</th><th class="n">Résultat</th><th class="n">Impayés</th><th></th></tr>${(S.base.bilans || []).slice().reverse().map((b) => `<tr><td>${nomMois(b.mois)}</td><td class="n ${b.total.resultat >= 0 ? "pos" : "neg"}">${eur(b.total.resultat)}</td><td class="n">${eur(b.impayes)}</td><td class="n"><button class="btn petit" data-a="ouvrirBilan" data-x="${b.mois}">Ouvrir</button></td></tr>`).join("")}</table></div>` : `<p class="gris">Le premier bilan sera établi le 1er du mois prochain.</p>`}
-  <p class="gris petit">Établi automatiquement le 1er de chaque mois par le directeur : loyers, dépenses, crédits, impayés, patrimoine, capacité d'achat, chantier, location et chasse.</p></div>
+  <div class="carte">${(S.base.bilans || []).length ? `<div class="menu-l sans">${(S.base.bilans || []).slice().reverse().slice(0, 12).map((b) => { const n = nomMois(b.mois); return `<button data-a="ouvrirBilan" data-x="${b.mois}"><b>${n.charAt(0).toUpperCase() + n.slice(1)}</b><small class="${b.total.resultat >= 0 ? "pos" : "neg"}">${eur(Math.round(b.total.resultat))}</small></button>`; }).join("")}</div>` : `<p class="gris">Le premier bilan sera établi le 1er du mois prochain.</p>`}
+  <p class="gris petit">Marc l'établit tout seul le 1er de chaque mois.</p></div>
 `;
 }
 // Les points de l'archiviste regroupés par locataire ou par bien
