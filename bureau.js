@@ -11,7 +11,7 @@ const MOIS_COURTS = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", 
 const somme = (l, f = (x) => x.montant) => r2(l.reduce((s, x) => s + (+f(x) || 0), 0));
 const tableau = (entetes, lignes, total) =>
   `<table><tr>${entetes.map((e, i) => `<th${i ? ' class="n"' : ""}>${h(e)}</th>`).join("")}</tr>` +
-  lignes.map((l) => `<tr>${l.map((c, i) => (i ? `<td class="n">${typeof c === "number" ? eur(c) : h(c)}</td>` : `<td>${h(c)}</td>`)).join("")}</tr>`).join("") +
+  lignes.map((l) => `<tr>${l.map((c, i) => (i ? `<td class="n">${typeof c === "number" ? eur(c) : h(c)}</td>` : `<td>${Array.isArray(c) ? `<b>${h(c[0])}</b><small>${h(c[1])}</small>` : h(c)}</td>`)).join("")}</tr>`).join("") +
   (total ? `<tr class="tot">${total.map((c, i) => (i ? `<td class="n">${typeof c === "number" ? eur(c) : h(c)}</td>` : `<td>${h(c)}</td>`)).join("")}</tr>` : "") + "</table>";
 
 // ---------- Calculs d'une année pour un bien ----------
@@ -39,6 +39,8 @@ function anneeBien(S, b, an) {
 
 const pied = (S) => `<p style="color:#666;font-size:9pt;margin-top:1cm">Établi le ${dateFr(S.res.AUJ)} à partir des comptes bancaires reliés (dernière opération : ${dateFr(S.res.derniereOperation)}) et des factures encodées. Les remboursements de crédit comprennent le capital et les intérêts.</p>`;
 
+// Chiffres clés en tête d'un rapport : [libellé, montant, couleur ?]
+const cles = (L) => `<div class="cles">${L.map(([t, v, c]) => `<div><small>${h(t)}</small><b class="${c ? (v >= 0 ? "pos" : "neg") : ""}">${eur(Math.round(v))}</b></div>`).join("")}</div>`;
 function rapportAnnuel(S, an) {
   let html = `<h1 style="font-size:16pt">Bilan ${an} des biens</h1><p>${h(S.cfg.bailleur.noms)}</p>`;
   const resume = [];
@@ -58,7 +60,7 @@ function rapportAnnuel(S, an) {
   }
   const locatifs = resume.filter((r, i) => !/principale/i.test(S.res.biens[i].type || ""));
   const t = locatifs.reduce((s, r) => s.map((x, i) => (i ? r2(x + r[i]) : x)), ["Total des biens à louer", 0, 0, 0, 0]);
-  html = html.replace("</p>", `</p><h2 style="font-size:13pt">Résumé</h2>${tableau(["Bien", "Rentrées", "Dépenses", "Crédits", "Résultat"], resume.map((r) => [r[0], r[1], -r[2], -r[3], r[4]]), [t[0], t[1], -t[2], -t[3], t[4]])}`);
+  html = html.replace("</p>", `</p>${cles([["Loyers reçus", t[1]], ["Dépenses", t[2]], ["Crédits", t[3]], ["Résultat", t[4], true]])}<p style="color:#667;font-size:8.5pt">Biens à louer, sans la résidence principale.</p><h2 style="font-size:13pt">Résumé</h2>${tableau(["Bien", "Rentrées", "Dépenses", "Crédits", "Résultat"], resume.map((r) => [r[0], r[1], -r[2], -r[3], r[4]]), [t[0], t[1], -t[2], -t[3], t[4]])}`);
   return html + pied(S);
 }
 
@@ -82,11 +84,13 @@ function rapportPatrimoine(S) {
   const R = S.res, t = R.total;
   const lignes = R.biens.map((b) => [b.nom, b.valeur, b.capital, b.totalCredits, b.loue ? b.loyerAttendu : b.loyer_prevu ? `${eur(b.loyer_prevu)} (prévu)` : "–", r2(b.valeur - b.capital)]);
   let html = `<h1 style="font-size:16pt">Situation du patrimoine immobilier au ${dateFr(R.AUJ)}</h1><p>${h(S.cfg.bailleur.noms)}</p>`;
+  const pa = t.valeur > 0 ? Math.max(0, Math.min(100, 100 * (t.valeur - t.capital) / t.valeur)) : 0;
+  html += cles([["Valeur des biens", t.valeur], ["Crédits restants", t.capital], ["Patrimoine net", t.valeur - t.capital, true]]) + `<div class="part2"><i style="width:${pa.toFixed(1)}%;background:#0f9d63"></i><i style="width:${(100 - pa).toFixed(1)}%;background:#c3c8d6"></i></div><div class="leg"><span>Part propre : <b>${Math.round(pa)} %</b></span><span>Financé par crédit : <b>${Math.round(100 - pa)} %</b></span></div><h2 style="font-size:13pt">Biens</h2>`;
   html += tableau(["Bien", "Valeur estimée", "Reste dû", "Mensualités", "Loyers / mois", "Net"], lignes, ["Total", t.valeur, t.capital, t.credits, t.attendu, r2(t.valeur - t.capital)]);
   // Pour la banque : tout est déclaré (prêt familial compris), avec taux, mensualité pleine après différé et origine du reste dû
   const credits = R.biens.flatMap((b) => b.credits.map((c) => ({ b, c })));
   html += `<h2 style="font-size:13pt">Crédits</h2>` + tableau(["Bien – crédit", "Montant emprunté", "Taux", "Mensualité", "Reste dû", "Fin"],
-    credits.map(({ b, c }) => [`${b.nom} – ${c.nom}${c.enDiffere ? ` (différé jusqu'au ${dateFr(c.interets_seuls_jusquau)})` : ""}`, c.montant_initial || "–",
+    credits.map(({ b, c }) => [[c.nom, `${b.nom}${c.enDiffere ? `, différé jusqu'au ${dateFr(c.interets_seuls_jusquau)}` : ""}`], c.montant_initial || "–",
       c.sans_interet ? "sans intérêt" : c.taux != null && c.taux !== "" ? String(c.taux).replace(".", ",") + " %" : "–",
       c.enDiffere && c.mensualite_pleine ? `${eur(c.mensuel || c.mensualite)} puis ${eur(c.mensualite_pleine)}` : c.mensuel || c.mensualite,
       c.capital_restant || 0, /^\d{4}-\d{2}/.test(c.fin || "") ? c.fin.slice(5, 7) + "/" + c.fin.slice(0, 4) : c.fin || "–"]), ["Total", "", "", t.credits, t.capital, ""]);
@@ -99,10 +103,11 @@ function rapportPatrimoine(S) {
 
 function rapportLocataires(S) {
   const actifs = S.res.baux.filter((b) => !b.termine);
-  const lignes = actifs.map((b) => [b.nom + " – " + (b.bail.chambre || ""), b.loyerActuel, `${dateFr(b.bail.debut)} → ${dateFr(b.bail.fin)}`,
+  const lignes = actifs.map((b) => [[b.nom, b.bail.chambre || ""], b.loyerActuel, `${dateFr(b.bail.debut)} → ${dateFr(b.bail.fin)}`,
     b.cautionVersee ? b.cautionVersee : b.bail.caution ? `${eur(b.bail.caution)} pas retrouvée` : "–", b.dernierPaiement ? `${eur(b.dernierPaiement.montant)} le ${dateFr(b.dernierPaiement.date)}` : "–", b.totalDu]);
   let html = `<h1 style="font-size:16pt">État des locataires au ${dateFr(S.res.AUJ)}</h1>`;
-  html += tableau(["Locataire – chambre", "Loyer + charges", "Bail", "Caution", "Dernier paiement", "Reste dû"], lignes, ["Total", somme(actifs, (b) => b.loyerActuel), "", "", "", somme(actifs, (b) => b.totalDu)]);
+  html += cles([["Loyers attendus par mois", somme(actifs, (b) => b.loyerActuel)], ["Reste dû", somme(actifs, (b) => b.totalDu)]]);
+  html += tableau(["Locataire", "Loyer + charges", "Bail", "Caution", "Dernier paiement", "Reste dû"], lignes, ["Total", somme(actifs, (b) => b.loyerActuel), "", "", "", somme(actifs, (b) => b.totalDu)]);
   for (const b of actifs.filter((x) => x.impayes.length || x.dettes.some((d) => d.reste > 0)))
     html += `<h2 style="font-size:12pt">${h(b.nom)} : détail du reste dû</h2>` +
       tableau(["", "Montant"], [...b.impayes.map((m) => [nomMois(m.mois), r2(m.du - m.recu)]), ...b.dettes.filter((d) => d.reste > 0).map((d) => [d.libelle, d.reste])], ["Total", b.totalDu]);
@@ -202,9 +207,9 @@ export function actionsBureau(S, { rendre, toast, modifier }) {
     rapport: (quoi) => {
       const titre = { annuel: `Bilan ${S.anBureau} des biens`, impots: `Dossier impôts ${S.anBureau}`, patrimoine: "Situation du patrimoine", locataires: "État des locataires" }[quoi];
       const corps = quoi === "annuel" ? rapportAnnuel(S, S.anBureau) : quoi === "impots" ? rapportImpots(S, S.anBureau) : quoi === "patrimoine" ? rapportPatrimoine(S) : rapportLocataires(S);
-      window.Courriers.ouvrir(titre, corps);
+      window.Courriers.ouvrir(titre, corps, true);
     },
-    ouvrirBilan: (m) => { const b = (S.base.bilans || []).find((x) => x.mois === m); if (b) window.Courriers.ouvrir(`Bilan de ${nomMois(m)}`, rapportBilan(b, S.cfg.bailleur?.noms)); },
+    ouvrirBilan: (m) => { const b = (S.base.bilans || []).find((x) => x.mois === m); if (b) window.Courriers.ouvrir(`Bilan de ${nomMois(m)}`, rapportBilan(b, S.cfg.bailleur?.noms), true); },
     exportCsv: () => { exportCsv(S, S.anBureau); toast("Fichier Excel (CSV) téléchargé"); },
     courrierBureau: (type) => { const nom = document.getElementById("locB")?.value; if (!nom) return toast("Aucun locataire actif."); window.courrier(type, nom); },
   };
