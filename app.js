@@ -131,6 +131,7 @@ document.addEventListener("visibilitychange", () => { if (Date.now() - dernierCh
 function recalculer() {
   S.res = calculer({ ...S.base, cfg: structuredClone(S.cfg) });
   window.D = S.res.donneesCourriers;
+  setTimeout(() => document.body.classList.add("vu"), 2500); // les graphiques ne s'animent qu'à l'ouverture
   rendre();
 }
 
@@ -363,7 +364,7 @@ function heroAccueil(R, t) {
     ${t.principalMois ? `<div class="sous"><span class="pos">▲ ${eur(Math.round(t.principalMois))}</span> de crédit remboursés par mois</div>` : ""}
     <div class="trio">
       ${lm.du ? `<div class="cliquable" data-a="seg" data-x="locataires">${anneau(p, { ton: p >= 1 ? "vert" : p >= .5 ? "orange" : "rouge", centre: Math.round(100 * p) + " %" })}<small>Loyers de ${h(nomMois(lm.mois).split(" ")[0])}</small></div>` : ""}
-      <div class="cliquable" data-a="seg" data-x="biens"><strong class="${cf >= 0 ? "pos" : "neg"}">${cf > 0 ? "+" : ""}${eur(Math.round(cf))}</strong><small>Cash-flow par mois</small></div>
+      <div class="cliquable" data-a="seg" data-x="biens"><strong class="${cf >= 0 ? "pos" : "neg"}">${cf > 0 ? "+" : ""}${eur(Math.round(cf))}</strong><small>${chantier ? "Cash-flow des biens loués" : "Cash-flow par mois"}</small></div>
       ${L.length ? `<div><strong>${eur(somme(() => true))}</strong><small>Sur les comptes</small></div>` : ""}
     </div>
     ${bloc("accueil-patrimoine", "Voir le détail", "", `
@@ -487,10 +488,10 @@ function vueFiche() {
     ${bl.telephone || bl.email ? `<div class="boutons">${bl.telephone ? `<a class="btn" href="tel:${h(bl.telephone)}">Appeler</a>` : ""}${bl.email ? `<a class="btn" href="mailto:${h(bl.email)}">Écrire</a>` : ""}</div>` : ""}
     ${bloc("bail", "Le bail", "", `<dl>
       <dt>Chambre</dt><dd>${h(bl.chambre)}</dd>
-      <dt>Bail</dt><dd>${dateFr(bl.debut)} → ${dateFr(bl.fin)}${jours != null && jours >= 0 && !b.termine ? ` <span class="gris">(${jours} j)</span>` : ""}${bl.fin_a_confirmer ? ' <span class="badge orange">à confirmer</span>' : ""}</dd>
+      <dt>Bail</dt><dd>${dateFr(bl.debut)} → ${dateFr(bl.fin)}${jours != null && jours >= 0 && !b.termine ? ` <span class="gris">(encore ${jours} ${jours > 1 ? "jours" : "jour"})</span>` : ""}${bl.fin_a_confirmer ? ' <span class="badge orange">à confirmer</span>' : ""}</dd>
       ${!bl.archive ? `<dt>Loyer</dt><dd>${eur(b.loyerActuel)} <span class="gris">(${eur(bl.loyer_base)}${bl.supplement ? " + " + eur(bl.supplement) : ""} + ${eur(bl.provision_charges)} charges)</span></dd>` : ""}
       ${bl.enregistre ? `<dt>Enregistré</dt><dd>le ${dateFr(bl.enregistre)}</dd>` : ""}
-      <dt>Caution</dt><dd>${bl.caution ? eur(bl.caution) : "–"} ${b.cautionVersee ? `<span class="gris">versée (${eur(b.cautionVersee)})</span>` : bl.caution ? '<span class="badge orange">pas vue en banque</span>' : ""}${bl.caution_rendue ? ` · rendue ${eur(bl.caution_rendue)}` : ""}</dd>
+      <dt>Caution</dt><dd>${bl.caution ? eur(bl.caution) : "–"} ${b.cautionVersee ? `<span class="gris">${Math.abs(b.cautionVersee - bl.caution) < 1 ? "versée" : `dont ${eur(b.cautionVersee)} versés`}</span>` : bl.caution ? '<span class="badge orange">pas vue en banque</span>' : ""}${bl.caution_rendue ? ` · rendue ${eur(bl.caution_rendue)}` : ""}</dd>
       ${bl.telephone ? `<dt>Téléphone</dt><dd><a href="tel:${h(bl.telephone)}">${h(bl.telephone)}</a></dd>` : ""}
       ${bl.email ? `<dt>E-mail</dt><dd><a href="mailto:${h(bl.email)}">${h(bl.email)}</a></dd>` : ""}
       <dt>Reconnu en banque par</dt><dd>« ${h(bl.cherche || sansAccent(b.nom))} »</dd>
@@ -545,7 +546,7 @@ function visuelCharges(factures) {
   const L12 = factures.filter((x) => x.date.slice(0, 7) >= mois[0]), P = {}; for (const x of L12) P[x.poste] = (P[x.poste] || 0) + x.montant;
   const postes = Object.entries(P).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]);
   const ans = [...new Set(factures.map((x) => x.date.slice(0, 4)))].sort().reverse().slice(0, 3);
-  return `<div class="carte"><small class="gris">Charges des 12 derniers mois</small><div class="gros moyen">${eur(Math.round(tot))}</div><div class="gris petit">soit ${eur(Math.round(tot / 12))} par mois en moyenne</div>
+  return `<div class="carte"><small class="gris">Charges de ${nomMois(mois[0])} à ${nomMois(mois[mois.length - 1])}</small><div class="gros moyen">${eur(Math.round(tot))}</div><div class="gris petit">soit ${eur(Math.round(tot / 12))} par mois en moyenne</div>
     ${colonnes(mois.map((m, i) => ({ lettre: LETTRE(m), v: V[i], texte: `${nomMois(m)} : ${eur(Math.round(V[i]))}` })), { titre: "Mois par mois" })}
     ${barres(postes.map(([nom, v]) => ({ nom, v, texte: eur(Math.round(v)) })))}
     ${bloc("totaux-an", "Totaux par année", "", `<table>${ans.map((a) => `<tr><td>${a}${a === AUJ.slice(0, 4) ? " (en cours)" : ""}</td><td class="n">${eur(Math.round(factures.filter((x) => x.date.startsWith(a)).reduce((s, x) => s + x.montant, 0)))}</td></tr>`).join("")}</table>`)}</div>`;
