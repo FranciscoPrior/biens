@@ -389,10 +389,13 @@ function vueAccueil() {
   return `${S.horsLigne ? `<div class="carte" style="border-color:var(--orange);color:var(--orange)">Pas de connexion : tu vois la dernière copie enregistrée sur ce GSM.</div>` : ""}
   ${heroAccueil(R, t)}
   ${raccourcis()}
+  <div class="duo"><section>
   <h2>À faire${R.alertes.length ? ` · ${alertesGroupees(R.alertes).length}` : ""}</h2>
   ${R.alertes.length ? (() => { const rang = { rouge: 0, orange: 1 }; const L = alertesGroupees(R.alertes).map((a, i) => [a, i]).sort((x, y) => ((rang[x[0].niveau] ?? 2) - (rang[y[0].niveau] ?? 2)) || x[1] - y[1]).map((x) => x[0]); const li = (a) => { const ou = ouAlerte(a), id = a.cle.startsWith("rappel:") ? a.cle.slice(7) : ""; return `<li tabindex="0" class="${a.niveau}" ${ou ? `data-a="voirAlerte" data-x="${h(ou)}"` : ""}>${texteAlerte(a.texte)}${id ? ` <button class="btn petit" data-a="faitEvenement" data-x="${h(id)}" style="margin-top:6px">Fait</button>` : ""}</li>`; }; return `<div class="alertes" style="padding:0"><ul class="alertes" style="border:0;border-radius:0">${L.slice(0, 3).map(li).join("")}</ul>${L.length > 3 ? `<details class="plus"><summary>${L.length === 4 ? "Voir la dernière" : `Voir les ${L.length - 3} autres`}</summary><ul class="alertes">${L.slice(3).map(li).join("")}</ul></details>` : ""}</div>`; })() : `<div class="ok">Rien à signaler : loyers à jour, aucune échéance proche.</div>`}
+  </section><section>
   ${carteNotifs()}
   ${agenda(R)}
+  </section></div>
   <p class="gris petit pied">Données préparées par le PC le ${dateFr(S.base.genere.slice(0, 10))} · dernière opération bancaire : ${dateFr(R.derniereOperation)}.
   Tirer vers le bas ou <a href="#" data-a="recharger">actualiser</a>.</p>`;
 }
@@ -598,10 +601,10 @@ function vueDecompte() {
 function jaugeRendement(b) {
   const r = b.rendementBrut; if (r == null || !isFinite(r) || r <= 0) return "";
   const obj = 0.10, max = 0.15, w = Math.min(100, (r / max) * 100), c = r >= obj ? "var(--vert)" : r >= 0.08 ? "var(--orange)" : "var(--rouge)";
-  return `<div class="jauge"><div class="ligne petit"><span class="gris">Rendement brut${b.rendementPrevu ? " prévu" : ""} · objectif 10 %</span><b style="color:${c}">${pct(r)}</b></div><div class="barre"><span style="width:${w.toFixed(1)}%;background:${c}"></span><i class="cible" style="left:${(obj / max * 100).toFixed(1)}%"></i></div></div>`;
+  return `<div class="jauge"><div class="ligne petit"><span class="gris">Rendement ${b.rendementPrevu ? "prévu" : "brut"} · objectif 10 %</span><b style="color:${c}">${pct(r)}</b></div><div class="barre"><span style="width:${w.toFixed(1)}%;background:${c}"></span><i class="cible" style="left:${(obj / max * 100).toFixed(1)}%"></i></div></div>`;
 }
 function illuBien(b, i) {
-  const c = ["#7c9cff", "#3ddc97", "#f5b75b", "#b18cff"][i % 4], t = (b.type || b.nom || "").toLowerCase();
+  const c = COUL_BIENS[i % 5], t = (b.type || b.nom || "").toLowerCase();
   const immeuble = /coloc|immeuble|appart/.test(t);
   const fen = (x, y) => `<rect x="${x}" y="${y}" width="9" height="9" rx="1.5" fill="${c}" opacity=".85" class="fenetre"/>`;
   const corps = immeuble
@@ -629,39 +632,46 @@ function cartePatrimoine() {
     ${P.jalons.length ? `<h4 style="margin:12px 0 6px">Dates clés des crédits</h4>${P.jalons.slice(0, 6).map((j) => `<div class="ligne petit" style="padding:3px 0;border-top:1px solid var(--doux)"><span>${h(j.texte)}</span><b style="white-space:nowrap;margin-left:8px">${mois(j.date)}</b></div>`).join("")}` : ""}
     <p class="gris petit" style="margin:10px 0 0">Estimations : valeurs des biens inchangées, crédits amortis au rythme actuel à partir du dernier relevé. Pas un conseil d'investissement.</p></div>`;
 }
+// En tête des biens : ce qui est à toi et ce qui est encore à la banque
+function tetePatrimoine(biens) {
+  const v = biens.reduce((t, b) => t + (b.valeur || 0), 0), d = biens.reduce((t, b) => t + (b.capital || 0), 0);
+  if (!(v > 0)) return "";
+  const p = Math.max(0, Math.min(100, 100 * (v - d) / v));
+  return `<div class="carte"><small class="gris">Valeur de tes biens</small><div class="gros moyen">${eur(Math.round(v))}</div>
+  <div class="alloc" style="margin-top:12px"><span style="width:${p.toFixed(1)}%;background:var(--vert)"></span><span style="width:${(100 - p).toFixed(1)}%;background:#4a5064"></span></div>
+  <div class="ligne petit" style="margin-top:8px"><span><b>${eur(Math.round(v - d))}</b> <span class="gris">à toi · ${Math.round(p)} %</span></span><span class="n"><b>${eur(Math.round(d))}</b> <span class="gris">à la banque</span></span></div></div>`;
+}
 function vueBiens() {
   const P = progression(S.res), cap = S.res.biens.reduce((t, b) => t + (b.capital || 0), 0);
   const k = (titre, valeur, cls = "", sous = "") => `<div><small>${titre}</small><strong class="${cls}">${valeur}</strong>${sous ? `<small>${sous}</small>` : ""}</div>`;
-  return S.res.biens.map((b, i) => { const part = b.valeur > 0 ? Math.max(0, Math.min(100, Math.round(100 * (b.valeur - (b.capital || 0)) / b.valeur))) : null, aLouer = b.chambres.length || b.loyer_prevu, c = b.chantier;
+  const d = (titre, valeur, cls = "") => `<dt>${titre}</dt><dd class="${cls}">${valeur}</dd>`;
+  return tetePatrimoine(S.res.biens) + `<div class="biens">` + S.res.biens.map((b, i) => { const part = b.valeur > 0 ? Math.max(0, Math.min(100, Math.round(100 * (b.valeur - (b.capital || 0)) / b.valeur))) : null, aLouer = b.chambres.length || b.loyer_prevu, c = b.chantier;
     return `<div class="carte">
     <div class="bien-tete">${illuBien(b, i)}<div style="flex:1;min-width:0"><div class="ligne" style="flex-wrap:nowrap;align-items:flex-start"><h2 style="margin:0">${h(b.nom)}</h2><button class="btn petit" data-a="modifierBien" data-x="${i}" aria-label="Modifier" style="flex:0 0 auto">✎</button></div>
     <div class="gris petit">${h(b.type || "")}</div>
     ${part != null ? `<div class="part"><div class="ligne petit"><span class="gris">Part à toi</span><b>${part} %</b></div><div class="barre"><span style="width:${part}%"></span></div></div>` : ""}${jaugeRendement(b)}</div></div>
     <div class="kpis trois">${k("Valeur", eur(Math.round(b.valeur)))}${k("Reste dû", eur(Math.round(b.capital || 0)))}${aLouer ? k("Cash-flow / mois", eur(Math.round(b.cashflow)), b.cashflow >= 0 ? "pos" : "neg") : k("Crédits / mois", eur(Math.round(b.totalCredits)))}</div>
-    ${bloc("chiffres-" + b.id, "Tous les chiffres", b.loue ? eur(Math.round(b.loyerAttendu)) + " de loyers" : b.loyer_prevu ? "loyer prévu " + eur(b.loyer_prevu) : "", `<div class="kpis">
-      ${b.loue ? k("Loyers attendus", eur(b.loyerAttendu)) + k("Reçus sur 12 mois", eur(b.recu12)) : b.loyer_prevu ? k("Loyer prévu", eur(b.loyer_prevu)) : ""}${k("Crédits / mois", eur(b.totalCredits))}${b.charges ? k(b.chargesReelles != null ? "Frais réels / mois" : "Charges estimées", eur(b.charges)) : ""}
-      ${b.rendementBrut != null ? k(`Rendement brut${b.rendementPrevu ? " prévu" : ""}`, pct(b.rendementBrut), "", b.rendementSurCout ? "sur le coût" : "") : ""}${k("Valeur", eur(b.valeur), "", h(b.valeurSource))}
-      ${b.coutTotal ? k("Coût total", eur(b.coutTotal), "", "achat, frais, travaux") + k("Plus-value", eur(b.plusValue), b.plusValue >= 0 ? "pos" : "neg") : ""}${b.factures12 ? k("Factures 12 mois", eur(b.factures12)) : ""}${b.totalTravaux ? k("Travaux", eur(b.totalTravaux)) : ""}</div>
+    ${bloc("chiffres-" + b.id, "Tous les chiffres", b.loue ? eur(Math.round(b.loyerAttendu)) + " de loyers" : b.loyer_prevu ? "loyer prévu " + eur(b.loyer_prevu) : "", `<dl class="detail">
+      ${b.loue ? d("Loyers attendus / mois", eur(b.loyerAttendu)) + d("Reçus sur 12 mois", eur(Math.round(b.recu12))) : b.loyer_prevu ? d("Loyer prévu / mois", eur(b.loyer_prevu)) : ""}${aLouer ? d("Crédits / mois", eur(Math.round(b.totalCredits))) : ""}${b.charges ? d(b.chargesReelles != null ? "Frais réels / mois" : "Charges estimées / mois", eur(Math.round(b.charges))) : ""}${b.factures12 ? d("Factures sur 12 mois", eur(Math.round(b.factures12))) : ""}
+      ${b.coutTotal ? d("Coût total, frais et travaux compris", eur(Math.round(b.coutTotal))) + d("Plus-value", eur(Math.round(b.plusValue)), b.plusValue >= 0 ? "pos" : "neg") : ""}</dl>
+      ${b.valeurSource ? `<p class="gris petit">Valeur : ${h(b.valeurSource)}</p>` : ""}
       ${b.adresse ? `<p class="gris petit">${h(b.adresse.join(", "))}</p>` : ""}${b.achat && b.achat.note ? `<p class="gris petit">Achat : ${h(b.achat.note)}</p>` : ""}${b.charges_note && b.chargesReelles == null ? `<p class="gris petit">${h(b.charges_note)}</p>` : ""}`)}
     ${c ? bloc("chantier-" + b.id, "Chantier", c.resteBudget >= 0 ? "reste " + eur(Math.round(c.resteBudget)) : `<span class="neg">dépassé de ${eur(Math.round(-c.resteBudget))}</span>`, blocChantier(c)) : ""}
     ${bloc("credits-" + b.id, b.credits.length > 1 ? "Crédits · " + b.credits.length : "Crédits", eur(Math.round(b.totalCredits)) + " / mois", `${b.credits.map((x, j) => `<div class="rang"><div><b>${h(x.nom)}</b><div class="gris petit">Reste ${eur(x.capital_restant)}${x.enDiffere ? ` · différé jusqu'au ${dateFr(x.interets_seuls_jusquau)}` : x.capitalEstime ? ` · estimé (relevé du ${dateFr(x.capital_au)})` : ""}${x.dernier ? ` · débit du ${dateFr(x.dernier.date)}` : ""}${x.note ? "<br>" + h(x.note) : ""}</div></div><span class="n"><b>${eur(x.mensuel)}</b> <button class="btn petit" data-a="modifierCredit" data-x="${i}:${j}" aria-label="Modifier">✎</button></span></div>`).join("")}
       <div class="boutons"><button class="btn petit" data-a="ajouterCredit" data-x="${i}">+ Crédit</button></div>`)}
     ${b.chambres.length || b.type?.toLowerCase().includes("coloc") ? bloc("chambres-" + b.id, "Chambres", `${b.chambres.filter((x) => x.bail).length} / ${b.chambres.length} louées`, `${b.chambres.map((x) => `<div class="rang"><span>${h(x.nom)}</span>${x.bail ? `<a href="#" data-a="voirLoc" data-x="${h(x.bail.nom)}">${h(x.bail.nom)}</a>` : '<span class="badge orange">libre</span>'}</div>`).join("")}<div class="boutons"><button class="btn petit" data-a="ajouterChambre" data-x="${i}">+ Chambre</button></div>`) : ""}
     ${bloc("travaux-" + b.id, "Travaux", b.totalTravaux ? eur(Math.round(b.totalTravaux)) : "aucun", `${travauxBien(b.id)}<div class="boutons"><button class="btn petit" data-a="ajouterTravaux" data-x="${b.id}">+ Travaux</button></div>`)}
-  </div>`; }).join("") + `<div class="carte groupe">${P.principalMois || P.leviers.length ? bloc("progression", "Faire progresser le patrimoine", P.principalMois ? `<span class="pos">+${eur(Math.round(P.principalMois))} / mois</span>` : "", cartePatrimoine()) : ""}${bloc("tes-credits", "Tous tes crédits", "reste " + eur(Math.round(cap)), resumeCredits())}</div>
+  </div>`; }).join("") + `</div><div class="carte groupe">${P.principalMois || P.leviers.length ? bloc("progression", "Faire progresser le patrimoine", P.principalMois ? `<span class="pos">+${eur(Math.round(P.principalMois))} / mois</span>` : "", cartePatrimoine()) : ""}${bloc("tes-credits", "Tous tes crédits", "reste " + eur(Math.round(cap)), resumeCredits())}</div>
   <div class="boutons"><button class="btn" data-a="ajouterBien">+ Ajouter un bien</button></div>`;
 }
 function blocChantier(c) {
-  const part = (x) => Math.max(0, Math.min(100, (x / c.budget) * 100)).toFixed(1);
-  return `<div class="kpis">
-    <div><small>Budget travaux</small><strong>${eur(c.budget)}</strong></div>
-    <div><small>Déjà payé</small><strong>${eur(c.paye)}</strong></div>
-    ${c.engage ? `<div><small>Commandé, à payer</small><strong>${eur(c.engage)}</strong></div>` : ""}
-    <div><small>${c.resteBudget >= 0 ? "Reste du budget" : "Budget dépassé de"}</small><strong class="${c.resteBudget >= 0 ? "pos" : "neg"}">${eur(Math.abs(c.resteBudget))}</strong></div>
-    <div><small>Versé par la banque</small><strong>${eur(c.preleve)}</strong></div>
-    <div><small>Encore à prélever</small><strong>${eur(c.resteAPrelever)}</strong></div>
-  </div>
-  <div style="background:var(--doux);border-radius:6px;height:10px;margin:10px 0 4px;overflow:hidden" title="Déjà payé"><div style="width:${part(c.paye)}%;height:100%;background:var(--marine)"></div></div>
+  const base = Math.max(c.budget, c.paye + (c.engage || 0), 1), part = (x) => (100 * Math.max(0, x) / base).toFixed(1);
+  const E = eur, rond = (x) => E(Math.round(x));
+  return `<div class="ligne petit"><span class="gris">Budget travaux</span><b>${rond(c.budget)}</b></div>
+  <div class="lim"><div class="alloc" style="margin:8px 0"><span style="width:${part(c.paye)}%;background:var(--bleu)"></span>${c.engage ? `<span style="width:${part(c.engage)}%;background:var(--orange)"></span>` : ""}${c.resteBudget > 0 ? `<span style="flex:1;background:var(--doux)"></span>` : ""}</div>${c.resteBudget < 0 ? `<u style="left:${part(c.budget)}%" title="Budget"></u>` : ""}</div>
+  <div class="legende"><span><i style="background:var(--bleu)"></i>Payé · ${rond(c.paye)}</span>${c.engage ? `<span><i style="background:var(--orange)"></i>Commandé, à payer · ${rond(c.engage)}</span>` : ""}<span><i style="background:${c.resteBudget >= 0 ? "#4a5064" : "var(--rouge)"}"></i>${c.resteBudget >= 0 ? "Reste" : "Dépassé de"} · <b class="${c.resteBudget >= 0 ? "pos" : "neg"}">${rond(Math.abs(c.resteBudget))}</b></span></div>
+  <dl class="detail"><dt>Versé par la banque</dt><dd>${rond(c.preleve)}</dd><dt>Encore à prélever</dt><dd>${rond(c.resteAPrelever)}</dd></dl>
+  
   <p class="gris petit">Déjà payé = les travaux notés « Payé » ci-dessous (${eur(c.cash)} en cash, sans facture). Versé par la banque : ${c.versements.map((v) => `${eur(v.montant)} le ${dateFr(v.date)}`).join(", ") || "rien pour l’instant"}.${c.note ? " " + h(c.note) : ""}</p>`;
 }
 function travauxBien(id) {
