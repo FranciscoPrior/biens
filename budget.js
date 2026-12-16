@@ -88,3 +88,13 @@ export function epargneAVenir(R, soldes, { nbMois = 6, decalage = 0 } = {}) {
   }
   return { epargne, sansPrix, lignes: L, bas: L.reduce((a, x) => (x.solde < a.solde ? x : a), L[0]), futurs: T?.futurs || [] };
 }
+
+// Quand pourra-t-on racheter ? Trois conditions : tout est loué, les retards sont réglés, la réserve d'épargne est refaite.
+// La réserve donne une date au plus tôt (avant impôt) et au plus tard (impôt compté chaque mois) ; plus = ce que changerait un effort mensuel.
+export function prochainAchat(R, soldes, cap, { effort = 200 } = {}) {
+  const T = tenueProjet(R), E = epargneAVenir(R, soldes, { nbMois: 72 }); if (!T || !E) return null;
+  const refaite = (parMois) => { let k = -1; E.lignes.forEach((l, i) => { if (l.solde + parMois * (i + 1) < cap.reserve) k = i; }); return k + 1 < E.lignes.length ? { mois: k < 0 ? R.AUJ.slice(0, 7) : E.lignes[k + 1].mois, n: k < 0 ? 0 : k + 2 } : null; };
+  const tot = refaite(0), tard = refaite(-T.impot), mieux = refaite(effort - T.impot), loue = T.futurs.map((x) => x.des).filter(Boolean).sort().pop() || null;
+  const retard = R.baux.filter((b) => !b.termine && b.totalDu > (b.loyerActuel || 0)).map((b) => b.bail.fin || "").sort().pop() || null;
+  return { loue, biens: T.futurs.map((x) => x.nom), cashApres: r2(T.avantImpot + T.futurs.reduce((t, x) => t + x.loyer, 0)), cash: T.avantImpot, retard, bas: E.bas, tot, tard, effort, gagne: tard && mieux ? tard.n - mieux.n : 0, sansPrix: E.sansPrix.length };
+}
