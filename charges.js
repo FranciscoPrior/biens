@@ -15,6 +15,9 @@ export function bilanCharges(res) {
   for (const bien of res.cfg.biens.filter((b) => (b.chambres || []).length)) {
     const d = decompte(res, bien.id, dd, AUJ);
     if (!d || !d.occupants?.length) continue;
+    // Moins de 3 mois de location : trop tôt pour juger les provisions
+    const cles = new Set(bien.chambres.map((c) => c.cle)), debut = res.baux.filter((b) => cles.has(b.bail.chambre)).map((b) => b.bail.debut).sort()[0];
+    if (!debut || debut > ajoutJours(AUJ, -90)) continue;
     const reel = r2(d.totalFactures || 0);
     const provisions = r2(d.occupants.reduce((s, o) => s + (o.provisions || 0), 0));
     const autres = {};
