@@ -373,7 +373,7 @@ const prevoir = (R) => { try { return prevision(R, S.base.soldes || []); } catch
 function ligneAVerser(R) {
   const L = prevoir(R).filter((c) => c.besoin > 0); if (!L.length) return "";
   const quand = L.map((c) => c.manque).sort()[0];
-  return `<button type="button" class="averser" data-a="previsionComptes"><i></i><span><b>Il ${quand <= R.AUJ ? "manque" : "manquera"} ${eur(L.reduce((t, c) => t + c.besoin, 0))}</b> ${quand <= R.AUJ ? "sur 30 jours" : "dès le " + jourMois(quand)}</span></button>`;
+  return `<button type="button" class="averser" data-a="previsionComptes"><i></i><span><b>Compte${L.length > 1 ? "s" : ""} ${L.map((c) => h(c.banque.split(" ")[0])).join(" et ")} : il ${quand <= R.AUJ ? "manque" : "manquera"} ${eur(L.reduce((t, c) => t + c.besoin, 0))}</b> ${quand <= R.AUJ ? "sur 30 jours" : "dès le " + jourMois(quand)}</span></button>`;
 }
 function heroAccueil(R, t) {
   const net = t.valeur - t.capital, biens = R.biens.filter((b) => b.valeur > 0), tot = biens.reduce((s, b) => s + b.valeur, 0) || 1;
@@ -1071,6 +1071,10 @@ const ACTIONS = {
     <p class="gris petit" style="margin:-4px 0 12px">${P.length ? `Crédits, domiciliations et ordres permanents à venir, avec les loyers des locataires qui paient${(S.cfg.versements_mensuels || []).length ? " et vos versements du mois" : ""}.${tot ? "" : " Les comptes tiennent, hors achats par carte."}` : "Pas encore assez d'opérations pour prévoir."}</p>
     ${P.map((c) => `<div class="dec"><div class="ligne"><b>Compte ${h(c.banque.split(" ")[0])} <span class="gris petit">…${h(c.compte)}</span></b><span class="gris petit">${c.date && joursEntre(c.date, R.AUJ) > 3 ? "le " + jourMois(c.date) : "aujourd'hui"} ${eur(c.solde)}</span></div>
       ${c.besoin ? `<div class="gros moyen" style="margin-top:8px">${eur(c.besoin)}</div><div class="gris petit">${c.manque <= R.AUJ ? "manquent sur 30 jours, le compte est déjà sous zéro" : "manqueront à partir du " + jourMois(c.manque)}</div>` : `<div class="pos" style="margin-top:8px;font-weight:600">Ce compte tient${c.carte >= 50 ? ", hors achats par carte" : ""}</div><div class="gris petit">au plus bas : ${eur(Math.round(c.min))} le ${jourMois(c.minDate)}</div>`}
+      ${(() => { // les crédits partent souvent quelques jours avant l'arrivée des loyers : on distingue ce trou de dates du vrai manque
+        const apres = c.besoin ? c.lignes.filter((x) => x.genre === "loyer" && !x.incertain && x.date >= c.minDate).reduce((t, x) => t + x.montant, 0) : 0, fin = c.courbe.at(-1)?.v ?? 0; if (apres <= 0) return "";
+        const parti = c.lignes.filter((x) => x.incertain).reduce((t, x) => t + x.espere, 0);
+        return `<p class="petit" style="margin:8px 0 0">Les crédits partent quelques jours avant l'arrivée des loyers. Une fois les loyers reçus, ${fin < 0 ? `il ne manque plus que <b>${eur(Math.round(-fin))}</b>${parti ? `, à cause du loyer en retard (${eur(Math.round(parti))})` : ""}.` : "le compte revient au-dessus de zéro."}</p>`; })()}
       ${c.carte >= 50 ? `<div class="gris petit">achats par carte : environ ${eur(c.carte)} par mois</div>` : ""}
       ${escalier(c.courbe.map((p) => ({ x: joursEntre(R.AUJ, p.date) / n, v: p.v })))}
       <div class="ligne petit gris"><span>${jourMois(R.AUJ)}</span><span>${c.besoin ? "sans autre rentrée" : "solde prévu"}</span><span>${jourMois(c.fin)}</span></div>
@@ -1116,7 +1120,8 @@ const ACTIONS = {
     <div class="dec"><div class="gris petit">Au plus bas, en ${nomMois(b.mois)}</div><div class="gros moyen ${b.solde < 0 ? "neg" : ""}">${eur(arr(b.solde))}</div><div class="gris petit">sur ${eur(arr(E.epargne))} d'épargne aujourd'hui</div>
       ${colonnes(E.lignes.map((x) => ({ lettre: LETTRE(x.mois), v: Math.max(0, x.solde), texte: `fin ${nomMois(x.mois)} : ${eur(arr(x.solde))}` })), { titre: "Épargne à la fin du mois", choisi: E.lignes.indexOf(b) })}</div>
     <div class="menu-l sans">${E.lignes.map((x) => { const g = x.gros.reduce((t, y) => t + y.montant, 0); return `<div class="fixe"><b>${nomMois(x.mois)}<small>${x.courant < 0 ? "il manque" : "il reste"} ${eur(arr(Math.abs(x.courant)))} pour le mois${x.gros.map((y) => `<br>${court(y.quoi)} : ${eur(Math.round(y.montant))}`).join("")}</small></b><strong class="${x.courant - g < 0 ? "neg" : "pos"}">${signe(arr(x.courant - g))}</strong></div>`; }).join("")}</div>
-    <p class="gris petit">Estimation prudente, avec vos versements prévus. Non comptés : le crédit travaux encore disponible, les autres achats pour finir le chantier et l'impôt à venir.</p>
+    ${E.sansPrix.length ? `<h4 style="margin:14px 0 4px">Prix à ajouter</h4><p class="gris petit" style="margin:0">Pas encore comptés. Touche pour noter ce qu'il reste à payer.</p><div class="menu-l">${E.sansPrix.map((x) => `<button data-f="dateEtapeLoc" data-x="${h(x.cle)}"><b>${h(x.nom)}</b></button>`).join("")}</div>` : ""}
+    <p class="gris petit">Estimation prudente, avec vos versements prévus. Non comptés : le crédit travaux encore disponible${E.sansPrix.length ? ", les prix à ajouter" : ""} et l'impôt à venir.</p>
     <div class="actions"><button class="btn" onclick="fermer()">Fermer</button></div>`);
     brancherVisuels($("#fenetre")); $("#fenetre").querySelectorAll("[data-f]").forEach((x) => (x.onclick = () => ACTIONS[x.dataset.f](x.dataset.x)));
   },
@@ -1284,8 +1289,8 @@ ACTIONS.etapeLocation = (x, el) => {
   modifier([{ action: "definir", chemin: ["biens", i, "location", "etapes", +j, "fait"], valeur: !e.fait }], `Location : ${e.libelle.split(" (")[0]} ${e.fait ? "à refaire" : "fait"}`);
 };
 ACTIONS.dateEtapeLoc = (x) => { const [id, j] = x.split(":"), i = indexBien(id), e = S.cfg.biens[i].location.etapes[+j];
-  formulaire(e.libelle.split(" (")[0], [{ id: "prevu", label: "Terminé le (date prévue)", type: "date", valeur: e.prevu, aide: "Laisse vide si la date n'est pas connue." }],
-    (v) => modifier([{ action: "definir", chemin: ["biens", i, "location", "etapes", +j, "prevu"], valeur: v.prevu || null }], "Planning : " + e.libelle.split(" (")[0])); };
+  formulaire(e.libelle.split(" (")[0], [{ id: "prevu", label: "Terminé le (date prévue)", type: "date", valeur: e.prevu, aide: "Laisse vide si la date n'est pas connue." }, { id: "cout", label: "Reste à payer (€)", type: "number", valeur: e.cout, aide: "Même une estimation : elle est comptée dans l'épargne à venir. 0 si tout est payé." }],
+    (v) => modifier([{ action: "definir", chemin: ["biens", i, "location", "etapes", +j, "prevu"], valeur: v.prevu || null }, { action: "definir", chemin: ["biens", i, "location", "etapes", +j, "cout"], valeur: Number.isFinite(v.cout) ? v.cout : null }], "Planning : " + e.libelle.split(" (")[0])); };
 ACTIONS.reglerLocation = (id) => {
   const i = S.cfg.biens.findIndex((b) => b.id === id); const L = S.cfg.biens[i].location;
   formulaire("Location : réglages", [
