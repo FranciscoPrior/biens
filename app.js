@@ -5,7 +5,7 @@ import { prolongation, calculer, decompte, appliquerChangement, eur, dateFr, nom
 import { chiffrer, dechiffrer } from "./crypto.js";
 import { DepotGitHub, DepotLocal } from "./stockage.js";
 import { vueBureau, actionsBureau } from "./bureau.js";
-import { progression } from "./comptable.js";
+import { progression, echeancierCredits } from "./comptable.js";
 import { bloc, retenirBlocs } from "./ui.js";
 import { colonnes, barres, anneau, escalier, brancherVisuels, COUL_BIENS } from "./visuels.js";
 import { prevision } from "./prevision.js";
@@ -364,7 +364,8 @@ function loyersDuMois(R) {
   for (const b of R.baux) if (!b.termine) for (const m of b.mois) if (m.mois === mois) { du += m.du; recu += Math.min(m.recu, m.du); }
   return { mois, du, recu };
 }
-const jourMois = (d) => `${+d.slice(8) === 1 ? "1er" : +d.slice(8)} ${["janv.", "févr.", "mars", "avril", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."][+d.slice(5, 7) - 1]}`;
+const MOIS_C = ["janv.", "févr.", "mars", "avril", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."];
+const jourMois = (d) => `${+d.slice(8) === 1 ? "1er" : +d.slice(8)} ${MOIS_C[+d.slice(5, 7) - 1]}`;
 const prevoir = (R) => { try { return prevision(R, S.base.soldes || []); } catch (e) { console.error(e); return []; } };
 // Sous les trois chiffres de l'accueil : ce qui manquera si rien d'autre n'arrive sur les comptes
 function ligneAVerser(R) {
@@ -682,6 +683,13 @@ function illuBien(b, i) {
     : `<path d="M16 38 45 14l29 24" fill="none" stroke="${c}" stroke-width="3" stroke-linejoin="round"/><rect x="22" y="36" width="46" height="34" rx="3" fill="#1b2030" stroke="${c}" stroke-opacity=".5"/>${fen(30, 44)}${fen(51, 44)}<rect x="40" y="56" width="10" height="14" rx="1.5" fill="${c}"/>`;
   return `<svg class="illu-bien" viewBox="0 0 90 76" aria-hidden="true"><ellipse cx="45" cy="71" rx="34" ry="3" fill="rgba(0,0,0,.35)"/>${corps}</svg>`;
 }
+// Ce qu'il restera à rembourser, année par année, et les dates où les mensualités changent
+function avenirCredits() {
+  const E = echeancierCredits(S.res), J = progression(S.res).jalons; if (E.length < 3) return "";
+  return `${colonnes(E.map((x) => ({ lettre: x.an % 5 === 0 ? "’" + String(x.an).slice(2) : "", v: x.reste, texte: x.reste ? `fin ${x.an} : ${eur(Math.round(x.reste))}` : `${x.an} : tout est remboursé` })), { titre: "Reste à rembourser", choisi: 0 })}
+  ${J.length ? `<div class="prevu dates">${J.slice(0, 6).map((j) => `<div><time>${MOIS_C[+j.date.slice(5, 7) - 1]} ${j.date.slice(0, 4)}</time><span>${h(j.texte)}</span></div>`).join("")}${E.at(-1).reste ? "" : `<div><time>${E.at(-1).an}</time><span>Dernier crédit remboursé</span></div>`}</div>` : ""}
+  <p class="gris petit" style="margin:4px 0 14px">Estimation au rythme actuel, crédit travaux entièrement versé.</p>`;
+}
 function resumeCredits() {
   const L = S.res.biens.flatMap((b) => b.credits.filter((c) => c.montant_initial > 0 && c.capital_restant != null).map((c) => ({ b, c })));
   if (!L.length) return "";
@@ -690,16 +698,15 @@ function resumeCredits() {
   return `<div><div class="ligne"><b>${p} % remboursé</b></div>
     <div class="gris petit">${eur(ini - rest)} remboursés sur ${eur(ini)} empruntés · reste ${eur(rest)}${aVerser > 0 ? ` · encore ${eur(aVerser)} de crédit travaux à recevoir` : ""}</div>
     <div class="barre" style="margin:8px 0 12px;height:9px"><span style="width:${p}%"></span></div>
+    ${avenirCredits()}
     ${L.map(({ b, c }) => { const q = c.enDiffere ? 0 : Math.max(0, Math.min(100, Math.round(100 * (1 - c.capital_restant / c.montant_initial)))); return `<div class="cred"><div class="ligne petit"><span>${h(b.nom.split(" – ")[0])} · ${h(c.nom)}</span><b>${c.enDiffere || (c.mensualite_pleine && q === 0) ? "différé" : q + " %"}</b></div><div class="barre"><span style="width:${q}%"></span></div><div class="gris petit">${c.enDiffere && c.capital_restant < c.montant_initial ? `Versé ${eur(c.capital_restant)} sur ${eur(c.montant_initial)}` : `Reste ${eur(c.capital_restant)}`}${c.mensualite_pleine && c.mensualite_pleine > (c.mensualite || 0) ? ` · intérêts seuls (${eur(c.mensualite)}/mois), puis ~${eur(c.mensualite_pleine)}/mois` : ""}${c.fin ? ` · fini en ${String(c.fin).slice(0, 4)}` : ""}${c.taux ? ` · ${String(c.taux).replace(".", ",")} %` : ""}</div></div>`; }).join("")}</div>`;
 }
 function cartePatrimoine() {
   const P = progression(S.res), arr = (n) => Math.round(n / 100) * 100;
   if (!P.principalMois && !P.leviers.length) return "";
-  const mois = (d) => nomMois(d.slice(0, 7));
   return `<div>
     ${P.principalMois ? `<p class="gris petit" style="margin:4px 0 0">Chaque mois, les mensualités remboursent environ ${eur(Math.round(P.principalMois))} de capital : à valeur des biens égale, ton patrimoine net grandit d'autant. Dans 12 mois : environ <b>${eur(arr(P.dans12))}</b> (+${eur(arr(P.gain12))}).</p>` : ""}
     ${P.leviers.length ? `<h4 style="margin:12px 0 6px">Leviers de gestion, du plus gros au plus petit</h4><ol class="petit" style="margin:0;padding-left:20px;line-height:1.5">${P.leviers.map((l) => `<li>${h(l.texte)}</li>`).join("")}</ol>` : ""}
-    ${P.jalons.length ? `<h4 style="margin:12px 0 6px">Dates clés des crédits</h4>${P.jalons.slice(0, 6).map((j) => `<div class="ligne petit" style="padding:3px 0;border-top:1px solid var(--doux)"><span>${h(j.texte)}</span><b style="white-space:nowrap;margin-left:8px">${mois(j.date)}</b></div>`).join("")}` : ""}
     <p class="gris petit" style="margin:10px 0 0">Estimations : valeurs des biens inchangées, crédits amortis au rythme actuel à partir du dernier relevé. Pas un conseil d'investissement.</p></div>`;
 }
 // En tête des biens : ce qui est à toi et ce qui est encore à la banque
