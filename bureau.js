@@ -91,7 +91,7 @@ function rapportPatrimoine(S) {
   const estimes = credits.filter(({ c }) => c.capitalEstime);
   if (estimes.length) html += `<p style="font-size:9pt">Reste dû : dernier relevé de la banque, diminué du capital des mensualités prélevées depuis (estimation au ${dateFr(R.AUJ)}). Capital remboursé chaque mois : environ ${eur(Math.round(t.principalMois || 0))}.</p>`;
   const cfLoues = R.biens.filter((b) => b.loue).reduce((x, b) => x + (b.cashflow || 0), 0), enTravaux = R.biens.filter((b) => !b.loue && b.loyer_prevu);
-  html += `<p>Cash-flow mensuel des biens loués (loyers – crédits – charges estimées) : <b>${eur(cfLoues)}</b>${enTravaux.length ? ` ; ${eur(t.cashflowLocatif)} en comptant les crédits du bien en rénovation (${enTravaux.map((b) => h(b.nom)).join(", ")}), pas encore loué` : ""}. Arriérés de loyers : ${eur(t.arriere)}.</p>`;
+  html += `<p>Cash-flow mensuel des biens loués (loyers – crédits – ${R.biens.some((b) => b.chargesReelles != null) ? "frais réels moyens des 12 derniers mois" : "charges estimées"}) : <b>${eur(cfLoues)}</b>${enTravaux.length ? ` ; ${eur(t.cashflowLocatif)} en comptant les crédits du bien en rénovation (${enTravaux.map((b) => h(b.nom)).join(", ")}), pas encore loué` : ""}. Arriérés de loyers : ${eur(t.arriere)}.</p>`;
   return html + pied(S);
 }
 
