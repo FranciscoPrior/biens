@@ -157,8 +157,10 @@ export function societe(S) {
         : `Renom de ${c.nom} pas encore envoyé : à poster en recommandé au plus tard le ${dateFr(lim)} (il doit arriver 3 mois avant la fin du bail, le ${dateFr(c.bail.fin)}). Sans renom, le bail continue et la chambre ne se libère pas.`, AUJ >= new Date(Date.parse(lim) - 14 * 864e5).toISOString().slice(0, 10) ? "rouge" : "orange"); }
     const j = c.libre ? 0 : joursEntre(AUJ, c.libreLe), ok = (c.R.candidats || []).some((x) => x.statut === "Retenu");
     if (ok) continue;
-    if (j <= 60) dit("location", "directeur", `${c.nom} ${c.libre ? "est libre" : `se libère le ${dateFr(c.libreLe)}`} : il faut publier l'annonce maintenant (${eur(c.loyer)} + charges). Le texte est prêt dans Société → Chambres à relouer.`, "orange");
-    else if (j <= 120) dit("location", "directeur", `${c.nom} se libère le ${dateFr(c.libreLe)}. Je publierai l'annonce vers le ${dateFr(new Date(Date.parse(c.libreLe) - 60 * 864e5).toISOString().slice(0, 10))}, à ${eur(c.loyer)} + charges${conseilCh[c.nom.split(" – ")[0]] ? ` (Claire conseille ${eur(conseilCh[c.nom.split(" – ")[0]])} de provision pour couvrir les frais réels : à toi de décider)` : ""}.`);
+    if (c.R.annonce_publiee) { const jp = joursEntre(c.R.annonce_publiee, AUJ), nc = (c.R.candidats || []).filter((x) => x.statut !== "Refusé").length;
+      if (jp >= 0) dit("location", "directeur", `${c.nom} : annonce en ligne depuis ${pl(jp, "jour")}, ${nc ? pl(nc, "candidat") + " à départager : visites, puis dossier complet" : "aucun candidat noté"}.${!nc && jp >= 21 ? " Après 3 semaines sans candidat : revoir les photos, le texte ou le loyer." : ""}`, !nc && jp >= 21 ? "orange" : ""); continue; }
+    if (j <= AVANCE_ANNONCE) dit("location", "directeur", `${c.nom} ${c.libre ? "est libre" : `se libère le ${dateFr(c.libreLe)}`} : il faut publier l'annonce maintenant (${eur(c.loyer)} + charges). Le texte est prêt dans Société → Chambres à relouer.`, "orange");
+    else if (j <= 120) dit("location", "directeur", `${c.nom} se libère le ${dateFr(c.libreLe)}. Je publierai l'annonce vers le ${dateFr(new Date(Date.parse(c.libreLe) - AVANCE_ANNONCE * 864e5).toISOString().slice(0, 10))}, à ${eur(c.loyer)} + charges${conseilCh[c.nom.split(" – ")[0]] ? ` (Claire conseille ${eur(conseilCh[c.nom.split(" – ")[0]])} de provision pour couvrir les frais réels : à toi de décider)` : ""}.`);
   }
   const dejaDits = new Set(R.baux.filter((x) => !x.termine && x.totalDu > 0).map((x) => x.nom)), enProc = new Set((S.cfg.procedures || []).filter((p) => p.statut !== "terminée").map((p) => p.locataire)), autresProches = proches.filter((e) => !dejaDits.has(e.locataire) && !enProc.has(e.locataire));
   const rapRetard = autresProches.filter((e) => e.rappel < AUJ), rapSem = autresProches.filter((e) => e.rappel >= AUJ), court = (e) => `${dateFr(e.rappel).slice(0, 5)} ${e.locataire ? e.locataire + " – " : ""}${String(e.texte || e.type || "note").split(/ : |\. /)[0].slice(0, 60)}`;
@@ -189,6 +191,11 @@ export function societe(S) {
     dit("location", "directeur", travaux.length
       ? `${b.nom} pas encore prêt : ${pl(travaux.length, "étape")} de travaux (${travaux.map((e) => e.libelle.split(" (")[0].toLowerCase()).join(", ")}) et ${pl(oblig.length, "obligation")} avant de louer. ${L.fin_travaux_prevue ? `Fin prévue le ${dateFr(L.fin_travaux_prevue)} : je lance l'annonce ${L.semaines_avant || 4} semaines avant.` : "Il me faut une date de fin de travaux prévue pour planifier l'annonce."}${L.loyer_vise ? ` Chaque mois de retard coûte environ ${eur(L.loyer_vise)} de loyer.` : ""}${(() => { const bloq = travaux.map((e) => [e, (S.cfg.suivis || []).find((x) => x.statut === "attente" && x.relance && e.libelle.split(" ")[0].length > 3 && x.objet.toLowerCase().includes(e.libelle.split(" ")[0].toLowerCase().replace(/s$/, "")))]).find(([, x]) => x); return bloq ? ` Point critique : ${bloq[0].libelle.split(" (")[0].toLowerCase()}, on attend ${bloq[1].a} (relance le ${dateFr(bloq[1].relance)}) ; un retard décale toute la mise en location.` : ""; })()}`
       : `${b.nom} : travaux finis. Reste ${pl(reste.length, "étape")} pour louer : ${reste.slice(0, 3).map((e) => e.libelle.split(" (")[0].toLowerCase()).join(", ")}.`, travaux.length ? "" : "vert");
+    { const so = soucisPlanning(L, AUJ), sansDate = travaux.filter((e) => !e.prevu);
+      if (so.length) dit("location", "directeur", `Planning de ${b.nom} à revoir : ${so.slice(0, 3).join(" ; ")}. Corrige les dates ou la fin des travaux dans Société → Dossiers.`, "orange");
+      if (L.fin_travaux_prevue && sansDate.length && joursEntre(AUJ, L.fin_travaux_prevue) <= 30) dit("location", "directeur", L.fin_travaux_prevue < AUJ
+        ? `La fin des travaux de ${b.nom} était prévue le ${dateFr(L.fin_travaux_prevue)}, mais ${pl(travaux.length, "étape")} de travaux ne sont pas cochées : donne-moi une nouvelle date (bouton « Régler »).`
+        : `Fin des travaux de ${b.nom} dans ${pl(joursEntre(AUJ, L.fin_travaux_prevue), "jour")}, mais sans date pour : ${sansDate.map(nomEtape).join(", ")}. Dates à fixer avec les entreprises pour savoir si la fin tient.`, "orange"); }
     if (L.fin_travaux_prevue) {
       const jAvant = joursEntre(AUJ, L.fin_travaux_prevue) - 7 * (L.semaines_avant || 4);
       const annonce = et.find((e) => e.id === "annonce");
@@ -362,6 +369,23 @@ function filDirecteur(S) {
   </div>`; }).join("")}</div>`;
 }
 
+// Étapes qui doivent être finies avant celle-ci
+const bloquants = (e, et) => (e.apres || []).map((id) => et.find((x) => x.id === id)).filter((x) => x && !x.fait);
+const nomEtape = (e) => e.libelle.split(" (")[0].toLowerCase();
+function infoEtape(e, et) {
+  const bl = bloquants(e, et), t = [e.prevu ? `prévu le ${dateFr(e.prevu)}` : "", bl.length ? `après : ${bl.map(nomEtape).join(", ")}` : ""].filter(Boolean).join(" · ");
+  return t ? `<span class="gris petit" style="display:block">${h(t)}</span>` : "";
+}
+// Incohérences du planning : étape en retard, dans le mauvais ordre, ou après la fin annoncée
+export function soucisPlanning(L, AUJ) {
+  const et = L.etapes || [], out = [];
+  for (const e of et) if (!e.fait && e.prevu) {
+    if (e.prevu < AUJ) out.push(`« ${nomEtape(e)} » était prévu le ${dateFr(e.prevu)}`);
+    for (const a of bloquants(e, et)) if (a.prevu && a.prevu > e.prevu) out.push(`« ${nomEtape(e)} » est prévu le ${dateFr(e.prevu)}, avant « ${nomEtape(a)} » (${dateFr(a.prevu)})`);
+    if (e.groupe === "Travaux" && L.fin_travaux_prevue && e.prevu > L.fin_travaux_prevue) out.push(`« ${nomEtape(e)} » est prévu le ${dateFr(e.prevu)}, après la fin des travaux annoncée (${dateFr(L.fin_travaux_prevue)})`);
+  }
+  return out;
+}
 function blocLocation(b) {
   const i = (window.__S?.cfg.biens || []).findIndex((x) => x.id === b.id);
   const L = b.location, et = L.etapes || [], faits = et.filter((e) => e.fait).length;
@@ -373,7 +397,7 @@ function blocLocation(b) {
     <div class="boutons" style="margin:8px 0"><button class="btn petit" data-a="annonceLocation" data-x="${b.id}">Annonce</button><button class="btn petit" data-a="photosLocation" data-x="${b.id}">Photos à prendre</button><button class="btn petit" data-a="ajouterCandidat" data-x="${b.id}">+ Candidat</button></div>
     ${blocPlancher(b)}
     ${blocCandidats(b)}
-    ${groupes.map((g) => `<h4 style="margin:10px 0 4px">${h(g)}</h4>${et.map((e, j) => e.groupe !== g ? "" : `<div class="case"><input type="checkbox" id="et_${b.id}_${j}" data-a="etapeLocation" data-x="${b.id}:${j}"${e.fait ? " checked" : ""}><label for="et_${b.id}_${j}" style="margin:0${e.fait ? ";text-decoration:line-through;color:#888" : ""}">${h(e.libelle)}</label></div>`).join("")}`).join("")}
+    ${groupes.map((g) => `<h4 style="margin:10px 0 4px">${h(g)}</h4>${et.map((e, j) => [e, j]).filter(([e]) => e.groupe === g).sort(([a], [c]) => (a.apres || []).length - (c.apres || []).length).map(([e, j]) => `<div class="etape"><input type="checkbox" id="et_${b.id}_${j}" data-a="etapeLocation" data-x="${b.id}:${j}"${e.fait ? " checked" : ""}><label for="et_${b.id}_${j}" style="margin:0;flex:1${e.fait ? ";text-decoration:line-through;color:#888" : ""}">${h(e.libelle)}${e.fait ? "" : infoEtape(e, et)}</label>${e.fait ? "" : `<button class="btn petit" data-a="dateEtapeLoc" data-x="${b.id}:${j}">${e.prevu ? "✎" : "Date"}</button>`}</div>`).join("")}`).join("")}
   </div>`;
 }
 function blocJournal(S) {
@@ -462,6 +486,8 @@ function blocPlancher(b) {
 }
 
 // ---------- Agent de location : chambres de colocation à relouer ----------
+// Annonce d'une chambre environ 2 mois et demi avant (libre le 1er avril -> mi-janvier)
+const AVANCE_ANNONCE = 76;
 export function chambresARelouer(S) {
   const R = S.res, AUJ = R.AUJ, jMax = Math.max(S.cfg.alertes?.jours_avant_fin_bail || 120, 136), out = [];
   for (const b of R.biens) for (const ch of b.chambres || []) {
@@ -489,11 +515,12 @@ export function annonceChambre(c) {
     `Chambre disponible ${c.libre ? "immédiatement" : "à partir du " + dateFr(c.libreLe)} dans une colocation de ${nb} personnes.`,
     "Espaces communs partagés : cuisine équipée, séjour, salle de bain.",
     "",
-    `Loyer : ${eur(c.loyer)} par mois + ${eur(c.charges)} de provision de charges (chauffage, électricité et internet des communs).`,
+    `Loyer : ${eur(c.loyer)} par mois + ${eur(c.charges)} de provision de charges (chauffage, eau, électricité, internet et entretien des communs), avec un décompte chaque année.`,
     "Garantie locative : 2 mois de loyer.",
     "Bail d'un an, renouvelable.",
+    `PEB : ${c.bien.peb || "[à compléter avant de publier : classe et numéro du certificat, obligatoires]"}.`,
     "",
-    "Idéal pour étudiant(e) ou jeune travailleur(se). Visites sur rendez-vous : merci de vous présenter en quelques mots (études ou travail, date d'arrivée souhaitée).",
+    "Convient aux étudiants comme aux personnes qui travaillent. Visites sur rendez-vous : merci de vous présenter en quelques mots (études ou travail, date d'arrivée souhaitée).",
   ].join("\n");
 }
 function blocChambres(S) {
