@@ -240,6 +240,9 @@ body #cboite input:not([type=checkbox]),body #cboite select,body #cboite textare
 body #cboite button{border:1px solid var(--bord);background:var(--doux);color:var(--texte);border-radius:12px;padding:10px 16px;font-weight:500}body #cboite .principal{background:linear-gradient(135deg,#8aa6ff,#6d87f5);color:#0a0c11;border-color:transparent;font-weight:600}body #cboite .gris{color:var(--gris)}
 @media(min-width:700px){body #cfond{align-items:center}body #cboite{border-radius:22px}}
 [hidden]{display:none!important}
+.sq i{display:block;border-radius:20px;margin-bottom:14px;background:linear-gradient(100deg,var(--carte) 35%,var(--doux) 50%,var(--carte) 65%) 100%/240% 100%;animation:sq 1.4s linear infinite}.sq>div{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}.sq>div i{height:64px;border-radius:16px}@keyframes sq{to{background-position:-40% 0}}
+header.barre .etat i{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--vert);margin-right:5px;vertical-align:1px}header.barre .etat i.non{background:var(--orange)}header.barre .etat i.maj{background:var(--bleu);animation:battre 1s ease-in-out infinite alternate}@keyframes battre{to{opacity:.25}}
+@media(prefers-reduced-motion:reduce){.sq i,header.barre .etat i.maj{animation:none}}
 .avis{background:rgba(245,183,91,.12);border:1px solid rgba(245,183,91,.35);border-radius:14px;padding:12px 14px;font-size:13.5px;line-height:1.45;margin:14px 0}.avis b{color:var(--orange)}
 .dec{border:1px solid var(--bord);border-radius:16px;padding:14px;margin:0 0 10px;background:var(--carte2)}.dec .detail{align-items:center;margin:10px 0}input.montant{width:104px;text-align:right;padding:7px 10px;border:1px solid var(--bord);border-radius:10px;background:var(--fond);outline:none}input.montant:focus{border-color:var(--bleu)}
 .formulaire .deux>div{min-width:0;display:flex;flex-direction:column;justify-content:flex-end}
@@ -249,7 +252,7 @@ body #cboite button{border:1px solid var(--bord);background:var(--doux);color:va
 <body>
 <header class="barre"><h1 id="titre">Biens</h1><div class="etat" id="etat"></div><button id="bReglages" title="Réglages" aria-label="Réglages" hidden>⚙</button></header>
 <nav class="onglets" id="onglets" hidden></nav>
-<main id="contenu"><p class="gris">Chargement…</p></main>
+<main id="contenu"><div class="sq" role="status" aria-label="Chargement"><i style="height:212px"></i><div><i></i><i></i><i></i><i></i></div><i style="height:14px;width:34%"></i><i style="height:190px"></i></div></main>
 <div id="fond"><div id="fenetre"></div></div>
 <div id="toast"></div>
 <script src="courriers.js"></script>
