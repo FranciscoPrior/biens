@@ -7,6 +7,7 @@ export const ECRANS = [
   ["Prévision des 30 prochains jours", "comptes solde argent manque tenir budget", "previsionComptes", ""],
   ["Versez-vous assez ?", "budget versement salaire besoin compte commun suffisant", "versezAssez", ""],
   ["L'épargne tiendra-t-elle ?", "epargne reserve six mois toiture chassis gros paiements tresorerie", "epargneTient", ""],
+  ["À quand le million ?", "patrimoine avenir projection millions objectif rythme achat", "patrimoineAvenir", ""],
   ["Charges des biens", "electricite eau gaz internet assurance precompte fournisseurs decompte regularisation", "seg", "charges"],
   ["Décompte des charges des locataires", "regularisation provision solde annuel", "seg", "charges"],
   ["Le projet tient-il ?", "faisabilite viable cash-flow rentable avenir marge 2029", "seg", "biens"],
