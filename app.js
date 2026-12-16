@@ -562,7 +562,7 @@ function vueBiens() {
     <div class="kpis" style="margin-top:10px">
       ${b.loue ? `<div><small>Loyers attendus</small><strong>${eur(b.loyerAttendu)}</strong></div><div><small>Reçus sur 12 mois</small><strong>${eur(b.recu12)}</strong></div>` : b.loyer_prevu ? `<div><small>Loyer prévu</small><strong>${eur(b.loyer_prevu)}</strong></div>` : ""}
       <div><small>Crédits / mois</small><strong>${eur(b.totalCredits)}</strong></div>
-      ${b.charges ? `<div><small>Charges estimées</small><strong>${eur(b.charges)}</strong></div>` : ""}
+      ${b.charges ? `<div><small>${b.chargesReelles != null ? "Frais réels / mois (12 mois)" : "Charges estimées"}</small><strong>${eur(b.charges)}</strong></div>` : ""}
       ${b.chambres.length || b.loyer_prevu ? `<div><small>Cash-flow / mois</small><strong class="${b.cashflow >= 0 ? "pos" : "neg"}">${eur(b.cashflow)}</strong></div>` : ""}
       ${b.rendementBrut != null ? `<div><small>Rendement brut${b.rendementPrevu ? " prévu" : ""}${b.rendementSurCout ? " (sur le coût)" : ""}</small><strong>${pct(b.rendementBrut)}</strong></div>` : ""}
       <div><small>Valeur</small><strong>${eur(b.valeur)}</strong><small>${h(b.valeurSource)}</small></div>${b.coutTotal ? `<div><small>Coût total (achat, frais, travaux)</small><strong>${eur(b.coutTotal)}</strong></div><div><small>Plus-value</small><strong class="${b.plusValue >= 0 ? "pos" : "neg"}">${eur(b.plusValue)}</strong></div>` : ""}<div><small>Reste dû</small><strong>${eur(b.capital)}</strong></div>
@@ -570,7 +570,7 @@ function vueBiens() {
       ${b.totalTravaux ? `<div><small>Travaux</small><strong>${eur(b.totalTravaux)}</strong></div>` : ""}
     </div>
     ${b.achat && b.achat.note ? `<p class="gris petit">Achat : ${h(b.achat.note)}</p>` : ""}
-    ${b.charges_note ? `<p class="gris petit">${h(b.charges_note)}</p>` : ""}
+    ${b.charges_note && b.chargesReelles == null ? `<p class="gris petit">${h(b.charges_note)}</p>` : ""}
     ${b.chantier ? blocChantier(b.chantier) : ""}
     <h3>Crédits <button class="btn petit" data-a="ajouterCredit" data-x="${i}">+</button></h3>
     <div class="tableau"><table><tr><th>Crédit</th><th class="n">Payé / mois</th><th class="n">Dernier débit</th><th class="n">Reste dû</th><th></th></tr>
