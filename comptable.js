@@ -143,6 +143,25 @@ export function depensesAVenir(cfg, AUJ, jours = 183) {
   return [...vus.values()].sort((x, y) => x.quand.localeCompare(y.quand));
 }
 
+// Ce qu'il restera à rembourser à la fin de chaque année, et les mensualités du mois de décembre.
+// Pendant un différé on ne paie que les intérêts ; ensuite la mensualité pleine, sur tout le montant emprunté.
+export function echeancierCredits(res) {
+  const L = res.biens.flatMap((b) => b.credits || []).filter((c) => c.capital_restant > 0 && (c.sans_interet || (c.taux != null && c.taux !== "")) && (c.mensualite > 0 || c.mensualite_pleine > 0)).map((c) => ({
+    k: c.capital_restant, r: c.sans_interet ? 0 : Math.pow(1 + (+c.taux) / 100, 1 / 12) - 1, m: +c.mensualite || 0, plein: +c.mensualite_pleine || +c.mensualite, differe: c.enDiffere ? c.interets_seuls_jusquau.slice(0, 7) : "", tout: +c.montant_initial || 0 }));
+  if (!L.length) return [];
+  const out = [], total = () => r2(L.reduce((t, x) => t + x.k, 0));
+  let mois = res.AUJ.slice(0, 7), paye = 0;
+  for (let i = 0; i < 480; i++) {
+    if (i) { paye = 0; for (const x of L) { if (!x.k) continue;
+      if (x.differe && mois < x.differe) { paye += x.m; continue; }
+      if (x.differe) { x.k = Math.max(x.k, x.tout); x.differe = ""; }
+      const p = Math.min(x.plein, x.k * (1 + x.r)); x.k = Math.max(0, x.k * (1 + x.r) - p); if (x.k < x.plein * .6) x.k = 0; paye += p; } }
+    if (mois.endsWith("-12")) out.push({ an: +mois.slice(0, 4), reste: total(), mensualites: Math.round(paye) });
+    if (!total()) { if (!mois.endsWith("-12")) out.push({ an: +mois.slice(0, 4), reste: 0, mensualites: 0 }); break; }
+    mois = new Date(Date.UTC(+mois.slice(0, 4), +mois.slice(5), 1)).toISOString().slice(0, 7);
+  }
+  return out;
+}
 export function progression(res) {
   const AUJ = res.AUJ, t = res.total, net = r2(t.valeur - t.capital);
   let gain12 = 0;
