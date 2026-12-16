@@ -9,7 +9,7 @@ import { progression, echeancierCredits } from "./comptable.js";
 import { bloc, retenirBlocs } from "./ui.js";
 import { bascule, colonnes, barres, anneau, escalier, brancherVisuels, COUL_BIENS } from "./visuels.js";
 import { prevision } from "./prevision.js";
-import { budgetComptes } from "./budget.js";
+import { budgetComptes, comptesEnsemble, epargneAVenir } from "./budget.js";
 import { tenueProjet } from "./tenue.js";
 import { indexRecherche, chercher } from "./recherche.js";
 import { TYPES_DOC, typeDoc, preparerFichier, TAILLE_MAX } from "./documents.js";
@@ -1076,7 +1076,7 @@ const ACTIONS = {
       <div class="ligne petit gris"><span>${jourMois(R.AUJ)}</span><span>${c.besoin ? "sans autre rentrée" : "solde prévu"}</span><span>${jourMois(c.fin)}</span></div>
       ${bloc("prev-" + c.compte, "Ce qui est prévu", pluriel(c.lignes.length, "mouvement"), `<div class="prevu">${c.lignes.map((x) => `<div><time>${jourMois(x.date)}</time><span>${h(x.nom)}${x.detail ? `<small>${h(x.detail)}</small>` : ""}</span><b class="${x.incertain ? "gris" : x.montant > 0 ? "pos" : ""}">${x.incertain ? "(" + eur(x.espere) + ")" : (x.montant > 0 ? "+" : "−") + " " + eur(Math.abs(x.montant))}<small>${x.incertain ? "" : "solde " + eur(Math.round(x.apres))}</small></b></div>`).join("")}</div>`, { simple: true })}</div>`).join("")}
     ${P.length ? bloc("prev-versements", "Vos versements du mois", eur((S.cfg.versements_mensuels || []).reduce((t, x) => t + (+x.montant || 0), 0)), `<div class="menu-l sans">${(S.cfg.versements_mensuels || []).map((x) => `<button data-f="modifierVersement" data-x="${h(x.id)}"><b>${h(x.nom)}<small>vers le ${x.jour} du mois, compte …${h(x.compte)}</small></b><strong>${eur(x.montant)}</strong></button>`).join("")}</div><div class="boutons"><button class="btn petit" data-f="modifierVersement">+ Versement</button></div>`, { simple: true }) : ""}
-    ${P.length ? `<div class="menu-l"><button data-f="versezAssez"><b>Versez-vous assez ?<small>vos versements comparés aux besoins des comptes</small></b></button></div>` : ""}
+    ${P.length ? `<div class="menu-l"><button data-f="versezAssez"><b>Versez-vous assez ?<small>vos versements comparés aux besoins des comptes</small></b></button><button data-f="epargneTient"><b>L'épargne tiendra-t-elle ?<small>les six prochains mois, gros paiements compris</small></b></button></div>` : ""}
     ${bloc("prev-methode", "Comment c'est prévu", "", `<p class="gris petit">Un paiement est prévu s'il est déjà passé trois mois de suite environ au même montant. Vos versements du mois sont comptés au montant indiqué plus haut. Les autres virements, les factures payées à la main et les achats par carte ne le sont pas. Un loyer en retard est affiché entre parenthèses, sans être compté. Contrôlé sur cinq mois passés, hors versements : 71 mouvements sur 83 sont bien arrivés comme prévu.</p>`, { simple: true })}
     <div class="actions"><button class="btn" onclick="fermer()">Fermer</button></div>`);
     $("#fenetre").querySelectorAll("[data-f]").forEach((b) => (b.onclick = () => ACTIONS[b.dataset.f](b.dataset.x)));
@@ -1098,10 +1098,7 @@ const ACTIONS = {
         ${colonnes(c.mois.map((x) => ({ lettre: LETTRE(x.mois), v: Math.max(0, x.besoins - x.recettes), texte: `${nomMois(x.mois)} : ${eur(arr(x.besoins - x.recettes))} à mettre, ${eur(arr(x.mis))} mis` })), { titre: n > 3 ? "Par mois" : "", legende: "touche un mois" })}</div>`; };
     // L'argent passe d'un compte à l'autre (virement fixe, surplus des loyers) : c'est le total qui dit si vous versez assez
     const ensemble = (() => {
-      if (C.length < 2) return "";
-      let besoin = 0, retard = 0; const prevu = C.reduce((t, c) => t + c.prevu, 0);
-      for (const c of C) { const p = P.find((x) => x.compte === c.compte), l = p?.lignes.filter((x) => x.genre === "loyer") || []; besoin += l.length ? -p.sorties - p.entrees : c.aMettre; retard += l.reduce((t, x) => t + (x.incertain ? x.espere : 0), 0); }
-      if (!prevu) return "";
+      const { prevu, besoin, retard } = comptesEnsemble(R, S.base.soldes || [], n); if (C.length < 2 || !prevu) return "";
       const fut = tenueProjet(R)?.futurs || [], cas = [["Aujourd'hui", besoin]]; if (retard) cas.push(["Si tous les loyers sont payés", besoin - retard]); if (fut.length) cas.push([`Avec ${fut.map((x) => x.nom).join(" et ")} loué en plus`, besoin - retard - fut.reduce((t, x) => t + x.loyer - x.frais, 0)]);
       return `<div class="dec"><b>Les deux comptes ensemble</b><div class="gris petit">vos ${eur(prevu)} prévus, moins ce qu'il faut mettre</div>${bascule(cas.map(([nom, b]) => ({ nom, v: prevu - b, texte: signe(arr(prevu - b)) })))}<p class="gris petit" style="margin:6px 0 0">Par mois. Le virement de BNP vers ING est compté une fois dans chaque sens. Impôt sur les biens loués non compris.</p></div>`; })();
     fenetre(`<h2>Versez-vous assez ?</h2><div class="segments">${[3, 6, 12].map((x) => `<button class="${x === n ? "actif" : ""}" data-f="versezAssez" data-x="${x}">${x} mois</button>`).join("")}</div>
@@ -1109,6 +1106,19 @@ const ACTIONS = {
     <p class="gris petit">Moyennes des mois complets. Les mouvements de 4 000 € et plus ne sont pas comptés.</p>
     <div class="actions"><button class="btn" onclick="fermer()">Fermer</button></div>`);
     brancherVisuels($("#fenetre")); $("#fenetre").querySelectorAll("[data-f]").forEach((b) => (b.onclick = () => ACTIONS[b.dataset.f](b.dataset.x)));
+  },
+  // Les six prochains mois : ce qui manque chaque mois et les gros paiements, pris sur l'épargne
+  epargneTient: (d) => {
+    d = +d || 0; const E = epargneAVenir(S.res, S.base.soldes || [], { decalage: d }), arr = (x) => Math.round(x / 10) * 10; if (!E) return toast("Pas encore assez de données.");
+    const nom = E.futurs.map((x) => x.nom).join(" et "), b = E.bas, court = (q) => h(q.split(",")[0].replace(/^./, (x) => x.toUpperCase()));
+    fenetre(`<h2>L'épargne tiendra-t-elle ?</h2>
+    ${nom ? `<p class="gris petit" style="margin:0 0 6px">${h(nom)} loué :</p><div class="segments">${[["0", "Comme prévu"], ["1", "+1 mois"], ["3", "+3 mois"]].map(([v, l]) => `<button class="${+v === d ? "actif" : ""}" data-f="epargneTient" data-x="${v}">${l}</button>`).join("")}</div>` : ""}
+    <div class="dec"><div class="gris petit">Au plus bas, en ${nomMois(b.mois)}</div><div class="gros moyen ${b.solde < 0 ? "neg" : ""}">${eur(arr(b.solde))}</div><div class="gris petit">sur ${eur(arr(E.epargne))} d'épargne aujourd'hui</div>
+      ${colonnes(E.lignes.map((x) => ({ lettre: LETTRE(x.mois), v: Math.max(0, x.solde), texte: `fin ${nomMois(x.mois)} : ${eur(arr(x.solde))}` })), { titre: "Épargne à la fin du mois", choisi: E.lignes.indexOf(b) })}</div>
+    <div class="menu-l sans">${E.lignes.map((x) => { const g = x.gros.reduce((t, y) => t + y.montant, 0); return `<div class="fixe"><b>${nomMois(x.mois)}<small>${x.courant < 0 ? "il manque" : "il reste"} ${eur(arr(Math.abs(x.courant)))} pour le mois${x.gros.map((y) => `<br>${court(y.quoi)} : ${eur(Math.round(y.montant))}`).join("")}</small></b><strong class="${x.courant - g < 0 ? "neg" : "pos"}">${signe(arr(x.courant - g))}</strong></div>`; }).join("")}</div>
+    <p class="gris petit">Estimation prudente, avec vos versements prévus. Non comptés : le crédit travaux encore disponible, les autres achats pour finir le chantier et l'impôt à venir.</p>
+    <div class="actions"><button class="btn" onclick="fermer()">Fermer</button></div>`);
+    brancherVisuels($("#fenetre")); $("#fenetre").querySelectorAll("[data-f]").forEach((x) => (x.onclick = () => ACTIONS[x.dataset.f](x.dataset.x)));
   },
   modifierVersement: (id) => {
     const x = (S.cfg.versements_mensuels || []).find((y) => y.id === id) || { compte: "", jour: 29 }, comptes = (S.base.soldes || []).filter((s) => s.type !== "ESTIME");
