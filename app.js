@@ -325,33 +325,34 @@ function courbePatrimoine(net) {
 }
 function agenda(R) {
   const fin = ajoutJours(R.AUJ, 30), L = [];
-  for (const e of S.cfg.evenements || []) if (e.rappel && !e.fait && e.rappel <= fin) L.push({ d: e.rappel, t: e.texte, k: e.type || "Rappel", x: e.locataire });
+  for (const e of S.cfg.evenements || []) if (e.rappel && !e.fait && e.rappel <= fin) L.push({ d: e.rappel, t: e.texte, k: e.type || "Rappel", x: e.locataire, ev: e.id });
   for (const b of R.baux) { const bl = b.bail; if (b.termine || !bl) continue;
     if (bl.fin && bl.fin >= R.AUJ && bl.fin <= ajoutJours(R.AUJ, 120)) L.push({ d: bl.fin, t: "Fin du bail", k: "Bail", x: b.nom });
     const enProc = R.alertes.some((a) => a.cle.startsWith("proc:" + b.nom + ":")); // déjà dans « À faire », avec sa procédure
     for (const ec of bl.echeances || []) if (!ec.fait && !(enProc && ec.date <= ajoutJours(R.AUJ, 1)) && ec.date <= fin && (ec.date >= R.AUJ || (ec.date >= ajoutJours(R.AUJ, -60) && !(S.cfg.procedures || []).some((p) => p.locataire === b.nom)))) L.push({ d: ec.date, t: ec.libelle, k: "Échéance", x: b.nom }); }
   for (const p of (S.cfg.procedures || []).filter((x) => x.statut !== "terminée")) for (const e of p.etapes || []) if (/^\d{4}-\d{2}-\d{2}/.test(e.quand || "") && e.quand >= R.AUJ && e.quand <= fin) L.push({ d: e.quand.slice(0, 10), t: e.libelle, k: p.type || "Procédure", x: p.locataire });
-  const attente = (S.cfg.suivis || []).filter((x) => x.statut !== "clos");
+  const attente = (S.cfg.suivis || []).map((x, i) => ({ ...x, i })).filter((x) => x.statut === "attente");
   const motsCles = (t) => sansAccent(String(t || "")).toLowerCase().match(/assurance|attestation|incendie|peb|conformite|contrat/g) || [];
   for (const e of S.base?.archiviste?.echeances || []) { if (e.fin > fin) continue;
     const mc = motsCles(e.quoi), sv = attente.find((x) => motsCles(x.objet).some((m) => mc.includes(m)) && (!e.bien || sansAccent(String(x.a + " " + x.objet)).toLowerCase().includes(sansAccent(e.bien.split(" ").pop()).toLowerCase()) || /syndic/i.test(x.a)));
     if (sv) continue; // déjà suivi : la relance apparaît plus bas
     L.push({ d: e.fin, t: e.quoi, k: "Assurance / contrat", x: e.bien || "" }); }
-  for (const x of (S.cfg.suivis || []).filter((x) => x.statut !== "clos" && x.relance && x.relance <= fin)) L.push({ d: x.relance, t: "Relance : " + x.objet, k: "Courrier", x: x.a || "" });
+  for (const x of attente.filter((x) => x.relance && x.relance <= fin)) L.push({ d: x.relance, t: "Relance : " + x.objet, k: "Courrier", x: x.a || "", sv: x.i });
   const jour1 = ajoutMois(R.AUJ.slice(0, 7) + "-01", 1) + "-01"; if (jour1 <= fin) { const dout = R.baux.filter((b) => !b.termine && b.totalDu > 0).reduce((x, b) => x + (+b.loyerActuel || 0), 0); L.push({ d: jour1, t: "Loyers attendus (" + eur(R.total.attendu) + (dout ? ", dont " + eur(dout) + " incertains : locataire en retard" : "") + ")", k: "Loyers" }); }
   const deja = R.alertes.map((a) => sansAccent(a.texte)); for (let i = L.length - 1; i >= 0; i--) if (deja.some((t) => t.includes(sansAccent(L[i].t).slice(0, 60)))) L.splice(i, 1);
   for (const a of L) { a.t = String(a.t || "").replace(/^Décidé le [^:]+:\s*/i, ""); a.t = a.t.charAt(0).toUpperCase() + a.t.slice(1); }
   L.sort((a, b) => a.d.localeCompare(b.d));
   // même jour, même personne : une seule carte avec la liste des choses à faire
   const G = [];
-  for (const a of L) { const g = a.x && G.find((y) => y.d === a.d && y.x === a.x); if (g) { if (!g.ts.includes(a.t)) g.ts.push(a.t); if (!g.k.includes(a.k)) g.k += " · " + a.k; } else G.push({ ...a, ts: [a.t] }); }
+  for (const a of L) { const g = a.x && G.find((y) => y.d === a.d && y.x === a.x); if (g) { if (!g.ts.includes(a.t)) g.ts.push(a.t); if (!g.k.includes(a.k)) g.k += " · " + a.k; g.L.push(a); } else G.push({ ...a, ts: [a.t], L: [a] }); }
   L.length = 0; L.push(...G);
   if (!L.length) return "";
+  S.agenda = L;
   const J = ["dim", "lun", "mar", "mer", "jeu", "ven", "sam"];
   const carte = (a) => { const dt = new Date(a.d + "T12:00:00"), n = joursEntre(R.AUJ, a.d);
-    return `<div class="ag${a.d < R.AUJ ? " passe" : ""}"><div class="ag-date"><small>${J[dt.getDay()]}</small><b>${dt.getDate()}</b><small>${["janv", "févr", "mars", "avr", "mai", "juin", "juil", "août", "sept", "oct", "nov", "déc"][+a.d.slice(5, 7) - 1]}</small></div>
-    <div class="ag-corps"><div class="petit gris">${h(a.k)}${a.x ? " · " + h(a.x) : ""} · ${a.d < R.AUJ ? "en retard" : n === 0 ? "aujourd'hui" : n === 1 ? "demain" : "dans " + n + " j"}</div><div class="ag-t${a.ts.length > 1 ? " multi" : ""}">${a.ts.length > 1 ? `<ul style="margin:2px 0 0;padding:0;list-style:none">${a.ts.map((t) => `<li>• ${h(t)}</li>`).join("")}</ul>` : h(a.t)}</div></div></div>`; };
-  return `<h2>Agenda · 30 jours</h2><div class="agenda">${L.slice(0, 3).map(carte).join("")}</div>${L.length > 3 ? bloc("agenda-suite", `Voir les ${L.length - 3} suivants`, "", `<div class="agenda">${L.slice(3, 12).map(carte).join("")}</div>`, { simple: true }) : ""}`;
+    return `<div class="ag cliquable${a.d < R.AUJ ? " passe" : ""}" role="button" tabindex="0" data-a="voirAgenda" data-x="${L.indexOf(a)}"><div class="ag-date"><small>${J[dt.getDay()]}</small><b>${dt.getDate()}</b><small>${["janv", "févr", "mars", "avr", "mai", "juin", "juil", "août", "sept", "oct", "nov", "déc"][+a.d.slice(5, 7) - 1]}</small></div>
+    <div class="ag-corps"><div class="petit gris">${h(a.k)}${a.x ? " · " + h(a.x) : ""} · ${a.d < R.AUJ ? "en retard" : n === 0 ? "aujourd'hui" : n === 1 ? "demain" : "dans " + n + " jours"}</div><div class="ag-t${a.ts.length > 1 ? " multi" : ""}">${a.ts.length > 1 ? `<ul style="margin:2px 0 0;padding:0;list-style:none">${a.ts.map((t) => `<li>• ${h(t)}</li>`).join("")}</ul>` : h(a.t)}</div></div></div>`; };
+  return `<h2>Agenda · 30 jours</h2><div class="agenda">${L.slice(0, 3).map(carte).join("")}</div>${L.length > 3 ? bloc("agenda-suite", `Voir les ${L.length - 3} suivants`, "", `<div class="agenda">${L.slice(3).map(carte).join("")}</div>`, { simple: true }) : ""}`;
 }
 function salutation() {
   const hr = new Date().getHours(), prenom = String(S.cfg.bailleur?.noms || "").trim().split(/[\s,&]+/)[0] || "";
@@ -1033,6 +1034,15 @@ const ACTIONS = {
     $("#opR").onclick = () => (typeof q === "string" ? ACTIONS.chercherPartout(q) : fermer());
     if ($("#opF")) $("#opF").onclick = () => formulaireFacture({ bien: S.filtreCharges, date: o.date, montant: -o.montant, libelle: o.contrepartie, note: "depuis la banque", op: o.id });
   },
+  // Un jour de l'agenda en entier, avec ce qu'on peut en faire
+  voirAgenda: (i) => {
+    const g = S.agenda?.[+i]; if (!g) return; const jour = new Date(g.d + "T12:00:00").toLocaleDateString("fr-BE", { weekday: "long", day: "numeric", month: "long" }), loc = S.res.baux.some((b) => b.nom === g.x), n = joursEntre(S.res.AUJ, g.d);
+    fenetre(`<h2>${h(jour.charAt(0).toUpperCase() + jour.slice(1))}</h2><p class="gris petit" style="margin:-4px 0 4px">${[g.x, n < 0 ? "en retard" : n === 0 ? "aujourd'hui" : n === 1 ? "demain" : "dans " + n + " jours"].filter(Boolean).map(h).join(" · ")}</p>
+    ${g.L.map((a) => `<div class="quoi"><small>${h(a.k)}</small><p>${h(a.t)}</p>${a.ev ? `<div class="boutons"><button class="btn petit" data-f="faitEvenement" data-x="${h(a.ev)}">C'est fait</button><button class="btn petit" data-f="reporterEvenement" data-x="${h(a.ev)}">+ 1 semaine</button><button class="btn petit" data-f="modifierEvenement" data-x="${h(a.ev)}" data-garde="1">Modifier</button></div>` : a.sv != null ? `<div class="boutons"><button class="btn petit" data-f="suiviRecu" data-x="${a.sv}">Réponse reçue</button><button class="btn petit" data-f="suiviRelance" data-x="${a.sv}">Relancé</button></div>` : ""}</div>`).join("")}
+    <div class="actions"><button class="btn" onclick="fermer()">Fermer</button>${loc ? `<button class="btn principal" data-f="voirLoc" data-x="${h(g.x)}">Voir sa fiche</button>` : g.k === "Loyers" ? `<button class="btn principal" data-f="seg" data-x="locataires">Voir les locataires</button>` : ""}</div>`);
+    $("#fenetre").querySelectorAll("[data-f]").forEach((b) => (b.onclick = () => { if (!b.dataset.garde) fermer(); ACTIONS[b.dataset.f](b.dataset.x, b); }));
+  },
+  reporterEvenement: (id) => { const e = S.cfg.evenements.find((x) => x.id === id), base = e.rappel > S.res.AUJ ? e.rappel : S.res.AUJ, rappel = ajoutJours(base, 7); modifier([{ action: "remplacer", chemin: ["evenements"], valeur: { ...e, rappel } }], "Reporté au " + dateFr(rappel), [{ action: "remplacer", chemin: ["evenements"], valeur: { ...e } }]); },
   previsionComptes: () => {
     const R = S.res, P = prevoir(R), tot = P.reduce((t, c) => t + c.besoin, 0), n = P[0] ? joursEntre(R.AUJ, P[0].fin) : 30;
     fenetre(`<h2>Les 30 prochains jours</h2>
