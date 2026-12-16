@@ -14,7 +14,8 @@ export function tenueProjet(R) {
   const ref = loues.filter((b) => +b.revenu_cadastral > 0 && pre(b) > 0), taux = ref.length ? som(ref, pre) / som(ref, (b) => +b.revenu_cadastral) : 0;
   // Hausse déjà annoncée par un fournisseur (cfg.frais_prevus), régularisations passées comprises dans la comparaison
   const hausse = som((R.cfg.frais_prevus || []).filter((x) => loues.some((b) => b.id === x.bien && b.chargesReelles != null) && x.annuel > 0 && (!x.jusquau || x.jusquau >= R.AUJ)), (x) => Math.max(0, x.annuel - som(R.factures.filter((f) => f.bien === x.bien && (f.poste === x.poste || f.poste.startsWith(x.poste + " –")) && f.date > ajoutJours(R.AUJ, -365)), (f) => f.montant)));
-  const frais = r2(som(L, (b) => b.charges) + hausse / 12 + som(prep, (b) => pre(b) ? 0 : taux * (+b.revenu_cadastral || 0) / 12)), impot = r2(impotsBiens(R, +R.AUJ.slice(0, 4) + 1).bas / 12);
+  const assur = som(prep, (b) => { const F = R.factures.filter((f) => f.bien === b.id && /assurance/i.test(f.poste) && f.date > ajoutJours(R.AUJ, -95)); return som(F, (f) => f.montant) / 3; });
+  const frais = r2(som(L, (b) => b.charges) + assur + hausse / 12 + som(prep, (b) => pre(b) ? 0 : taux * (+b.revenu_cadastral || 0) / 12)), impot = r2(impotsBiens(R, +R.AUJ.slice(0, 4) + 1).bas / 12);
   const credits = som(L, (b) => b.totalCredits), differes = L.flatMap((b) => b.credits).filter((c) => c.enDiffere && c.mensualite_pleine > (c.mensualite || 0));
   const pleins = credits + som(differes, (c) => c.mensualite_pleine - (c.mensualite || 0)), finDiff = differes.map((c) => c.interets_seuls_jusquau).sort().pop();
   const retard = r2(som(enPlace.filter((b) => b.totalDu > (b.loyerActuel || 0)), (b) => b.loyerActuel)), actuel = som(loues, (b) => b.loyerAttendu);
