@@ -7,6 +7,7 @@ import { DepotGitHub, DepotLocal } from "./stockage.js";
 import { vueBureau, actionsBureau } from "./bureau.js";
 import { progression } from "./comptable.js";
 import { bloc, retenirBlocs } from "./ui.js";
+import { TYPES_DOC, typeDoc, preparerFichier, TAILLE_MAX } from "./documents.js";
 import { vueSociete, annonceTexte, PHOTOS, chambresARelouer, annonceChambre } from "./societe.js";
 
 const $ = (s) => document.querySelector(s);
@@ -166,6 +167,7 @@ function formulaire(titre, champs, surValider, extra = {}) {
     if (c.type === "select") input = `<select id="f_${c.id}">${c.options.map((o) => { const [val, lib] = Array.isArray(o) ? o : [o, o]; return `<option value="${h(val)}"${String(val) === String(v) ? " selected" : ""}>${h(lib)}</option>`; }).join("")}</select>`;
     else if (c.type === "textarea") input = `<textarea id="f_${c.id}" rows="3">${h(v)}</textarea>`;
     else if (c.type === "case") return `<div class="case"><input type="checkbox" id="f_${c.id}"${v ? " checked" : ""}><label for="f_${c.id}" style="margin:0">${h(c.label)}</label></div>`;
+    else if (c.type === "fichiers") input = `<input id="f_${c.id}" type="file" multiple accept="image/*,application/pdf">`;
     else input = `<input id="f_${c.id}" type="${c.type || "text"}" ${c.type === "number" ? 'step="0.01" inputmode="decimal"' : ""} value="${h(v)}">`;
     return `<label for="f_${c.id}">${h(c.label)}${c.requis ? " *" : ""}</label>${input}${c.aide ? `<div class="gris petit">${h(c.aide)}</div>` : ""}`;
   };
@@ -351,11 +353,35 @@ function ouAlerte(a) {
   if (k === "expertise") return "biens|";
   return "";
 }
+// ---------- Documents et photos envoyés depuis le téléphone ----------
+const listeDocs = (filtre = () => true) => { const L = (S.cfg.documents || []).filter(filtre); return L.filter((d) => d.statut === "rangé" || !L.some((x) => x !== d && x.id === d.id && x.statut === "rangé")).sort((a, b) => (b.envoye || b.date || "").localeCompare(a.envoye || a.date || "")); };
+const ligneDoc = (d) => `<div class="ligne" style="padding:9px 0;border-top:1px solid var(--bord)"><div><b>${h(typeDoc(d.type).nom)}</b>${d.locataire ? " · " + h(d.locataire) : d.bien ? " · " + h(S.cfg.biens.find((b) => b.id === d.bien)?.nom || "") : ""}${d.note ? `<div class="petit">${h(d.note)}</div>` : ""}<div class="gris petit">${dateFr(d.date)}${d.statut === "rangé" ? " · rangé dans " + h(String(d.dossier || "").split(/[\\\\/]/).pop()) : ""}</div></div><span class="badge ${d.statut === "rangé" ? "vert" : d.statut === "échec" ? "rouge" : "orange"}">${d.statut === "rangé" ? "rangé" : d.statut === "échec" ? "à refaire" : "envoyé"}</span></div>`;
+function blocDocuments(nom) {
+  const L = listeDocs((d) => !nom || d.locataire === nom);
+  return bloc("documents", nom ? "Photos et documents" : "Documents envoyés du téléphone", L.length ? pluriel(L.length, "envoi") : "aucun", `${L.length ? L.slice(0, 12).map(ligneDoc).join("") : `<p class="gris">Prends en photo un bail, un état des lieux, une facture… Paul le range dans le bon dossier sur le PC.</p>`}<div class="boutons"><button class="btn petit" data-a="ajouterDocument" data-x="${h(nom || "")}">+ Photo ou document</button></div>`);
+}
+// ---------- Notifications ----------
+const notifsPossibles = () => "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+const CLE_NOTIF = "biens.notifs"; // identifiant de cet appareil dans la liste des appareils prévenus
+const notifsActives = () => { const id = localStorage.getItem(CLE_NOTIF); return !!id && Notification.permission === "granted" && (S.cfg.appareils || []).some((a) => a.id === id); };
+function carteNotifs() {
+  if (!notifsPossibles() || !S.base.push || notifsActives() || Notification.permission === "denied" || localStorage.getItem(CLE_NOTIF) === "non") return "";
+  return `<div class="carte" style="margin-top:12px"><div class="ligne"><div><b>Être prévenu sur ce téléphone</b><div class="gris petit">Loyer en retard, échéance, étape urgente. Jamais la nuit.</div></div></div><div class="boutons"><button class="btn principal" data-a="activerNotifs">Activer</button><button class="btn" data-a="pasDeNotifs">Plus tard</button></div></div>`;
+}
+function reglageNotifs() {
+  const corps = !notifsPossibles() ? `<p class="gris">Ce navigateur ne permet pas les notifications. Sur iPhone : ajoute d'abord l'appli à l'écran d'accueil (Partager → Sur l'écran d'accueil), puis ouvre-la depuis son icône.</p>`
+    : notifsActives() ? `<p>Activées sur cet appareil. Le PC t'envoie les nouvelles alertes entre 7 h et 22 h, quand il est allumé.</p><div class="boutons"><button class="btn" data-a="couperNotifs">Arrêter sur cet appareil</button></div>`
+    : Notification.permission === "denied" ? `<p class="gris">Bloquées par le téléphone. À réautoriser dans les réglages du téléphone, à l'appli ou au navigateur « Biens ».</p>`
+    : `<p class="gris">Loyer en retard, échéance, étape urgente : le PC te prévient entre 7 h et 22 h.</p><div class="boutons"><button class="btn principal" data-a="activerNotifs">Activer sur cet appareil</button></div>`;
+  return `<div class="carte"><h3 style="margin-top:0">Notifications</h3>${corps}</div>`;
+}
 function vueAccueil() {
   const R = S.res, t = R.total;
   return `${S.horsLigne ? `<div class="carte" style="border-color:var(--orange);color:var(--orange)">Pas de connexion : tu vois la dernière copie enregistrée sur ce GSM.</div>` : ""}
   <h2 style="margin-top:8px">À faire${R.alertes.length ? ` · ${alertesGroupees(R.alertes).length}` : ""}</h2>
   ${R.alertes.length ? (() => { const rang = { rouge: 0, orange: 1 }; const L = alertesGroupees(R.alertes).map((a, i) => [a, i]).sort((x, y) => ((rang[x[0].niveau] ?? 2) - (rang[y[0].niveau] ?? 2)) || x[1] - y[1]).map((x) => x[0]); const li = (a) => { const ou = ouAlerte(a), id = a.cle.startsWith("rappel:") ? a.cle.slice(7) : ""; return `<li tabindex="0" class="${a.niveau}" ${ou ? `data-a="voirAlerte" data-x="${h(ou)}"` : ""}>${texteAlerte(a.texte)}${id ? ` <button class="btn petit" data-a="faitEvenement" data-x="${h(id)}" style="margin-top:6px">Fait</button>` : ""}</li>`; }; return `<div class="alertes" style="padding:0"><ul class="alertes" style="border:0;border-radius:0">${L.slice(0, 3).map(li).join("")}</ul>${L.length > 3 ? `<details class="plus"><summary>${L.length === 4 ? "Voir la dernière" : `Voir les ${L.length - 3} autres`}</summary><ul class="alertes">${L.slice(3).map(li).join("")}</ul></details>` : ""}</div>`; })() : `<div class="ok">Rien à signaler : loyers à jour, aucune échéance proche.</div>`}
+  <div class="boutons" style="margin-top:10px"><button class="btn" data-a="ajouterDocument">+ Photo ou document</button></div>
+  ${carteNotifs()}
   ${agenda(R)}
   ${heroAccueil(R, t)}
   <p class="gris petit pied">Données préparées par le PC le ${dateFr(S.base.genere.slice(0, 10))} · dernière opération bancaire : ${dateFr(R.derniereOperation)}.
@@ -428,6 +454,7 @@ function vueFiche() {
     <button class="btn" data-a="courrier" data-x="quittance">Quittance</button><button class="btn" data-a="courrier" data-x="decompte">Décompte de charges</button><button class="btn" data-a="courrier" data-x="documents">Demande de documents</button>${bl.fin && bl.renouveler !== false ? `<button class="btn" data-a="courrier" data-x="renouvellement">Renouvellement</button>` : ""}${S.cfg.alertes?.indexer_locataires_en_place ? `<button class="btn" data-a="courrier" data-x="indexation">Indexation</button>` : ""}</div>
     ${b.relocation && b.relocation.gain > 0 ? `<p class="gris petit" style="margin-top:8px">Pas d'indexation pendant ce bail. Pour le prochain locataire de cette chambre : <b>${eur(b.relocation.loyer)}</b> hors charges (${eur(b.relocation.base)} remis à l'indice de ${nomMois(b.relocation.dernier)}).</p>` : ""}
     ${S.cfg.alertes?.indexer_locataires_en_place && b.indexation && b.indexation.loyer && !b.indexation.dejaFait && b.indexation.gain > 0 ? `<p class="gris petit" style="margin-top:8px">Indexation possible depuis l'anniversaire du ${dateFr(b.indexation.anniv)} : ${eur(b.indexation.base)} → <b>${eur(b.indexation.loyer)}</b> (+${eur(b.indexation.gain)}/mois). Une fois la lettre envoyée : <button class="btn petit" data-a="appliquerIndexation">Indexation envoyée</button></p>` : ""}`) : ""}
+  ${blocDocuments(b.nom)}
   ${b.mois.length ? bloc("loyers", "Loyers mois par mois", b.impayes.length ? `<span class="neg">${pluriel(b.impayes.length, "impayé")}</span>` : `<span class="pos">tout payé</span>`, `${grilleMois(b, 24)}
     ${b.impayes.length ? `<p class="neg">Impayé : ${b.impayes.map((m) => `${nomMois(m.mois)} (${eur(m.du - m.recu)})`).join(", ")}</p>` : ""}
     ${b.avance > 0 ? `<p class="gris">Payé d'avance : ${eur(b.avance)}</p>` : ""}`) : ""}
@@ -645,7 +672,8 @@ function ligneEvenement(e, avecNom = true) {
 function vueSuivi() {
   const ev = [...S.cfg.evenements].sort((a, b) => b.date.localeCompare(a.date));
   const rappels = ev.filter((e) => e.rappel && !e.fait).sort((a, b) => a.rappel.localeCompare(b.rappel));
-  return `<div class="ligne"><h2 style="margin-top:4px">Rappels à venir</h2><button class="btn principal petit" data-a="ajouterEvenement">+ Noter</button></div>
+  return `<div class="carte groupe">${blocDocuments("")}</div>
+  <div class="ligne"><h2 style="margin-top:14px">Rappels à venir</h2><button class="btn principal petit" data-a="ajouterEvenement">+ Noter</button></div>
   <div class="carte">${rappels.length ? `<div class="tl">${rappels.slice(0, 5).map((e) => ligneEvenement(e)).join("")}</div>${rappels.length > 5 ? bloc("rappels-suite", rappels.length === 6 ? "Voir le dernier" : `Voir les ${rappels.length - 5} suivants`, "", `<div class="tl">${rappels.slice(5).map((e) => ligneEvenement(e)).join("")}</div>`, { simple: true }) : ""}` : `<p class="gris">Aucun rappel. Note un appel, une visite ou une chose à faire, avec une date de rappel : elle apparaîtra dans « À faire » et dans l'e-mail du matin.</p>`}</div>
   ${(() => { const p = ev.filter((e) => !e.rappel || e.fait); return `<div class="carte groupe">${bloc("historique", "Historique", pluriel(p.length, "note"), p.length ? `<div class="tl">${p.slice(0, 150).map((e) => ligneEvenement(e)).join("")}</div>` : `<p class="gris">Rien de noté pour l'instant.</p>`)}</div>`; })()}`;
 }
@@ -659,6 +687,7 @@ function vueReglages() {
   <div class="carte"><h3 style="margin-top:0">Alertes</h3>
     <dl><dt>E-mail</dt><dd>${h(a.email)}</dd><dt>Loyer en retard après le</dt><dd>${a.jour_limite_loyer} du mois</dd><dt>Fin de bail signalée</dt><dd>${a.jours_avant_fin_bail} jours avant</dd><dt>Échéances / rappels</dt><dd>${a.jours_avant_echeance} jours avant</dd></dl>
     <button class="btn" data-a="modifierAlertes">Modifier</button></div>
+  ${reglageNotifs()}
   <div class="carte"><h3 style="margin-top:0">Cet appareil</h3>
     <p class="gris">Données chiffrées, ouvertes avec ton code. ${localStorage.getItem(CLE.code) ? "Le code est retenu sur cet appareil." : "Le code est demandé à chaque ouverture."}</p>
     <div class="boutons"><button class="btn" data-a="recharger">Actualiser</button><button class="btn" data-a="oublierCode">Ne plus retenir le code</button><button class="btn danger" data-a="oublierAppareil">Déconnecter cet appareil</button></div></div>
@@ -1034,6 +1063,50 @@ ACTIONS.reglerLocation = (id) => {
     { id: "surface", label: "Surface habitable (m²)", type: "number", valeur: L.surface },
   ], (v) => modifier(Object.entries(v).map(([k, val]) => ({ action: "definir", chemin: ["biens", i, "location", k], valeur: val === "" ? null : val })), "Réglages de location"));
 };
+ACTIONS.ajouterDocument = (nom) => {
+  const loc = S.res.baux.filter((b) => !b.bail.archive).map((b) => b.nom), n0 = loc.includes(nom) ? nom : "";
+  const qui = [["", "Choisir…"], ...loc.map((n) => ["l:" + n, n]), ...S.cfg.biens.map((b) => ["b:" + b.id, b.nom])];
+  formulaire("Photo ou document", [
+    { id: "fichiers", label: "Photos ou PDF", type: "fichiers", requis: true, aide: "Plusieurs photos à la fois = un seul document, une page par photo." },
+    { id: "type", label: "C'est quoi ?", type: "select", options: [["", "Choisir…"], ...TYPES_DOC.map((t) => [t.id, t.nom])], requis: true },
+    { id: "qui", label: "Pour qui, ou pour quel bien ?", type: "select", options: qui, valeur: n0 ? "l:" + n0 : "", requis: true },
+    { id: "date", label: "Date du document", type: "date", valeur: aujourdhui(), requis: true },
+    { id: "note", label: "Précision (facultatif)" },
+  ], (v) => { envoyerDocument(v, [...$("#f_fichiers").files]); return false; }, { valider: "Envoyer" });
+};
+async function envoyerDocument(v, fichiers) {
+  const t = typeDoc(v.type), locataire = v.qui.startsWith("l:") ? v.qui.slice(2) : null, bien = v.qui.startsWith("b:") ? v.qui.slice(2) : null;
+  if (t.qui === "locataire" && !locataire) return toast("Choisis le locataire concerné");
+  const b = $('#fForm [type="submit"]'); if (b.disabled) return;
+  b.disabled = true; b.textContent = "Envoi…";
+  try {
+    const pages = []; let taille = 0;
+    for (const f of fichiers) { const p = await preparerFichier(f); taille += p.taille; if (taille > TAILLE_MAX) throw new Error("trop lourd, envoie-le en plusieurs fois"); pages.push({ type: p.type, donnees: p.donnees }); }
+    const doc = { id: nouvelId(), type: t.id, locataire, bien, date: v.date, note: v.note, envoye: new Date().toISOString() };
+    await S.depot.ecrire(`documents/${doc.envoye.replace(/[:.]/g, "-")}-${doc.id}.enc`, await chiffrer({ ...doc, pages }, S.code), "document");
+    fermer();
+    await modifier([{ action: "ajouter", chemin: ["documents"], valeur: { ...doc, pages: pages.length, statut: "envoyé" } }], `Document envoyé : ${t.nom}`);
+    toast("Envoyé ✓ Paul le range dans les 30 minutes si le PC est allumé");
+  } catch (e) { b.disabled = false; b.textContent = "Envoyer"; toast(/fetch|network|GitHub/i.test(e.message) ? "Pas envoyé : vérifie ta connexion et réessaie" : "Pas envoyé : " + e.message); }
+}
+ACTIONS.activerNotifs = async () => {
+  try {
+    if ((await Notification.requestPermission()) !== "granted") { toast("Notifications refusées par le téléphone"); return rendre(); }
+    const r = await navigator.serviceWorker.ready, cle = Uint8Array.from(atob(S.base.push.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
+    const deja = await r.pushManager.getSubscription(); if (deja) await deja.unsubscribe();
+    const a = (await r.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: cle })).toJSON(), vieux = localStorage.getItem(CLE_NOTIF), id = nouvelId();
+    localStorage.setItem(CLE_NOTIF, id);
+    const retirer = (S.cfg.appareils || []).some((x) => x.id === vieux) ? [{ action: "supprimer", chemin: ["appareils"], id: vieux }] : [];
+    await modifier([...retirer, { action: "ajouter", chemin: ["appareils"], valeur: { id, endpoint: a.endpoint, p256dh: a.keys.p256dh, auth: a.keys.auth, depuis: aujourdhui() } }], "Notifications activées");
+    toast("Activé ✓ Un premier message arrivera dans les 30 minutes si le PC est allumé");
+  } catch (e) { toast("Notifications impossibles ici : " + e.message); }
+};
+ACTIONS.couperNotifs = async () => {
+  const id = localStorage.getItem(CLE_NOTIF);
+  try { await (await (await navigator.serviceWorker.ready).pushManager.getSubscription())?.unsubscribe(); } catch {}
+  localStorage.setItem(CLE_NOTIF, "non"); modifier([{ action: "supprimer", chemin: ["appareils"], id }], "Notifications arrêtées");
+};
+ACTIONS.pasDeNotifs = () => { localStorage.setItem(CLE_NOTIF, "non"); rendre(); toast("Tu peux les activer plus tard dans ⚙ Réglages"); };
 ACTIONS.suiviRecu = (i) => modifier([{ action: "definir", chemin: ["suivis", +i, "statut"], valeur: "reçu" }, { action: "definir", chemin: ["suivis", +i, "recu_le"], valeur: aujourdhui() }], "Réponse reçue", [{ action: "definir", chemin: ["suivis", +i, "statut"], valeur: S.cfg.suivis[+i].statut }, { action: "definir", chemin: ["suivis", +i, "recu_le"], valeur: null }]);
 ACTIONS.suiviRelance = (i) => { const d = new Date(); d.setDate(d.getDate() + 7); modifier([{ action: "definir", chemin: ["suivis", +i, "relance"], valeur: d.toISOString().slice(0, 10) }, { action: "definir", chemin: ["suivis", +i, "derniere_relance"], valeur: aujourdhui() }], "Relance faite"); };
 ACTIONS.ajouterSuivi = () => { const d = new Date(); d.setDate(d.getDate() + 10); formulaire("Réponse attendue", [
