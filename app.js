@@ -364,15 +364,20 @@ function blocDocuments(nom) {
 const notifsPossibles = () => "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
 const CLE_NOTIF = "biens.notifs"; // identifiant de cet appareil dans la liste des appareils prévenus
 const notifsActives = () => { const id = localStorage.getItem(CLE_NOTIF); return !!id && Notification.permission === "granted" && (S.cfg.appareils || []).some((a) => a.id === id); };
+// Pourquoi ça bloque, en clair (affiché sur l'accueil et dans les réglages)
+const ERR_NOTIF = "biens.notifs.erreur", iPhone = () => /iPhone|iPad|iPod/.test(navigator.userAgent);
+const aideNotifs = () => !notifsPossibles() ? (iPhone() ? "Sur iPhone, ça ne marche que depuis l'icône de l'appli : dans Safari, touche Partager, puis « Sur l'écran d'accueil », et ouvre l'appli par cette icône." : "Ce navigateur ne permet pas les notifications : ouvre l'appli avec Chrome.")
+  : Notification.permission === "denied" ? "Les notifications sont bloquées pour cette appli. À réautoriser dans les réglages du téléphone, rubrique Notifications." : localStorage.getItem(ERR_NOTIF) || "";
 function carteNotifs() {
+  if (localStorage.getItem(CLE_NOTIF) !== "non" && (!notifsPossibles() || Notification.permission === "denied")) return `<div class="carte" style="margin-top:12px"><b>Être prévenu sur ce téléphone</b><p class="petit">${h(aideNotifs())}</p><div class="boutons"><button class="btn petit" data-a="pasDeNotifs">Masquer</button></div></div>`;
   if (!notifsPossibles() || !S.base.push || notifsActives() || Notification.permission === "denied" || localStorage.getItem(CLE_NOTIF) === "non") return "";
-  return `<div class="carte" style="margin-top:12px"><div class="ligne"><div><b>Être prévenu sur ce téléphone</b><div class="gris petit">Loyer en retard, échéance, étape urgente. Jamais la nuit.</div></div></div><div class="boutons"><button class="btn principal" data-a="activerNotifs">Activer</button><button class="btn" data-a="pasDeNotifs">Plus tard</button></div></div>`;
+  return `<div class="carte" style="margin-top:12px"><div class="ligne"><div><b>Être prévenu sur ce téléphone</b><div class="gris petit">Loyer en retard, échéance, étape urgente. Jamais la nuit.</div>${aideNotifs() ? `<p class="neg petit">${h(aideNotifs())}</p>` : ""}</div></div><div class="boutons"><button class="btn principal" data-a="activerNotifs">Activer</button><button class="btn" data-a="pasDeNotifs">Plus tard</button></div></div>`;
 }
 function reglageNotifs() {
-  const corps = !notifsPossibles() ? `<p class="gris">Ce navigateur ne permet pas les notifications. Sur iPhone : ajoute d'abord l'appli à l'écran d'accueil (Partager → Sur l'écran d'accueil), puis ouvre-la depuis son icône.</p>`
+  const corps = !notifsPossibles() ? `<p class="gris">${h(aideNotifs())}</p>`
     : notifsActives() ? `<p>Activées sur cet appareil. Le PC t'envoie les nouvelles alertes entre 7 h et 22 h, quand il est allumé.</p><div class="boutons"><button class="btn" data-a="couperNotifs">Arrêter sur cet appareil</button></div>`
-    : Notification.permission === "denied" ? `<p class="gris">Bloquées par le téléphone. À réautoriser dans les réglages du téléphone, à l'appli ou au navigateur « Biens ».</p>`
-    : `<p class="gris">Loyer en retard, échéance, étape urgente : le PC te prévient entre 7 h et 22 h.</p><div class="boutons"><button class="btn principal" data-a="activerNotifs">Activer sur cet appareil</button></div>`;
+    : Notification.permission === "denied" ? `<p class="gris">${h(aideNotifs())}</p>`
+    : `<p class="gris">Loyer en retard, échéance, étape urgente : le PC te prévient entre 7 h et 22 h.</p>${aideNotifs() ? `<p class="neg petit">${h(aideNotifs())}</p>` : ""}<div class="boutons"><button class="btn principal" data-a="activerNotifs">Activer sur cet appareil</button></div>`;
   return `<div class="carte"><h3 style="margin-top:0">Notifications</h3>${corps}</div>`;
 }
 function vueAccueil() {
@@ -1092,14 +1097,15 @@ async function envoyerDocument(v, fichiers) {
 ACTIONS.activerNotifs = async () => {
   try {
     if ((await Notification.requestPermission()) !== "granted") { toast("Notifications refusées par le téléphone"); return rendre(); }
-    const r = await navigator.serviceWorker.ready, cle = Uint8Array.from(atob(S.base.push.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
+    localStorage.removeItem(ERR_NOTIF);
+    const r = await Promise.race([navigator.serviceWorker.ready, new Promise((_, ko) => setTimeout(() => ko(new Error("l'appli n'est pas complètement installée, ferme-la et rouvre-la")), 12000))]), cle = Uint8Array.from(atob(S.base.push.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
     const deja = await r.pushManager.getSubscription(); if (deja) await deja.unsubscribe();
     const a = (await r.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: cle })).toJSON(), vieux = localStorage.getItem(CLE_NOTIF), id = nouvelId();
     localStorage.setItem(CLE_NOTIF, id);
     const retirer = (S.cfg.appareils || []).some((x) => x.id === vieux) ? [{ action: "supprimer", chemin: ["appareils"], id: vieux }] : [];
     await modifier([...retirer, { action: "ajouter", chemin: ["appareils"], valeur: { id, endpoint: a.endpoint, p256dh: a.keys.p256dh, auth: a.keys.auth, depuis: aujourdhui() } }], "Notifications activées");
     toast("Activé ✓ Un premier message arrivera dans les 30 minutes si le PC est allumé");
-  } catch (e) { toast("Notifications impossibles ici : " + e.message); }
+  } catch (e) { localStorage.setItem(ERR_NOTIF, "Dernier essai raté : " + e.message); rendre(); toast("Activation ratée, la raison est affichée"); }
 };
 ACTIONS.couperNotifs = async () => {
   const id = localStorage.getItem(CLE_NOTIF);
