@@ -56,11 +56,18 @@ export function epargneAVenir(R, soldes, { nbMois = 6, decalage = 0 } = {}) {
   const epargne = r2(soldes.filter((s) => s.type === "ESTIME").reduce((t, s) => t + s.solde, 0)), E = comptesEnsemble(R, soldes), T = tenueProjet(R), mois = R.AUJ.slice(0, 7);
   if (!epargne || !E.prevu || !E.comptes.length) return null;
   const finRetard = R.baux.filter((b) => !b.termine && b.totalDu > (b.loyerActuel || 0)).map((b) => (b.bail.fin || "").slice(0, 7)).sort().pop() || "", gros = depensesAVenir(R.cfg, R.AUJ, 31 * nbMois).filter((x) => !/pr[ée]compte|d[ée]compte/i.test(x.quoi));
+  // Étapes du chantier pas encore faites : leur prix s'il est noté, sinon la liste de ce qui manque au calcul
+  const sansPrix = [], premier = ajoutMois(mois, 1);
+  for (const b of R.biens.filter((x) => !x.loue && x.location)) (b.location.etapes || []).forEach((e, j) => {
+    if (e.fait || e.groupe !== "Travaux") return; const nom = e.libelle.split(" (")[0], mot = sansAccent(nom).split(" ")[0];
+    if (e.cout > 0) { const q = e.prevu || b.location.fin_travaux_prevue || premier + "-01"; gros.push({ montant: +e.cout, quand: q.slice(0, 7) < premier ? premier + "-01" : q, quoi: nom }); }
+    else if (e.cout == null && !(R.cfg.travaux || []).some((t) => t.bien === b.id && t.statut !== "Payé" && sansAccent([t.libelle, t.nom, t.poste].filter(Boolean).join(" ")).includes(mot))) sansPrix.push({ cle: b.id + ":" + j, nom });
+  });
   let solde = epargne; const L = [];
   for (let i = 1; i <= nbMois; i++) {
     const m = ajoutMois(mois, i), neufs = (T?.futurs || []).filter((x) => x.des && ajoutMois(x.des.slice(0, 7), decalage) <= m).reduce((t, x) => t + x.loyer - x.frais, 0);
     const courant = r2(E.prevu - E.besoin + neufs + (finRetard && m > ajoutMois(finRetard, 1) ? E.retard : 0)), G = gros.filter((x) => x.quand.slice(0, 7) === m);
     solde = r2(solde + courant - G.reduce((t, x) => t + x.montant, 0)); L.push({ mois: m, courant, gros: G, solde });
   }
-  return { epargne, lignes: L, bas: L.reduce((a, x) => (x.solde < a.solde ? x : a), L[0]), futurs: T?.futurs || [] };
+  return { epargne, sansPrix, lignes: L, bas: L.reduce((a, x) => (x.solde < a.solde ? x : a), L[0]), futurs: T?.futurs || [] };
 }
