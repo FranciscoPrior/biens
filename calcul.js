@@ -252,7 +252,9 @@ export function calculer(entrees, auj) {
     if (k > 0 && m > 0 && !enDiffere) { if (!rr) moisRestants = Math.ceil(k / m); else if (m > k * rr) moisRestants = Math.ceil(-Math.log(1 - (k * rr) / m) / Math.log(1 + rr)); }
     const finEstimee = moisRestants != null ? ajoutMois(MOIS_COURANT, moisRestants) : null;
     return { ...c, capital_saisi: saisi, capital_restant: k, capitalEstime: nbAmortis > 0, nbAmortis, principalMois, enDiffere, moisRestants, finEstimee,
-      dernier: ops[0] ? { date: ops[0].date, montant: ops[0].montant } : null, moyenne, mensuel: moyenne ?? (c.mensualite || 0) };
+      dernier: ops[0] ? { date: ops[0].date, montant: ops[0].montant } : null, moyenne,
+      // Différé (intérêts seuls) : le montant grandit à chaque prélèvement, donc on prend le dernier débit et non la moyenne
+      mensuel: enDiffere && ops[0] ? r2(-ops[0].montant) : moyenne ?? (c.mensualite || 0) };
   }
 
   const debut12 = ajoutMois(MOIS_COURANT, -12);
