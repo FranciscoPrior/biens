@@ -4,6 +4,7 @@
 //  1. Endettement : toutes les mensualités ≤ X % des revenus (salaires + une part des loyers, y compris le loyer du futur bien).
 //  2. Garantie : toutes les dettes ≤ Y % de la valeur de tous les biens (y compris le futur bien).
 // Puis budget tout compris = emprunt possible + épargne disponible (au-delà d'une réserve de sécurité).
+import { tenueProjet } from "./tenue.js";
 import { r2, ajoutMois, eur, dateFr, ajoutJours } from "./calcul.js";
 import { bilanCharges } from "./charges.js";
 
@@ -60,10 +61,11 @@ export function capacite(res, entrees) {
   // Les autres règles de la société
   const chantiers = res.biens.filter((b) => !b.loue && (b.chantier || b.loyer_prevu));
   const loyersMois = res.biens.reduce((s, b) => s + b.loyerAttendu, 0);
+  const T = tenueProjet(res), cfBiens = T ? T.avantImpot : res.total.cashflowLocatif;
   const regles = [
     { ok: !chantiers.length, texte: chantiers.length ? `Chantier en cours sans loyer : ${chantiers.map((b) => b.nom).join(", ")}.` : "Aucun chantier en cours sans loyer." },
     { ok: res.total.arriere <= loyersMois, texte: res.total.arriere <= loyersMois ? "Arriérés de loyer sous un mois de loyers." : `Arriérés de loyer (${eur(Math.round(res.total.arriere))}) au-dessus d'un mois de loyers.` },
-    { ok: res.total.cashflowLocatif >= 0, texte: res.total.cashflowLocatif >= 0 ? "Cash-flow des biens positif." : `Cash-flow des biens négatif (${Math.round(res.total.cashflowLocatif)} €/mois).` },
+    { ok: cfBiens >= 0, texte: cfBiens >= 0 ? "Cash-flow des biens positif." : `Cash-flow des biens négatif (${eur(Math.round(cfBiens))}/mois).` },
     { ok: maintenant.budget > 0, texte: maintenant.budget > 0 ? `Capacité d'achat : ${maintenant.budget.toLocaleString("fr-BE")} € tout compris.` : "Plus de capacité d'emprunt pour l'instant." },
   ];
   const feu = regles.every((r) => r.ok) ? "vert" : "rouge";
