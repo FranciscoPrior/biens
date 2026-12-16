@@ -325,7 +325,7 @@ function vueAccueil() {
   <h2>Chambres</h2>
   <div class="grille">${R.biens.filter((b) => b.chambres.length).flatMap((b) => b.chambres.map((ch) => ch.bail
     ? `<div class="carte cliquable" data-a="voirLoc" data-x="${h(ch.bail.nom)}"><div class="ligne"><h4>${h(ch.nom)} · ${h(ch.bail.nom)}</h4>${etatBail(ch.bail)}</div>${grilleMois(ch.bail, 6)}<div class="gris petit">${eur(ch.bail.loyerActuel)} / mois · bail jusqu'au ${dateFr(ch.bail.bail.fin)}</div></div>`
-    : `<div class="carte vide"><div class="ligne"><h4>${h(ch.nom)}</h4><span class="badge orange">Libre</span></div><div class="boutons"><button class="btn petit" data-a="nouveauLoc" data-x="${h(ch.cle)}">+ Nouveau locataire</button></div></div>`)).join("")}</div>
+    : `<div class="carte vide"><div class="ligne"><h4>${h(ch.nom)}</h4>${ch.reserve ? `<span class="badge bleu">Réservé</span></div><p class="petit" style="margin:6px 0 0">${h(ch.reserve.nom)}, dès le ${dateFr(ch.reserve.bail.debut)}</p><div class="boutons"><button class="btn petit" data-a="voirLoc" data-x="${h(ch.reserve.nom)}">Voir sa fiche</button></div></div>` : `<span class="badge orange">Libre</span></div><div class="boutons"><button class="btn petit" data-a="nouveauLoc" data-x="${h(ch.cle)}">+ Nouveau locataire</button></div></div>`}`)).join("")}</div>
   <p class="gris petit pied">Données préparées par le PC le ${dateFr(S.base.genere.slice(0, 10))} · dernière opération bancaire : ${dateFr(R.derniereOperation)}.
   Tirer vers le bas ou <a href="#" data-a="recharger">actualiser</a>.</p>`;
 }
