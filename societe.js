@@ -6,6 +6,7 @@ import { impotsBiens, capacite, avisAchat, abonnements, progression, depensesAVe
 import { bilanCharges, controlePrecompte } from "./charges.js";
 import { blocChasseur, blocArchiviste } from "./bureau.js";
 import { barres, jauge } from "./visuels.js";
+import { tenueProjet } from "./tenue.js";
 import { bloc } from "./ui.js";
 
 const h = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -86,12 +87,11 @@ export function societe(S) {
       }
     }
     // Perspective : cash-flow mensuel des biens loués, et ce qu'il devient quand les biens en préparation seront loués
-    const loues = R.biens.filter((b) => b.loue), prep = R.biens.filter((b) => !b.loue && b.location?.loyer_vise);
+    const loues = R.biens.filter((b) => b.loue);
     if (loues.length) {
       const cf = loues.reduce((t, b) => t + (b.cashflow || 0), 0);
-      const futur = cf + prep.reduce((t, b) => t + (b.cashflow || 0) + (+b.location.loyer_vise || 0), 0);
-      const hausse = R.biens.flatMap((b) => b.credits || []).reduce((t, c) => t + (c.mensualite_pleine > (c.mensualite || 0) ? c.mensualite_pleine - (c.mensualite || 0) : 0), 0);
-      dit("comptable", "directeur", `Cash-flow des biens loués : ${cf >= 0 ? "+" : ""}${eur(Math.round(cf))}/mois après crédits et ${loues.every((b) => b.chargesReelles != null) ? `frais réels (${eur(Math.round(loues.reduce((t, b) => t + b.chargesReelles, 0)))} par mois en moyenne sur 12 mois : énergie, charges, internet, assurance, précompte)` : "charges"}.` + (prep.length ? ` Quand ${prep.map((b) => b.nom.split(" – ")[0]).join(" et ")} sera loué au loyer visé, il passera à ${futur >= 0 ? "+" : ""}${eur(Math.round(futur))}/mois.` + (hausse > 0 ? ` Attention : à la fin du différé (${(() => { const d = R.biens.flatMap((b) => b.credits).filter((c) => c.enDiffere && c.interets_seuls_jusquau).map((c) => c.interets_seuls_jusquau).sort()[0]; return d ? nomMois(d.slice(0, 7)) : "plus tard"; })()}), les mensualités augmenteront d'environ ${eur(Math.round(hausse))}/mois : le cash-flow redescendra alors à ${futur - hausse >= 0 ? "+" : ""}${eur(Math.round(futur - hausse))}/mois.` : "") : ""), cf >= 0 ? "" : "orange");
+      const T = tenueProjet(R);
+      dit("comptable", "directeur", `Cash-flow des biens loués : ${cf >= 0 ? "+" : ""}${eur(Math.round(cf))}/mois après crédits et ${loues.every((b) => b.chargesReelles != null) ? `frais réels (${eur(Math.round(loues.reduce((t, b) => t + b.chargesReelles, 0)))} par mois en moyenne sur 12 mois : énergie, charges, internet, assurance, précompte)` : "charges"}.` + (T && T.etapes.length > 1 ? ` Pour tous les biens à louer, impôt compris : ${T.etapes.slice(1).map((e) => `${e.reste >= 0 ? "+" : ""}${eur(Math.round(e.reste))}/mois ${e.cle === "loue" ? "quand tout sera loué" : `à partir de ${nomMois(e.quand.slice(0, 7))} (fin du différé)`}`).join(", puis ")}. Détail : Biens → « Le projet tient-il ? ».` : ""), cf >= 0 ? "" : "orange");
     }
     { const an = +AUJ.slice(0, 4), I = impotsBiens(R, an); if (I.imposable > 0) dit("comptable", "directeur", `Impôts : le cash-flow affiché est avant impôts. Pour ${an}, le revenu cadastral des biens à louer ajoute environ ${eur(I.bas)} à ${eur(I.haut)} d'impôt (hors taxe communale), soit ${eur(Math.round(I.bas / 12))} à ${eur(Math.round(I.haut / 12))} par mois. Détail et montants à déclarer : Bureau → Dossier impôts.${I.manque.length ? ` Revenu cadastral manquant : ${I.manque.map((b) => b.nom).join(", ")}.` : ""}`); }
     if (R.total.principalMois > 0) {
