@@ -67,9 +67,9 @@ export function comptesEnsemble(R, soldes, n = 12) {
 }
 
 // L'épargne tient-elle ? Mois par mois : les versements prévus moins les besoins, et les gros paiements connus.
-// Prudent : le loyer en retard ne revient qu'un mois après la fin du bail, et le crédit travaux encore disponible n'est pas compté.
+// Prudent : le loyer en retard ne revient qu'un mois après la fin du bail, et le crédit travaux encore disponible arrive à la fin du chantier (la banque verse sur factures), avec ses intérêts ensuite.
 // Précompte et décomptes annuels : déjà dans la moyenne des besoins.
-export function epargneAVenir(R, soldes, { nbMois = 6, decalage = 0 } = {}) {
+export function epargneAVenir(R, soldes, { nbMois = 6, decalage = 0, credit = true } = {}) {
   const epargne = r2(soldes.filter((s) => s.type === "ESTIME").reduce((t, s) => t + s.solde, 0)), E = comptesEnsemble(R, soldes), T = tenueProjet(R), mois = R.AUJ.slice(0, 7);
   if (!epargne || !E.prevu) return null;
   const finRetard = R.baux.filter((b) => !b.termine && b.totalDu > (b.loyerActuel || 0)).map((b) => (b.bail.fin || "").slice(0, 7)).sort().pop() || "", gros = depensesAVenir(R.cfg, R.AUJ, 31 * nbMois).filter((x) => !/pr[ée]compte|d[ée]compte/i.test(x.quoi));
@@ -80,21 +80,27 @@ export function epargneAVenir(R, soldes, { nbMois = 6, decalage = 0 } = {}) {
     if (e.cout > 0) { const q = e.prevu || b.location.fin_travaux_prevue || premier + "-01"; gros.push({ montant: +e.cout, quand: q.slice(0, 7) < premier ? premier + "-01" : q, quoi: nom }); }
     else if (e.cout == null && !(R.cfg.travaux || []).some((t) => t.bien === b.id && t.statut !== "Payé" && sansAccent([t.libelle, t.nom, t.poste].filter(Boolean).join(" ")).includes(mot))) sansPrix.push({ cle: b.id + ":" + j, nom });
   });
+  const aRecevoir = credit ? R.biens.filter((b) => b.chantier?.resteAPrelever > 0).map((b) => { const fin = ajoutMois((b.location?.fin_travaux_prevue || "").slice(0, 7) || premier, decalage), c = (b.credits || []).find((x) => x.montant_initial > x.capital_restant + 1 && x.taux);
+    return { bien: b.nom.split(" – ")[0], montant: b.chantier.resteAPrelever, mois: fin < premier ? premier : fin, interets: c ? r2(b.chantier.resteAPrelever * c.taux / 1200) : 0 }; }) : [];
+  for (const x of aRecevoir) gros.push({ montant: -x.montant, quand: x.mois + "-28", quoi: "Crédit travaux versé" });
   let solde = epargne; const L = [];
   for (let i = 1; i <= nbMois; i++) {
     const m = ajoutMois(mois, i), neufs = (T?.futurs || []).filter((x) => x.des && ajoutMois(x.des.slice(0, 7), decalage) <= m).reduce((t, x) => t + x.loyer, 0);
-    const courant = r2(E.prevu - E.besoin + neufs + (finRetard && m > ajoutMois(finRetard, 1) ? E.retard : 0)), G = gros.filter((x) => x.quand.slice(0, 7) === m);
+    const courant = r2(E.prevu - E.besoin + neufs - aRecevoir.filter((x) => m > x.mois).reduce((t, x) => t + x.interets, 0) + (finRetard && m > ajoutMois(finRetard, 1) ? E.retard : 0)), G = gros.filter((x) => x.quand.slice(0, 7) === m);
     solde = r2(solde + courant - G.reduce((t, x) => t + x.montant, 0)); L.push({ mois: m, courant, gros: G, solde });
   }
-  return { epargne, sansPrix, lignes: L, bas: L.reduce((a, x) => (x.solde < a.solde ? x : a), L[0]), futurs: T?.futurs || [] };
+  return { epargne, sansPrix, credit: aRecevoir, lignes: L, bas: L.reduce((a, x) => (x.solde < a.solde ? x : a), L[0]), futurs: T?.futurs || [] };
 }
 
 // Quand pourra-t-on racheter ? Trois conditions : tout est loué, les retards sont réglés, la réserve d'épargne est refaite.
-// La réserve donne une date au plus tôt (avant impôt) et au plus tard (impôt compté chaque mois) ; plus = ce que changerait un effort mensuel.
+// Deux cas : le crédit travaux encore disponible vient renforcer l'épargne, ou les travaux restants le mangent entièrement. Impôt compté chaque mois.
 export function prochainAchat(R, soldes, cap, { effort = 200 } = {}) {
-  const T = tenueProjet(R), E = epargneAVenir(R, soldes, { nbMois: 72 }); if (!T || !E) return null;
-  const refaite = (parMois) => { let k = -1; E.lignes.forEach((l, i) => { if (l.solde + parMois * (i + 1) < cap.reserve) k = i; }); return k + 1 < E.lignes.length ? { mois: k < 0 ? R.AUJ.slice(0, 7) : E.lignes[k + 1].mois, n: k < 0 ? 0 : k + 2 } : null; };
-  const tot = refaite(0), tard = refaite(-T.impot), mieux = refaite(effort - T.impot), loue = T.futurs.map((x) => x.des).filter(Boolean).sort().pop() || null;
-  const retard = R.baux.filter((b) => !b.termine && b.totalDu > (b.loyerActuel || 0)).map((b) => b.bail.fin || "").sort().pop() || null;
-  return { loue, biens: T.futurs.map((x) => x.nom), cashApres: r2(T.avantImpot + T.futurs.reduce((t, x) => t + x.loyer, 0)), cash: T.avantImpot, retard, bas: E.bas, tot, tard, effort, gagne: tard && mieux ? tard.n - mieux.n : 0, sansPrix: E.sansPrix.length };
+  const T = tenueProjet(R), E = epargneAVenir(R, soldes, { nbMois: 72 }), X = epargneAVenir(R, soldes, { nbMois: 72, credit: false }); if (!T || !E) return null;
+  const refaite = (P, parMois) => { let k = -1; P.lignes.forEach((l, i) => { if (l.solde + parMois * (i + 1) < cap.reserve) k = i; }); return k + 1 < P.lignes.length ? { mois: k < 0 ? R.AUJ.slice(0, 7) : P.lignes[k + 1].mois, n: k < 0 ? 0 : k + 2 } : null; };
+  const loue = T.futurs.map((x) => x.des).filter(Boolean).sort().pop() || null, retard = R.baux.filter((b) => !b.termine && b.totalDu > (b.loyerActuel || 0)).map((b) => b.bail.fin || "").sort().pop() || null;
+  const tenu = [R.AUJ.slice(0, 7), (loue || "").slice(0, 7), retard ? ajoutMois(retard.slice(0, 7), 1) : ""].sort().pop(), fin = (x) => (x ? { mois: x.mois > tenu ? x.mois : tenu, reserve: x.mois, n: x.n } : null);
+  const avec = fin(refaite(E, -T.impot)), sans = fin(refaite(X, -T.impot)), mieux = refaite(X, effort - T.impot);
+  // Ce que les travaux encore sans prix peuvent coûter sans repousser la date
+  const marge = avec ? Math.min(...E.lignes.map((l, i) => (l.mois >= avec.reserve ? l.solde - T.impot * (i + 1) - cap.reserve : Infinity))) : 0, credit = r2(E.credit.reduce((t, x) => t + x.montant, 0)), interets = r2(E.credit.reduce((t, x) => t + x.interets, 0));
+  return { loue, biens: T.futurs.map((x) => x.nom), cash: T.avantImpot, cashApres: r2(T.avantImpot + T.futurs.reduce((t, x) => t + x.loyer, 0) - interets), retard, bas: E.bas, avec, sans, marge: r2(marge), credit, quandCredit: E.credit[0]?.mois || null, interets, effort, gagne: sans && mieux ? sans.n - mieux.n : 0, sansPrix: E.sansPrix.map((x) => x.nom) };
 }
