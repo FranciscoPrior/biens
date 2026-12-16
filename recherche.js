@@ -8,6 +8,7 @@ export const ECRANS = [
   ["Versez-vous assez ?", "budget versement salaire besoin compte commun suffisant", "versezAssez", ""],
   ["Charges des biens", "electricite eau gaz internet assurance precompte fournisseurs decompte regularisation", "seg", "charges"],
   ["Décompte des charges des locataires", "regularisation provision solde annuel", "seg", "charges"],
+  ["Le projet tient-il ?", "faisabilite viable cash-flow rentable avenir marge 2029", "seg", "biens"],
   ["Crédits et valeur des biens", "pret banque taux mensualite patrimoine", "seg", "biens"],
   ["Suivi : courriers et réponses attendues", "relance lettre mail attente", "seg", "suivi"],
   ["Rapports et courriers", "bilan mois imprimer lettre quittance", "seg", "bureau"],
