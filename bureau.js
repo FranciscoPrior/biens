@@ -1,7 +1,7 @@
 import { rapportBilan } from "./bilan.js";
 // Onglet « Bureau » : rapports à imprimer ou enregistrer en PDF, courriers, export pour le comptable,
 // et le résumé du dernier contrôle de l'archiviste. Aucune donnée dans ce fichier : tout vient des données déchiffrées.
-import { eur, dateFr, nomMois, sansAccent, r2 } from "./calcul.js";
+import { eur, dateFr, nomMois, sansAccent, r2, enchereFinie } from "./calcul.js";
 
 const h = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const MOIS_COURTS = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."];
@@ -216,7 +216,9 @@ function cartePepite(b, cfg) {
 }
 function blocChasseur(c, cfg) {
   if (!c || !c.date) return `<h2>Chasseur de biens</h2><div class="carte"><p class="gris">Le chasseur n'a pas encore tourné (chaque matin).</p></div>`;
-  const liste = (c.go || []).concat(c.surveiller || []);
+  const encore = (L) => (L || []).filter((b) => !enchereFinie(b)); // ventes publiques clôturées : on ne les montre plus
+  c = { ...c, pepites: encore(c.pepites), go: encore(c.go), surveiller: encore(c.surveiller) };
+  const liste = c.go.concat(c.surveiller);
   return `<h2>Chasseur de biens</h2>
   <div class="carte"><p style="margin:0">Passage du ${dateFr(c.date)} : ${nb(c.lus)} annonces lues sur ${(c.sources || []).length ? c.sources.map((x) => h(x.nom)).join(", ") : "Immoweb"}, ${c.nouveaux ? `${nb(c.nouveaux)} ${c.nouveaux > 1 ? "nouvelles" : "nouvelle"}` : "aucune nouvelle"} dans ta zone. <b>${(c.go || []).length}</b> à 10 % ou plus, ${(c.surveiller || []).length} à surveiller (sur les 45 derniers jours).</p>
   <p class="gris petit">Loyers et travaux sont des estimations automatiques (loyers des annonces à louer du coin, travaux selon le PEB). Avant toute offre, demande-moi l'analyse complète du bien.</p></div>
