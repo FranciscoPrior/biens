@@ -55,7 +55,7 @@ export function prevision(R, soldes, jours = 30) {
   }
   return soldes.filter((s) => s.type !== "ESTIME" && items.some((x) => x.compte === s.compte && (x.genre === "credit" || x.genre === "loyer"))).map((s) => {
     const L = items.filter((x) => x.compte === s.compte).sort((a, b) => a.date.localeCompare(b.date) || a.montant - b.montant);
-    let v = s.solde, min = v, minDate = AUJ, manque = null; const courbe = [{ date: AUJ, v }];
+    let v = s.solde, min = v, minDate = AUJ, manque = v < 0 ? AUJ : null; const courbe = [{ date: AUJ, v }];
     for (const x of L) { v = r2(v + x.montant); x.apres = v; courbe.push({ date: x.date, v }); if (v < min) { min = v; minDate = x.date; } if (v < 0 && !manque) manque = x.date; }
     return { compte: s.compte, banque: s.banque, solde: s.solde, date: s.date, lignes: L, courbe, fin, min, minDate, manque, besoin: min < 0 ? Math.ceil(-min / 10) * 10 : 0,
       entrees: r2(L.reduce((t, x) => t + Math.max(0, x.montant), 0)), sorties: r2(L.reduce((t, x) => t + Math.min(0, x.montant), 0)) };
