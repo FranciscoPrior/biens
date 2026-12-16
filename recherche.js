@@ -35,7 +35,7 @@ export function indexRecherche(S, typeDoc) {
   for (const d of c.documents || []) { if (d.statut !== "rangé" && c.documents.some((x) => x !== d && x.id === d.id && x.statut === "rangé")) continue;
     met("documents", [typeDoc(d.type).nom, d.locataire, d.note, bien(d.bien), quand(d.date), ...(Array.isArray(d.fichiers) ? d.fichiers : [])], 0, { date: d.date || "", titre: typeDoc(d.type).nom, sous: [d.locataire || court(d.bien), d.note, dateFr(d.date)].filter(Boolean).join(" · "), a: d.locataire ? "voirLoc" : "", x: d.locataire || "" }); }
   for (const e of c.evenements || []) met("notes", [e.type, e.texte, e.locataire, bien(e.bien), quand(e.date)], 0, { date: e.date || "", titre: e.texte || e.type, sous: [e.type, dateFr(e.date)].filter(Boolean).join(" · "), a: "modifierEvenement", x: e.id });
-  for (const s of c.suivis || []) met("notes", [s.objet, s.a, "courrier suivi", s.statut, bien(s.bien), quand(s.date_envoi)], 0, { date: s.date_envoi || "", titre: s.objet, sous: ["Courrier à " + (s.a || "?"), s.statut === "clos" ? "terminé" : "réponse attendue"].join(" · "), a: "seg", x: "suivi" });
+  for (const s of c.suivis || []) met("notes", [s.objet, s.a, "courrier suivi", s.statut, bien(s.bien), quand(s.date_envoi)], 0, { date: s.date_envoi || "", titre: s.objet, sous: ["Courrier à " + (s.a || "?"), s.statut === "attente" ? "réponse attendue" : "terminé"].join(" · "), a: "seg", x: "suivi" });
   return I;
 }
 const GENRES = [["locataires", "Locataires"], ["ecrans", "Dans l'appli"], ["biens", "Biens et crédits"], ["factures", "Travaux et factures"], ["documents", "Documents"], ["notes", "Notes et courriers"], ["banque", "Banque"]];
