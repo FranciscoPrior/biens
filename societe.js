@@ -5,6 +5,7 @@ import { prolongation, eur, dateFr, joursEntre, nomMois, ajoutJours, dateEtape, 
 import { impotsBiens, capacite, avisAchat, abonnements, progression, depensesAVenir } from "./comptable.js";
 import { bilanCharges, controlePrecompte } from "./charges.js";
 import { blocChasseur, blocArchiviste } from "./bureau.js";
+import { barres, jauge } from "./visuels.js";
 import { bloc } from "./ui.js";
 
 const h = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -350,17 +351,11 @@ export function vueSociete(S) {
   }
   if (sous === "finances") return seg + `<h2 style="margin-top:8px">Capacité d'achat <span class="badge ${cap.feu === "vert" ? "vert" : "orange"}">${cap.feu === "vert" ? "feu vert" : "en pause"}</span></h2>
   <div class="carte">
-    <div class="kpis">
-      <div><small>Budget possible aujourd'hui</small><strong>${eur(m.budget)}</strong></div>
-      <div><small>Quand les loyers prévus arrivent</small><strong>${eur(ap.budget)}</strong></div>
-      <div><small>Revenus du travail / mois</small><strong>${eur(cap.revenus)}</strong>${(cap.parPersonne || []).length > 1 ? `<small>${cap.parPersonne.map((p) => `${h(p.nom)} ${eur(p.moyenne)}`).join(" · ")}</small>` : ""}</div>
-      <div><small>Loyers / mois (hors charges)</small><strong>${eur(cap.loyers)}</strong></div>
-      <div><small>Mensualités / mois</small><strong>${eur(cap.mensualites)}</strong></div>
-      <div><small>Taux d'endettement</small><strong class="${(cap.tauxActuel || 0) > cap.P.taux_endettement_max ? "neg" : ""}">${pctT(cap.tauxActuel)}</strong></div>
-      <div><small>Dettes / valeur des biens</small><strong>${pctT(cap.dettes / cap.valeur)}</strong></div>
-      <div><small>Épargne (dont réserve)</small><strong>${eur(cap.epargne)}</strong></div>
-    </div>
-    <ul class="petit" style="margin:10px 0 0;padding-left:18px">${cap.regles.map((r) => `<li class="${r.ok ? "pos" : "neg"}">${h(r.texte)}</li>`).join("")}</ul>
+    <small class="gris">Budget possible aujourd'hui, tout compris</small><div class="gros moyen">${eur(m.budget)}</div>
+    ${ap.budget > m.budget ? `<div class="gris petit">${eur(ap.budget)} quand les loyers prévus arrivent</div>` : ""}
+    <div class="hb">${jauge("Taux d'endettement", cap.tauxActuel || 0, cap.P.taux_endettement_max, pctT(cap.tauxActuel))}${jauge("Dettes sur la valeur des biens", cap.dettes / cap.valeur, cap.P.ltv_max, pctT(cap.dettes / cap.valeur))}</div>
+    <ul class="regles">${cap.regles.map((r) => `<li class="${r.ok ? "oui" : "non"}">${h(r.texte)}</li>`).join("")}</ul>
+    ${bloc("mois-capacite", "Chaque mois", "", barres([{ nom: "Revenus du travail", v: cap.revenus, texte: eur(cap.revenus), sous: (cap.parPersonne || []).length > 1 ? cap.parPersonne.map((p) => `${p.nom} ${eur(p.moyenne)}`).join(" · ") : "" }, { nom: "Loyers hors charges", v: cap.loyers, texte: eur(cap.loyers) }, { nom: "Mensualités de crédit", v: cap.mensualites, texte: "− " + eur(cap.mensualites), ton: "neutre" }]) + `<p class="gris petit">Épargne : ${eur(cap.epargne)}, dont la réserve à garder.</p>`)}
     ${bloc("calcul-capacite", "Comment c’est calculé", "", `<p class="gris petit">Calcul du comptable, à la manière d'une banque : toutes les mensualités ≤ ${pctT(cap.P.taux_endettement_max)} des revenus (loyers comptés à ${pctT(cap.P.part_loyers)}, loyer du futur bien compris à ${pctT(cap.P.rendement_nouveau)} de rendement), dettes ≤ ${pctT(cap.P.ltv_max)} de la valeur des biens, réserve de ${cap.P.reserve_mois} mois de mensualités gardée sur l'épargne. Le plus bas des deux plafonds l'emporte (aujourd'hui : ${m.limite}). Crédits en différé comptés à leur mensualité pleine. Estimation, pas une décision de banque.</p>`, { simple: true })}
   </div>` + blocAbonnements(S);
   return seg;
@@ -398,9 +393,7 @@ function blocLocation(b) {
   const L = b.location, et = L.etapes || [], faits = et.filter((e) => e.fait).length;
   const groupes = [...new Set(et.map((e) => e.groupe))];
   return `<h2>Location : ${h(b.nom)}</h2><div class="carte">
-    <div class="ligne"><span>${faits} / ${et.length} étapes</span><button class="btn petit" data-a="reglerLocation" data-x="${b.id}">Régler</button></div>
-    <div style="height:8px;background:var(--doux);border-radius:4px;margin:6px 0 10px"><div style="height:8px;width:${Math.round(100 * faits / (et.length || 1))}%;background:var(--vert);border-radius:4px"></div></div>
-    <div class="gris petit">Loyer visé ${eur(L.loyer_vise)} + ${eur(L.provision_charges ?? b.charges ?? 0)} de charges · fin des travaux prévue : ${L.fin_travaux_prevue ? dateFr(L.fin_travaux_prevue) : "à fixer"}</div>
+    <div class="ligne"><div><small class="gris">Loyer visé</small><div class="gros moyen">${eur(L.loyer_vise)}</div><div class="gris petit">+ ${eur(L.provision_charges ?? b.charges ?? 0)} de charges</div></div><div class="n"><small class="gris">Fin des travaux</small><div><b>${L.fin_travaux_prevue ? dateFr(L.fin_travaux_prevue) : "à fixer"}</b></div><button class="btn petit" style="margin-top:6px" data-a="reglerLocation" data-x="${b.id}">Régler</button></div></div>${avancement(faits, et.length)}
     <div class="boutons" style="margin:8px 0"><button class="btn petit" data-a="annonceLocation" data-x="${b.id}">Annonce</button><button class="btn petit" data-a="photosLocation" data-x="${b.id}">Photos à prendre</button><button class="btn petit" data-a="ajouterCandidat" data-x="${b.id}">+ Candidat</button></div>
     ${blocCandidats(b)}
     ${blocPlancher(b)}
@@ -476,7 +469,7 @@ function blocCandidats(b) {
   return `<h4 style="margin:10px 0 4px">Candidats</h4>${cands.map((c) => { const n = noteCandidat(c, L); return `<div class="ligne" style="padding:6px 0;border-bottom:1px solid var(--bord)">
     <div><b>${h(c.nom)}</b> <span class="badge ${n.niveau}">${n.ratio ? n.ratio.toFixed(1).replace(".", ",") + " × le loyer" : "revenus ?"}</span><div class="gris petit">${h(c.statut || "Nouveau")}${c.visite ? " · visite le " + dateFr(c.visite) : ""}${c.dossier_complet ? " · dossier complet" : " · dossier incomplet"}${c.garant ? " · garant" : ""}</div></div>
     <span style="white-space:nowrap">${/Retenu|Pressenti/.test(c.statut || "") && !(b.chambres || []).some((x) => x.reserve || x.bail) ? `<button class="btn petit" data-a="creerBail" data-x="${b.id}:${c.j}">Créer son bail</button> ` : ""}<button class="btn petit" data-a="modifierCandidat" data-x="${b.id}:${c.j}">✎</button></span></div>`; }).join("")}
-  <p class="gris petit">Revenus nets du ménage comparés au loyer + charges (garant compté à moitié). On ne demande que ce que la loi permet : identité, composition de ménage, montant des revenus, preuve de paiement des loyers précédents.</p>`;
+  ${bloc("aide-candidats", "Ce qu’on peut demander", "", `<p class="gris petit">Revenus nets du ménage comparés au loyer + charges (garant compté à moitié). On ne demande que ce que la loi permet : identité, composition de ménage, montant des revenus, preuve de paiement des loyers précédents.</p>`, { simple: true })}`;
 }
 
 // Loyer plancher : à partir de quand le bien se paie tout seul
@@ -545,13 +538,19 @@ function blocChambres(S) {
 }
 
 // ---------- Secrétaire : procédures (juge de paix) ----------
+const avancement = (n, tot) => `<div class="hb-p" style="margin-top:10px"><i class="vert" style="width:${Math.max(1, 100 * n / (tot || 1)).toFixed(1)}%"></i></div><div class="gris petit" style="margin:5px 0 8px">${n} étape${n > 1 ? "s" : ""} sur ${tot} faite${n > 1 ? "s" : ""}</div>`;
+function quandEtape(q, AUJ) {
+  const m = String(q).match(/^(\d{2})\/(\d{2})\/(\d{4})$/); if (!m) return `<small>${h(q)}</small>`;
+  const d = `${m[3]}-${m[2]}-${m[1]}`, n = joursEntre(AUJ, d);
+  return `<small class="${n <= 0 ? "neg" : n <= 3 ? "orange-t" : ""}">${n < 0 ? "en retard, prévu le " + q : n === 0 ? "aujourd'hui" : n === 1 ? "demain" : n <= 14 ? `dans ${n} jours, le ${q}` : "le " + q}</small>`;
+}
 function blocProcedures(S) {
   const P = (S.cfg.procedures || []).map((p, i) => ({ ...p, i })).filter((p) => p.statut !== "terminée");
   if (!P.length) return "";
   return `<h2>Procédures en cours</h2>${P.map((p) => { const et = p.etapes || [], faits = et.filter((e) => e.fait).length, b = S.res.baux.find((x) => x.nom === p.locataire);
     return `<div class="carte"><div class="ligne"><h4 style="margin:0">${h(p.type)} – ${h(p.locataire)}</h4><span class="badge ${p.statut === "en attente" ? "gris" : "orange"}">${h(p.statut)}</span></div>
-    <div class="gris petit">${faits} / ${et.length} étapes${p.audience ? " · audience le " + dateFr(p.audience) : ""}${b ? " · dû aujourd'hui " + eur(b.arriere + (b.dettesDues || 0)) : ""}</div>
-    ${(() => { const li = ([e, j]) => `<label style="display:flex;gap:8px;align-items:flex-start;padding:5px 0"><input type="checkbox" data-a="etapeProcedure" data-x="${p.i}:${j}" ${e.fait ? "checked" : ""}><span>${h(e.libelle)}${e.quand ? ` <span class="gris petit">(${h(e.quand)})</span>` : ""}${e.fait && e.date ? ` <span class="gris petit">– fait le ${dateFr(e.date)}</span>` : ""}</span></label>`, T = et.map((e, j) => [e, j]);
+    <div class="gris petit">${b ? "Dû aujourd'hui : " + eur(b.arriere + (b.dettesDues || 0)) : ""}${p.audience ? " · audience le " + dateFr(p.audience) : ""}</div>${avancement(faits, et.length)}
+    ${(() => { const li = ([e, j]) => `<label class="pas"><input type="checkbox" data-a="etapeProcedure" data-x="${p.i}:${j}" ${e.fait ? "checked" : ""}><span>${h(e.libelle)}${e.fait && e.date ? `<small>fait le ${dateFr(e.date)}</small>` : e.quand ? quandEtape(e.quand, S.res.AUJ) : ""}</span></label>`, T = et.map((e, j) => [e, j]);
       const reste = T.filter(([e]) => !e.fait);
       return reste.slice(0, 5).map(li).join("") + (reste.length > 5 ? bloc("proc-suite-" + p.i, "Ensuite", pl(reste.length - 5, "étape"), reste.slice(5).map(li).join(""), { simple: true }) : "") + (faits ? bloc("proc-faits-" + p.i, "Déjà fait", String(faits), T.filter(([e]) => e.fait).map(li).join(""), { simple: true }) : ""); })()}
     ${p.note ? bloc("proc-note-" + p.i, "Notes du dossier", "", `<p class="gris petit">${h(p.note)}</p>`, { simple: true }) : ""}
@@ -564,10 +563,11 @@ function blocAbonnements(S) {
   if (!L.length) return "";
   const pc = (x) => (x == null ? "–" : (x > 0 ? "+" : "") + Math.round(x * 100) + " %");
   const tot = L.reduce((t, a) => t + a.recent, 0);
-  return `<h2>Abonnements et contrats</h2><div class="carte"><div class="tableau"><table><tr><th>Bien · poste</th><th class="n">12 derniers mois</th><th class="n">Tendance</th></tr>
-  ${L.map((a) => `<tr><td>${h(a.nom.split(" – ")[0])} · ${h(a.poste)}<div class="gris petit">${h(a.fournisseur)} · ~${eur(a.mois)}/mois${a.parLocataires ? " · payé par les locataires" : a.refacture ? ` · hors ${eur(a.refacture)} refacturés au locataire` : ""}</div></td><td class="n">${eur(a.recent)}</td><td class="n ${a.hausse && !a.parLocataires ? "neg" : ""}">${pc(a.evol6)}${a.hausse && !a.parLocataires ? " ⚠" : ""}</td></tr>`).join("")}
-  <tr><td><b>Total</b></td><td class="n"><b>${eur(tot)}</b></td><td></td></tr></table></div>
-  <p class="gris petit">Tendance : 6 derniers mois comparés aux mêmes 6 mois de l'an passé, d'après les paiements reconnus, remboursements du fournisseur déduits. ⚠ = hausse de plus de 15 % : le Comptable te propose quoi faire dans ses messages.</p></div>`;
+  const ligne = (a) => ({ nom: `${a.poste} · ${a.nom.split(" – ")[0]}`, v: Math.max(0, a.recent), texte: eur(Math.round(a.recent)), sous: `${a.fournisseur} · ~${eur(a.mois)}/mois${a.parLocataires ? " · payé par les locataires" : a.refacture ? ` · hors ${eur(a.refacture)} refacturés` : ""}`, droite: a.evol6 == null ? "" : `${a.evol6 > 0 ? "▲" : a.evol6 < 0 ? "▼" : ""} ${pc(a.evol6)}`, alerte: a.hausse && !a.parLocataires });
+  const T = [...L].sort((a, b) => b.recent - a.recent), max = Math.max(...T.map((a) => a.recent), 1);
+  return `<h2>Abonnements et contrats</h2><div class="carte"><small class="gris">12 derniers mois</small><div class="gros moyen">${eur(Math.round(tot))}</div><div class="gris petit">soit ${eur(Math.round(tot / 12))} par mois</div>
+  ${barres(T.slice(0, 5).map(ligne), max)}${T.length > 5 ? bloc("abos-suite", `Voir les ${T.length - 5} autres`, "", barres(T.slice(5).map(ligne), max), { simple: true }) : ""}
+  ${bloc("abos-aide", "Que veut dire la tendance", "", `<p class="gris petit">Les 6 derniers mois comparés aux mêmes 6 mois de l'an passé, remboursements déduits. En rouge : hausse de plus de 15 %, Claire te propose alors quoi faire.</p>`, { simple: true })}</div>`;
 }
 
 // ---------- Le bureau : les employés dessinés et animés ----------
@@ -645,7 +645,7 @@ function momentJournee(d = new Date()) {
 function prioritesDuJour(note) {
   if (!note.length) return `<div class="prio calme"><span class="pastille-av" style="background:${PERSOS.directeur.habit}">M</span><div><b>Marc</b><div class="petit">Rien d'urgent aujourd'hui, la société tourne.</div></div></div>`;
   return `<div class="prio"><div class="prio-tete"><span class="pastille-av" style="background:${PERSOS.directeur.habit}">M</span><div><b>Les priorités de Marc</b><div class="petit gris">Ce que tu dois regarder aujourd'hui</div></div></div>
-    <ol>${note.map((t, i) => `<li><span class="num">${i + 1}</span><span>${h(t)}</span></li>`).join("")}</ol></div>`;
+    <ol>${note.map((t, i) => `<li><span class="num">${i + 1}</span>${(() => { const m = String(t).match(/^(.{6,70}?) : ([\s\S]+)$/); return m ? `<span class="pr" tabindex="0"><b>${h(m[1])}</b><span>${h(m[2].charAt(0).toUpperCase() + m[2].slice(1))}</span></span>` : `<span class="pr" tabindex="0"><span>${h(t)}</span></span>`; })()}</li>`).join("")}</ol></div>`;
 }
 function bureauVivant(S, msgs, etat, aujourdhuiTravaille) {
   const mj = momentJournee();
