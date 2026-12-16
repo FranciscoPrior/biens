@@ -116,7 +116,9 @@ function etatSynchro() {
 }
 
 // ---------- Modifications ----------
-async function modifier(changements, resume) {
+// annuler : changements inverses, proposés par un bouton dans le petit message de confirmation
+async function modifier(changements, resume, annuler) {
+  const retour = annuler && (() => modifier(annuler, `Annulé : ${resume}`));
   for (const c of changements) appliquerChangement(S.cfg, c);
   const clair = { changements, resume, date: new Date().toISOString(), appareil: navigator.userAgent.slice(0, 60) };
   const nom = `changements/${new Date().toISOString().replace(/[:.]/g, "-")}-${nouvelId()}.enc`;
@@ -126,10 +128,10 @@ async function modifier(changements, resume) {
     const t = await chiffrer(clair, S.code);
     await S.depot.ecrire(nom, t, resume || "modification");
     const cache = JSON.parse(localStorage.getItem(CLE.changements) || "{}"); cache[nom] = t; localStorage.setItem(CLE.changements, JSON.stringify(cache));
-    toast("Enregistré ✓");
+    toast("Enregistré ✓", retour);
   } catch (e) {
     const att = JSON.parse(localStorage.getItem(CLE.attente) || "[]"); att.push({ nom, clair }); localStorage.setItem(CLE.attente, JSON.stringify(att));
-    toast("Enregistré sur l'appareil, envoi dès que possible");
+    toast("Enregistré sur l'appareil, envoi dès que possible", retour);
   }
   etatSynchro();
 }
@@ -144,7 +146,11 @@ async function envoyerAttente() {
 window.addEventListener("online", () => S.res && envoyerAttente());
 
 // ---------- Fenêtres et formulaires ----------
-function toast(t) { const el = $("#toast"); el.textContent = t; el.style.display = "block"; clearTimeout(toast.t); toast.t = setTimeout(() => (el.style.display = "none"), 2600); }
+function toast(t, annuler) {
+  const el = $("#toast"); el.textContent = t; el.style.display = "block"; clearTimeout(toast.t);
+  if (annuler) { const b = document.createElement("button"); b.textContent = "Annuler"; b.onclick = () => { el.style.display = "none"; annuler(); }; el.append(b); }
+  toast.t = setTimeout(() => (el.style.display = "none"), annuler ? 7000 : 2600);
+}
 function fenetre(html) { if ($("#fond").style.display !== "flex" && history.state?.vue) history.pushState(history.state, ""); $("#fenetre").innerHTML = html; $("#fond").style.display = "flex"; $("#fenetre").scrollTop = 0; }
 function fermer() { $("#fond").style.display = "none"; }
 $("#fond").addEventListener("click", (e) => { if (e.target.id === "fond") fermer(); });
@@ -349,7 +355,7 @@ function vueAccueil() {
   const R = S.res, t = R.total;
   return `${S.horsLigne ? `<div class="carte" style="border-color:var(--orange);color:var(--orange)">Pas de connexion : tu vois la dernière copie enregistrée sur ce GSM.</div>` : ""}
   <h2 style="margin-top:8px">À faire${R.alertes.length ? ` · ${alertesGroupees(R.alertes).length}` : ""}</h2>
-  ${R.alertes.length ? (() => { const rang = { rouge: 0, orange: 1 }; const L = alertesGroupees(R.alertes).map((a, i) => [a, i]).sort((x, y) => ((rang[x[0].niveau] ?? 2) - (rang[y[0].niveau] ?? 2)) || x[1] - y[1]).map((x) => x[0]); const li = (a) => { const ou = ouAlerte(a), id = a.cle.startsWith("rappel:") ? a.cle.slice(7) : ""; return `<li tabindex="0" class="${a.niveau}" ${ou ? `data-a="voirAlerte" data-x="${h(ou)}"` : ""}>${texteAlerte(a.texte)}${id ? ` <button class="btn petit" data-a="faitEvenement" data-x="${h(id)}" style="margin-top:6px">Fait</button>` : ""}</li>`; }; return `<div class="alertes" style="padding:0"><ul class="alertes" style="border:0;border-radius:0">${L.slice(0, 3).map(li).join("")}</ul>${L.length > 3 ? `<details class="plus"><summary>Voir les ${L.length - 3} autres</summary><ul class="alertes">${L.slice(3).map(li).join("")}</ul></details>` : ""}</div>`; })() : `<div class="ok">Rien à signaler : loyers à jour, aucune échéance proche.</div>`}
+  ${R.alertes.length ? (() => { const rang = { rouge: 0, orange: 1 }; const L = alertesGroupees(R.alertes).map((a, i) => [a, i]).sort((x, y) => ((rang[x[0].niveau] ?? 2) - (rang[y[0].niveau] ?? 2)) || x[1] - y[1]).map((x) => x[0]); const li = (a) => { const ou = ouAlerte(a), id = a.cle.startsWith("rappel:") ? a.cle.slice(7) : ""; return `<li tabindex="0" class="${a.niveau}" ${ou ? `data-a="voirAlerte" data-x="${h(ou)}"` : ""}>${texteAlerte(a.texte)}${id ? ` <button class="btn petit" data-a="faitEvenement" data-x="${h(id)}" style="margin-top:6px">Fait</button>` : ""}</li>`; }; return `<div class="alertes" style="padding:0"><ul class="alertes" style="border:0;border-radius:0">${L.slice(0, 3).map(li).join("")}</ul>${L.length > 3 ? `<details class="plus"><summary>${L.length === 4 ? "Voir la dernière" : `Voir les ${L.length - 3} autres`}</summary><ul class="alertes">${L.slice(3).map(li).join("")}</ul></details>` : ""}</div>`; })() : `<div class="ok">Rien à signaler : loyers à jour, aucune échéance proche.</div>`}
   ${agenda(R)}
   ${heroAccueil(R, t)}
   <p class="gris petit pied">Données préparées par le PC le ${dateFr(S.base.genere.slice(0, 10))} · dernière opération bancaire : ${dateFr(R.derniereOperation)}.
@@ -640,7 +646,7 @@ function vueSuivi() {
   const ev = [...S.cfg.evenements].sort((a, b) => b.date.localeCompare(a.date));
   const rappels = ev.filter((e) => e.rappel && !e.fait).sort((a, b) => a.rappel.localeCompare(b.rappel));
   return `<div class="ligne"><h2 style="margin-top:4px">Rappels à venir</h2><button class="btn principal petit" data-a="ajouterEvenement">+ Noter</button></div>
-  <div class="carte">${rappels.length ? `<div class="tl">${rappels.slice(0, 5).map((e) => ligneEvenement(e)).join("")}</div>${rappels.length > 5 ? bloc("rappels-suite", `Voir les ${rappels.length - 5} suivants`, "", `<div class="tl">${rappels.slice(5).map((e) => ligneEvenement(e)).join("")}</div>`, { simple: true }) : ""}` : `<p class="gris">Aucun rappel. Note un appel, une visite ou une chose à faire, avec une date de rappel : elle apparaîtra dans « À faire » et dans l'e-mail du matin.</p>`}</div>
+  <div class="carte">${rappels.length ? `<div class="tl">${rappels.slice(0, 5).map((e) => ligneEvenement(e)).join("")}</div>${rappels.length > 5 ? bloc("rappels-suite", rappels.length === 6 ? "Voir le dernier" : `Voir les ${rappels.length - 5} suivants`, "", `<div class="tl">${rappels.slice(5).map((e) => ligneEvenement(e)).join("")}</div>`, { simple: true }) : ""}` : `<p class="gris">Aucun rappel. Note un appel, une visite ou une chose à faire, avec une date de rappel : elle apparaîtra dans « À faire » et dans l'e-mail du matin.</p>`}</div>
   ${(() => { const p = ev.filter((e) => !e.rappel || e.fait); return `<div class="carte groupe">${bloc("historique", "Historique", pluriel(p.length, "note"), p.length ? `<div class="tl">${p.slice(0, 150).map((e) => ligneEvenement(e)).join("")}</div>` : `<p class="gris">Rien de noté pour l'instant.</p>`)}</div>`; })()}`;
 }
 
@@ -830,7 +836,7 @@ const ACTIONS = {
     { id: "date", label: "Date", type: "date", requis: true }, { id: "libelle", label: "Quoi", requis: true },
   ], (v) => modifier([{ action: "definir", chemin: ["baux", S.fiche, "echeances"], valeur: [...(S.cfg.baux[S.fiche].echeances || []), v].sort((a, b) => a.date.localeCompare(b.date)) }], `Échéance ${S.fiche}`)),
   faitEcheance: (i) => { const e = S.cfg.baux[S.fiche].echeances[+i]; modifier([{ action: "definir", chemin: ["baux", S.fiche, "echeances", +i], valeur: { ...e, fait: !e.fait, fait_le: e.fait ? undefined : aujourdhui() } }], `Échéance ${e.fait ? "à refaire" : "faite"} : ${S.fiche}`); },
-  supprEcheance: (i) => { const l = [...S.cfg.baux[S.fiche].echeances]; l.splice(+i, 1); modifier([{ action: "definir", chemin: ["baux", S.fiche, "echeances"], valeur: l }], `Échéance retirée ${S.fiche}`); },
+  supprEcheance: (i) => { if (!confirm("Retirer cette échéance ?")) return; const l = [...S.cfg.baux[S.fiche].echeances]; l.splice(+i, 1); modifier([{ action: "definir", chemin: ["baux", S.fiche, "echeances"], valeur: l }], `Échéance retirée ${S.fiche}`); },
   ajouterPaiement: () => formulaire("Paiement hors banque", [
     { type: "texte-libre", label: "Pour un paiement en liquide ou sur un compte non relié. Les virements sur les comptes reliés sont vus automatiquement." },
     { id: "date", label: "Date", type: "date", valeur: S.res.AUJ, requis: true },
@@ -858,7 +864,7 @@ const ACTIONS = {
     ], (v) => modifier([{ action: "remplacer", chemin: ["evenements"], valeur: { ...e, ...v, rappel: v.rappel || null } }], "Note modifiée"),
     { supprimer: "Supprimer", surSupprimer: () => modifier([{ action: "supprimer", chemin: ["evenements"], id }], "Note supprimée") });
   },
-  faitEvenement: (id) => { const e = S.cfg.evenements.find((x) => x.id === id); modifier([{ action: "remplacer", chemin: ["evenements"], valeur: { ...e, fait: true } }], "Rappel fait"); },
+  faitEvenement: (id) => { const e = S.cfg.evenements.find((x) => x.id === id); modifier([{ action: "remplacer", chemin: ["evenements"], valeur: { ...e, fait: true } }], "Rappel fait", [{ action: "remplacer", chemin: ["evenements"], valeur: { ...e } }]); },
 
   preparerDecompte: () => {
     const an = +S.res.AUJ.slice(0, 4) - (S.res.AUJ.slice(5) < "07-01" ? 1 : 0);
@@ -1028,7 +1034,7 @@ ACTIONS.reglerLocation = (id) => {
     { id: "surface", label: "Surface habitable (m²)", type: "number", valeur: L.surface },
   ], (v) => modifier(Object.entries(v).map(([k, val]) => ({ action: "definir", chemin: ["biens", i, "location", k], valeur: val === "" ? null : val })), "Réglages de location"));
 };
-ACTIONS.suiviRecu = (i) => modifier([{ action: "definir", chemin: ["suivis", +i, "statut"], valeur: "reçu" }, { action: "definir", chemin: ["suivis", +i, "recu_le"], valeur: aujourdhui() }], "Réponse reçue");
+ACTIONS.suiviRecu = (i) => modifier([{ action: "definir", chemin: ["suivis", +i, "statut"], valeur: "reçu" }, { action: "definir", chemin: ["suivis", +i, "recu_le"], valeur: aujourdhui() }], "Réponse reçue", [{ action: "definir", chemin: ["suivis", +i, "statut"], valeur: S.cfg.suivis[+i].statut }, { action: "definir", chemin: ["suivis", +i, "recu_le"], valeur: null }]);
 ACTIONS.suiviRelance = (i) => { const d = new Date(); d.setDate(d.getDate() + 7); modifier([{ action: "definir", chemin: ["suivis", +i, "relance"], valeur: d.toISOString().slice(0, 10) }, { action: "definir", chemin: ["suivis", +i, "derniere_relance"], valeur: aujourdhui() }], "Relance faite"); };
 ACTIONS.ajouterSuivi = () => { const d = new Date(); d.setDate(d.getDate() + 10); formulaire("Réponse attendue", [
   { id: "a", label: "De qui ?", requis: true }, { id: "objet", label: "Quoi ?", requis: true },
