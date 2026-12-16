@@ -194,10 +194,10 @@ export function progression(res) {
     const L = b.location, reste = (L.etapes || []).filter((e) => !e.fait && e.groupe === "Travaux").length;
     leviers.push({ gainAn: 12 * L.loyer_vise, texte: `Louer ${court(b.nom)} : ${eur(L.loyer_vise)}/mois, soit ${eur(12 * L.loyer_vise)} par an${L.fin_travaux_prevue ? ` (fin des travaux prévue le ${dateFr(L.fin_travaux_prevue)}${reste ? `, encore ${reste} ${reste > 1 ? "étapes" : "étape"} de travaux` : ""})` : ""}. Chaque mois de retard coûte un loyer.` });
   }
-  if (t.arriere > 0) leviers.push({ gainAn: t.arriere, texte: `Récupérer les arriérés de loyer : ${eur(Math.round(t.arriere))}${(res.cfg.procedures || []).some((p) => p.statut !== "terminée") ? " (procédure en cours)" : ""}.` });
+  if (t.arriere > 0) leviers.push({ uneFois: true, gainAn: t.arriere, texte: `Récupérer les arriérés de loyer : ${eur(Math.round(t.arriere))}${(res.cfg.procedures || []).some((p) => p.statut !== "terminée") ? " (procédure en cours)" : ""}.` });
   for (const c of bilanCharges(res)) {
     const nb = Math.max(1, (c.bien.chambres || []).length), prov = c.provisions / 12 / nb, conseil = c.conseil;
-    if (c.ecart < -50) leviers.push({ gainAn: -c.ecart, texte: `Réclamer le solde des charges au décompte de ${court(c.bien.nom)} : environ ${eur(Math.round(-c.ecart))} (les provisions couvrent ${c.couverture} % des frais).` });
+    if (c.ecart < -50) leviers.push({ uneFois: true, gainAn: -c.ecart, texte: `Réclamer le solde des charges au décompte de ${court(c.bien.nom)} : environ ${eur(Math.round(-c.ecart))} (les provisions couvrent ${c.couverture} % des frais).` });
     if (conseil > prov + 2) for (const x of res.baux.filter((x) => !x.termine && x.bail.fin && x.bail.fin >= AUJ && (x.bail.renouveler === false || x.bail.conge_envoye || x.bail.conge_locataire) && (c.bien.chambres || []).some((ch) => ch.cle === x.bail.chambre))) {
       const g = (x.relocation?.gain > 0 ? x.relocation.gain : 0) + (conseil - prov);
       leviers.push({ gainAn: 12 * g, texte: `Relouer ${x.bail.chambre} (libre après le ${dateFr(x.bail.fin)}) : loyer ${x.relocation?.gain > 0 ? `remis à l'indice (${eur(x.relocation.base)} → ${eur(x.relocation.loyer)})` : "inchangé"} et provision de charges à ${eur(conseil)} au lieu de ${eur(Math.round(prov))}, soit ${eur(Math.round(12 * g))} de plus par an.` });
