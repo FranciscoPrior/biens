@@ -34,14 +34,15 @@ const blocRegle = (S) => { const b = oeilPatrimoine({ prix: 1, travaux: 0, loyer
 // Ce qui débloque le prochain achat, avec les dates
 function blocProchainAchat(S, cap) {
   const P = prochainAchat(S.res, S.base.soldes || [], cap); if (!P) return "";
-  const quand = !P.tard ? "pas avant six ans" : P.tot.mois === P.tard.mois ? nomMois(P.tard.mois) : `entre ${nomMois(P.tot.mois)} et ${nomMois(P.tard.mois)}`, L = [];
-  const E = (titre, texte, d) => L.push(`<div class="fixe"><b>${titre}<small>${texte}</small></b><strong>${d}</strong></div>`), date = (d) => dateFr(d).slice(3);
+  const L = [], E = (titre, texte, d) => L.push(`<div class="fixe"><b>${titre}<small>${texte}</small></b><strong>${d}</strong></div>`), date = (d) => dateFr(d).slice(3), rond = (n) => eur(Math.round(n / 10) * 10), quand = P.avec ? "Dès " + nomMois(P.avec.mois) : "Pas avant six ans";
+  const recule = P.credit && P.sans && P.avec && P.sans.mois > P.avec.mois;
   if (P.loue) E(`Louer ${h(P.biens.join(" et "))}`, `Les biens passent de ${eur(Math.round(P.cash))} à ${P.cashApres >= 0 ? "+" : ""}${eur(Math.round(P.cashApres))} par mois, et le budget d'achat de ${eur(cap.maintenant.budget)} à environ ${eur(cap.apres.emprunt)}.`, date(P.loue));
   if (P.retard) E("Régler le loyer en retard", `${eur(Math.round(S.res.total.arriere))} dus aujourd'hui. Le bail finit le ${dateFr(P.retard)}.`, date(P.retard));
-  E("Refaire la réserve", `${cap.P.reserve_mois} mois de crédits, soit ${eur(Math.round(cap.reserve / 100) * 100)}. Au plus bas, l'épargne sera à ${eur(Math.round(P.bas.solde / 10) * 10)} en ${nomMois(P.bas.mois)}.`, P.tard ? date(P.tard.mois + "-01") : "plus tard");
-  return `<h2>Quand racheter ?</h2><div class="carte"><small class="gris">Prochain achat sans fragiliser la famille</small><div class="gros moyen" style="font-size:24px">${quand.charAt(0).toUpperCase() + quand.slice(1)}</div>
-    <div class="menu-l sans leviers">${L.join("")}</div>${P.gagne > 0 ? `<p style="margin:10px 0 0"><b>Avec ${eur(P.effort)} de plus par mois, ce serait ${P.gagne} mois plus tôt.</b></p>` : ""}
-    ${bloc("calcul-racheter", "Comment c'est calculé", "", `<p class="gris petit">Vos versements, moins les besoins moyens de la famille et des biens, moins les gros paiements connus. La date au plus tôt ne compte pas l'impôt sur les biens ; la date au plus tard le compte. Il faut que tout reste loué et payé.${P.sansPrix ? ` ${pl(P.sansPrix, "étape")} du chantier sans prix ne ${P.sansPrix > 1 ? "sont" : "est"} pas ${P.sansPrix > 1 ? "comptées" : "comptée"} : la date peut reculer.` : ""} Un bien acheté bien en dessous de sa valeur peut changer le calcul. Estimation, pas un conseil d'investissement.</p>`, { simple: true })}</div>`;
+  E("Garder la réserve", `${cap.P.reserve_mois} mois de crédits, soit ${eur(Math.round(cap.reserve / 100) * 100)}.${P.credit ? ` Atteinte grâce aux ${rond(P.credit)} encore à prélever sur le crédit travaux.` : ""}`, P.avec ? date(P.avec.reserve + "-01") : "plus tard");
+  return `<h2>Quand racheter ?</h2><div class="carte"><small class="gris">Prochain achat sans fragiliser la famille</small><div class="gros moyen" style="font-size:24px">${quand}</div>
+    ${recule ? `<p style="margin:6px 0 4px"><b>${P.sansPrix.length ? `À condition que les travaux restants coûtent moins de ${eur(Math.max(0, Math.floor(P.marge / 100) * 100))}.` : ""}</b> ${P.sansPrix.length ? "S'ils" : "Si les travaux restants"} prennent tout le crédit, ce sera plutôt ${nomMois(P.sans.mois)}.</p>` : ""}
+    <div class="menu-l sans leviers">${L.join("")}</div>
+    ${bloc("calcul-racheter", "Comment c'est calculé", "", `<p class="gris petit">Vos versements, moins les besoins moyens de la famille et des biens, l'impôt sur les biens et les gros paiements connus.${P.credit ? ` Crédit travaux : versé par la banque sur présentation des factures, compté en ${nomMois(P.quandCredit)}, avec ${eur(Math.round(P.interets))} d'intérêts de plus par mois. Ce n'est pas un gain : c'est une dette en plus.` : ""}${P.sansPrix.length ? ` Travaux sans prix : ${h(P.sansPrix.map((x) => x.toLowerCase()).join(", "))}.` : ""}${P.gagne > 0 ? ` Dans le cas prudent, ${eur(P.effort)} de plus par mois feraient gagner ${P.gagne} mois.` : ""} Il faut que tout reste loué et payé. Estimation, pas un conseil d'investissement.</p>`, { simple: true })}</div>`;
 }
 const icone = (a) => `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${ICO[a]}</svg>`;
 // Peaufinage du texte : « 474,00 € » → « 474 € » (les centimes restent quand il y en a)
@@ -103,11 +104,11 @@ export function societe(S) {
     {
       const L = depensesAVenir(S.cfg, AUJ), tot = L.reduce((t, x) => t + x.montant, 0);
       if (L.length) {
-        const ep = cap.epargne || 0, apres = ep - tot;
+        const ep = cap.epargne || 0, apres = ep - tot, aPrelever = R.biens.reduce((s, x) => s + Math.max(0, x.chantier?.resteAPrelever || 0), 0);
         dit("comptable", "directeur", `À prévoir d'ici 6 mois : ${L.map((x) => `${eur(x.montant)} (${x.quoi}, le ${dateFr(x.quand)})`).join(" ; ")}. ` +
           (apres >= (cap.reserve || 0) ? `L'épargne (${eur(Math.round(ep))}) le couvre et garde la réserve de sécurité.`
             : apres >= 0 ? `L'épargne (${eur(Math.round(ep))}) le couvre, mais il ne restera qu'environ ${eur(Math.round(apres))}, sous la réserve conseillée de ${eur(Math.round(cap.reserve || 0))} : mettre de côté chaque mois d'ici là.`
-            : `L'épargne (${eur(Math.round(ep))}) ne suffit pas : il manque environ ${eur(Math.round(-apres))}.`), apres >= (cap.reserve || 0) ? "" : "orange");
+            : `L'épargne (${eur(Math.round(ep))}) ne suffit pas : il manque environ ${eur(Math.round(-apres))}.`) + (aPrelever > 0 ? ` En plus, ${eur(Math.round(aPrelever))} restent à prélever sur le crédit travaux, sur présentation des factures.` : ""), apres >= (cap.reserve || 0) ? "" : "orange");
       }
     }
     // Perspective : cash-flow mensuel des biens loués, et ce qu'il devient quand les biens en préparation seront loués
