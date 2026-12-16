@@ -875,10 +875,12 @@ const ACTIONS = {
       { id: "loyer_prevu", label: "Loyer prévu (si pas encore loué)", type: "number", valeur: b.loyer_prevu },
       { id: "charges_mensuelles_estimees", label: "Charges propriétaire estimées / mois", type: "number", valeur: b.charges_mensuelles_estimees },
       { id: "charges_note", label: "Remarque sur les charges", type: "textarea", valeur: b.charges_note },
+      { id: "revenu_cadastral", label: "Revenu cadastral non indexé", type: "number", valeur: b.revenu_cadastral, aide: "Sur l'avertissement-extrait de rôle du précompte immobilier. Sert au dossier impôts." },
+      { id: "proprietaire_depuis", label: "Propriétaire depuis le", type: "date", valeur: b.proprietaire_depuis },
     ], (v) => {
       const ch = [];
       const set = (k, val) => { if (JSON.stringify(b[k] ?? null) !== JSON.stringify(val ?? null)) ch.push({ action: "definir", chemin: ["biens", +i, k], valeur: val }); };
-      for (const k of ["nom", "type", "valeur", "cout_achat", "loyer_prevu", "charges_mensuelles_estimees", "charges_note"]) set(k, v[k] === "" ? null : v[k]);
+      for (const k of ["nom", "type", "valeur", "cout_achat", "loyer_prevu", "charges_mensuelles_estimees", "charges_note", "revenu_cadastral", "proprietaire_depuis"]) set(k, v[k] === "" ? null : v[k]);
       set("adresse", [v.adresse1, v.adresse2].filter(Boolean));
       if (ch.length) modifier(ch, `Bien ${v.nom} modifié`);
     });
