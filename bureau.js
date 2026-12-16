@@ -1,6 +1,7 @@
 import { rapportBilan } from "./bilan.js";
 // Onglet « Bureau » : rapports à imprimer ou enregistrer en PDF, courriers, export pour le comptable,
 // et le résumé du dernier contrôle de l'archiviste. Aucune donnée dans ce fichier : tout vient des données déchiffrées.
+import { impotsBiens } from "./comptable.js";
 import { eur, dateFr, nomMois, sansAccent, r2, enchereFinie } from "./calcul.js";
 
 const h = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -57,6 +58,22 @@ function rapportAnnuel(S, an) {
   const t = locatifs.reduce((s, r) => s.map((x, i) => (i ? r2(x + r[i]) : x)), ["Total des biens à louer", 0, 0, 0, 0]);
   html = html.replace("</p>", `</p><h2 style="font-size:13pt">Résumé</h2>${tableau(["Bien", "Rentrées", "Dépenses", "Crédits", "Résultat"], resume.map((r) => [r[0], r[1], -r[2], -r[3], r[4]]), [t[0], t[1], -t[2], -t[3], t[4]])}`);
   return html + pied(S);
+}
+
+function rapportImpots(S, an) {
+  const I = impotsBiens(S.res, an), c = (x) => String(x).replace(".", ",");
+  let html = `<h1 style="font-size:16pt">Dossier impôts : biens à louer, revenus ${an}</h1><p>${h(S.cfg.bailleur.noms)} – déclaration à rentrer en ${an + 1} (exercice d'imposition ${an + 1})</p>`;
+  if (I.manque.length) html += `<p><b>Revenu cadastral manquant :</b> ${I.manque.map((b) => h(b.nom)).join(", ")}. Il est sur l'avertissement-extrait de rôle du précompte immobilier (à noter dans Biens → Modifier).</p>`;
+  html += `<h2 style="font-size:13pt">1. À déclarer au cadre III, code 1106 / 2106</h2>` + tableau(["Bien", "Revenu cadastral", "Jours", "À déclarer (ménage)"],
+    I.lignes.map((l) => [l.bien.nom + (l.depuis ? ` (à vous depuis le ${dateFr(l.depuis)})` : ""), l.rc || "?", `${l.jours} / ${l.total}`, l.aDeclarer]), ["Total", "", "", I.aDeclarer]);
+  html += `<p>Montants non indexés : l'administration les indexe elle-même. Mariés sous le régime légal : moitié chacun (1106 et 2106). En séparation de biens : chacun selon sa part de propriété.</p>
+    <p>Les loyers eux-mêmes ne se déclarent pas tant que les locataires sont des particuliers qui n'utilisent pas le logement pour leur métier. Si une chambre est louée meublée, la part du loyer pour les meubles se déclare en plus, au cadre VII.</p>`;
+  html += `<h2 style="font-size:13pt">2. Impôt estimé</h2>` + tableau(["Bien", "Montant imposable", "Tranche 45 %", "Tranche 50 %"], I.lignes.map((l) => [l.bien.nom, l.imposable, l.bas, l.haut]), ["Total", I.imposable, I.bas, I.haut]);
+  html += `<p>Calcul : revenu cadastral × ${c(I.coef)}${I.connu ? "" : ` (coefficient ${I.dernier}, celui de ${an} n'est pas encore connu ici)`} × 1,4. La taxe communale s'ajoute à l'impôt. C'est une estimation : le montant exact dépend de toute votre déclaration.</p>
+    <p>Depuis les revenus 2025, les intérêts d'emprunt des biens loués ne sont plus déductibles (circulaire 2026/C/2).</p>`;
+  html += `<h2 style="font-size:13pt">3. Documents à rassembler</h2><ul><li>Avertissement-extrait de rôle du précompte immobilier de chaque bien.</li><li>Attestations fiscales des crédits (la banque les envoie au printemps).</li><li>Baux en cours pendant l'année.</li></ul>
+    <h2 style="font-size:13pt">4. À demander au comptable ou au SPF Finances</h2><ul><li>Le capital remboursé sur les crédits de ces biens peut-il encore donner une réduction d'impôt (épargne à long terme, codes 1358 / 2358) ?</li><li>Les chambres comptent-elles comme louées meublées ?</li></ul>`;
+  return html + `<p style="color:#666;font-size:9pt;margin-top:1cm">Établi le ${dateFr(S.res.AUJ)}. Règles vérifiées en décembre 2026 sur fin.belgium.be. Ce document aide à remplir la déclaration, il ne remplace pas l'avis d'un comptable.</p>`;
 }
 
 function rapportPatrimoine(S) {
@@ -130,6 +147,7 @@ export function vueBureau(S) {
       <button class="btn principal" data-a="rapport" data-x="annuel">Bilan ${S.anBureau} par bien</button>
       <button class="btn" data-a="rapport" data-x="patrimoine">Situation du patrimoine</button>
       <button class="btn" data-a="rapport" data-x="locataires">État des locataires</button>
+      <button class="btn" data-a="rapport" data-x="impots">Dossier impôts ${S.anBureau}</button>
       <button class="btn" data-a="exportCsv">Export Excel ${S.anBureau}</button>
     </div>
     <p class="gris petit">Chaque rapport s'ouvre dans une nouvelle page : relis, corrige si besoin, puis « Imprimer / Enregistrer en PDF ». La situation du patrimoine est faite pour la banque ou le courtier ; l'export Excel pour le comptable ou la déclaration d'impôts.</p>
@@ -172,8 +190,8 @@ export function actionsBureau(S, { rendre, toast, modifier }) {
     },
     anBureau: (v) => { S.anBureau = +v; rendre(); },
     rapport: (quoi) => {
-      const titre = { annuel: `Bilan ${S.anBureau} des biens`, patrimoine: "Situation du patrimoine", locataires: "État des locataires" }[quoi];
-      const corps = quoi === "annuel" ? rapportAnnuel(S, S.anBureau) : quoi === "patrimoine" ? rapportPatrimoine(S) : rapportLocataires(S);
+      const titre = { annuel: `Bilan ${S.anBureau} des biens`, impots: `Dossier impôts ${S.anBureau}`, patrimoine: "Situation du patrimoine", locataires: "État des locataires" }[quoi];
+      const corps = quoi === "annuel" ? rapportAnnuel(S, S.anBureau) : quoi === "impots" ? rapportImpots(S, S.anBureau) : quoi === "patrimoine" ? rapportPatrimoine(S) : rapportLocataires(S);
       window.Courriers.ouvrir(titre, corps);
     },
     ouvrirBilan: (m) => { const b = (S.base.bilans || []).find((x) => x.mois === m); if (b) window.Courriers.ouvrir(`Bilan de ${nomMois(m)}`, rapportBilan(b, S.cfg.bailleur?.noms)); },
