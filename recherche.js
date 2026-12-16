@@ -5,6 +5,7 @@ import { sansAccent, nomMois, dateFr } from "./calcul.js";
 // Les écrans et réglages, avec les mots qui y mènent
 export const ECRANS = [
   ["Prévision des 30 prochains jours", "comptes solde argent manque tenir budget", "previsionComptes", ""],
+  ["Versez-vous assez ?", "budget versement salaire besoin compte commun suffisant", "versezAssez", ""],
   ["Charges des biens", "electricite eau gaz internet assurance precompte fournisseurs decompte regularisation", "seg", "charges"],
   ["Décompte des charges des locataires", "regularisation provision solde annuel", "seg", "charges"],
   ["Crédits et valeur des biens", "pret banque taux mensualite patrimoine", "seg", "biens"],
