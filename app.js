@@ -1007,8 +1007,13 @@ ACTIONS.reglerChambre = (x) => { const c = chambreRel(x); if (!c) return;
     { id: "prolonge", label: "Finalement le locataire actuel reste (ne plus relouer)", type: "case", valeur: false },
   ], (v) => modifier([{ action: "definir", chemin: ["relocations", c.cle, "loyer_vise"], valeur: v.loyer_vise }, { action: "definir", chemin: ["relocations", c.cle, "provision_charges"], valeur: v.provision_charges },
     ...(v.prolonge ? [{ action: "definir", chemin: ["relocations", c.cle, "decision"], valeur: "prolonge" }] : [])], "Relocation " + c.nom)); };
-ACTIONS.etapeProcedure = (x) => { const [i, j] = x.split(":").map(Number); const e = S.cfg.procedures[i].etapes[j];
-  modifier([{ action: "definir", chemin: ["procedures", i, "etapes", j], valeur: { ...e, fait: !e.fait, date: !e.fait ? aujourdhui() : undefined } },
+ACTIONS.etapeProcedure = (x) => { const [i, j] = x.split(":").map(Number); const p = S.cfg.procedures[i], e = p.etapes[j], bail = S.cfg.baux[p.locataire];
+  const enCours = p.statut === "en attente" && !e.fait ? [{ action: "definir", chemin: ["procedures", i, "statut"], valeur: "en cours" }] : [];
+  // Le congé coché dans la procédure est aussi noté dans le bail (sinon l'équipe continue à le réclamer)
+  if (e.id === "conge" && bail && !e.fait) return rendre(), formulaire("Congé envoyé – " + p.locataire, [{ id: "date", label: "Date d'envoi du recommandé", type: "date", valeur: bail.conge_envoye || aujourdhui(), requis: true, aide: "Garde la preuve de dépôt de la poste." }],
+    (v) => modifier([{ action: "definir", chemin: ["procedures", i, "etapes", j], valeur: { ...e, fait: true, date: v.date } }, { action: "definir", chemin: ["baux", p.locataire, "conge_envoye"], valeur: v.date }, ...enCours], "Congé envoyé"));
+  modifier([...(e.id === "conge" && bail ? [{ action: "definir", chemin: ["baux", p.locataire, "conge_envoye"], valeur: null }] : []),
+    { action: "definir", chemin: ["procedures", i, "etapes", j], valeur: { ...e, fait: !e.fait, date: !e.fait ? aujourdhui() : undefined } },
     ...(S.cfg.procedures[i].statut === "en attente" && !e.fait ? [{ action: "definir", chemin: ["procedures", i, "statut"], valeur: "en cours" }] : [])], `Procédure : ${e.libelle} ${e.fait ? "à refaire" : "fait"}`); };
 ACTIONS.reglerProcedure = (x) => { const i = +x, p = S.cfg.procedures[i];
   formulaire("Procédure – " + p.locataire, [
