@@ -40,9 +40,9 @@ export function indexRecherche(S, typeDoc) {
 }
 const GENRES = [["locataires", "Locataires"], ["ecrans", "Dans l'appli"], ["biens", "Biens et crédits"], ["factures", "Travaux et factures"], ["documents", "Documents"], ["notes", "Notes et courriers"], ["banque", "Banque"]];
 export function chercher(index, saisie) {
-  const mots = sansAccent(saisie).replace(/€/g, " ").trim().split(/\s+/).filter(Boolean); if (mots.join("").length < 2) return null;
+  const mots = sansAccent(saisie).replace(/[€\u00a0\u202f]/g, " ").replace(/(^|\s)(\d{1,3})[ .](\d{3})(?=[,\s]|$)/g, "$1$2$3").trim().split(/\s+/).filter(Boolean); if (mots.join("").length < 2) return null;
   // Un nombre : le montant commence par lui ; sinon (année, jour, numéro) il doit être dans le texte
-  const ok = (e) => mots.every((w) => { const n = /^\d+([.,]\d{0,2})?$/.test(w) && w.replace(".", ","); return e.t.includes(w) || (n && e.m && (n.includes(",") ? e.m.startsWith(n) : e.m.split(",")[0] === n)); });
+  const ok = (e) => mots.every((w) => { const n = /^\d+([.,]\d{0,2})?$/.test(w) && w.replace(".", ","); return e.t.includes(w) || (n && e.m && (n.includes(",") ? e.m.startsWith(n) : e.m.split(",")[0] === n || String(Math.round(+e.m.replace(",", "."))) === n)); });
   const debut = (e) => (mots.some((w) => sansAccent(e.titre).split(/[\s'-]+/).some((x) => x.startsWith(w))) ? 1 : 0);
   const T = index.filter(ok);
   return GENRES.map(([genre, nom]) => ({ genre, nom, L: T.filter((e) => e.genre === genre).sort((a, b) => (genre === "banque" || genre === "factures" ? 0 : debut(b) - debut(a)) || (b.date || "").localeCompare(a.date || "")) })).filter((g) => g.L.length);
