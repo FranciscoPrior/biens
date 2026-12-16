@@ -719,8 +719,15 @@ function travauxBien(id) {
   const t = S.cfg.travaux.filter((x) => x.bien === id).sort((a, b) => (b.date || "").localeCompare(a.date || ""));
   const f = S.res.factures.filter((x) => x.bien === id && x.poste === "Travaux");
   if (!t.length && !f.length) return `<p class="gris">Aucun travail noté.</p>`;
-  return `<div class="tableau"><table>${t.map((x) => `<tr><td>${dateFr(x.date)}</td><td>${h(x.libelle)}<div class="gris petit">${h([x.fournisseur, x.statut, x.note].filter(Boolean).join(" · "))}</div></td><td class="n">${eur(x.montant)}</td><td class="n"><button class="btn petit" data-a="modifierTravaux" data-x="${h(x.id)}">✎</button></td></tr>`).join("")}
-    ${f.map((x) => `<tr><td>${dateFr(x.date)}</td><td>${h(x.libelle)} <span class="badge bleu">facture</span></td><td class="n">${eur(x.montant)}</td><td></td></tr>`).join("")}</table></div>`;
+  // Par entreprise : le nom sans la parenthèse (n° de facture, société)
+  const nomE = (x) => String(x || "").split(" (")[0].trim() || "Sans entreprise", E = {};
+  for (const x of t) { const e = (E[nomE(x.fournisseur)] = E[nomE(x.fournisseur)] || { v: 0, du: 0, n: 0 }); e.v += +x.montant || 0; e.n++; if (x.statut !== "Payé") e.du += +x.montant || 0; }
+  for (const x of f) { const k = nomE(x.fournisseur || x.libelle).replace(/ facture$/i, ""), e = (E[k] = E[k] || { v: 0, du: 0, n: 0 }); e.v += +x.montant || 0; e.n++; }
+  const L = Object.entries(E).sort((x, y) => y[1].v - x[1].v);
+  const lignes = [...t.map((x) => ({ date: x.date || "", html: `<button data-a="modifierTravaux" data-x="${h(x.id)}"><b>${h(x.libelle)}<small>${h([x.fournisseur ? nomE(x.fournisseur) : "", x.date ? dateFr(x.date) : ""].filter(Boolean).join(" · "))}</small></b>${x.statut && x.statut !== "Payé" ? `<span class="badge ${x.statut === "Litige" ? "rouge" : "orange"}">${h(x.statut.toLowerCase())}</span>` : ""}<strong>${eur(Math.round(x.montant || 0))}</strong></button>` })),
+    ...f.map((x) => ({ date: x.date, html: `<div class="fixe"><b>${h(x.libelle)}<small>${dateFr(x.date)} · reconnu dans tes comptes</small></b><strong>${eur(Math.round(x.montant))}</strong></div>` }))].sort((x, y) => y.date.localeCompare(x.date)).map((x) => x.html);
+  return `${L.length > 1 ? barres(L.slice(0, 6).map(([nom, e]) => ({ nom, v: e.v, texte: eur(Math.round(e.v)), sous: e.n > 1 ? pluriel(e.n, "ligne") : "", droite: e.du > 0 ? "dont " + eur(Math.round(e.du)) + " à payer" : "" }))) + `<h4 style="margin:18px 0 0">Les derniers</h4>` : ""}
+  <div class="menu-l sans">${lignes.slice(0, 4).join("")}</div>${lignes.length > 4 ? bloc("travaux-suite-" + id, `Voir les ${lignes.length - 4} autres`, "", `<div class="menu-l sans">${lignes.slice(4).join("")}</div>`, { simple: true }) : ""}`;
 }
 
 // ---------- Suivi ----------
