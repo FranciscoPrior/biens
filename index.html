@@ -229,6 +229,16 @@ details summary{cursor:pointer;color:var(--gris);margin:10px 0}
 .lim{position:relative}.lim u{position:absolute;top:-4px;bottom:-4px;width:2px;background:#e9ecf4;border-radius:2px}
 .sujet{padding:11px 0;border-top:1px solid var(--bord)}.sujet>b{display:block;margin-bottom:3px}.sujet .pr+.pr{margin-top:6px}
 @media(min-width:900px){.duo{display:grid;grid-template-columns:1fr 1fr;gap:20px;align-items:start}.duo>section{min-width:0}.biens{display:grid;grid-template-columns:1fr 1fr;gap:12px;align-items:start}.biens>.carte{margin:0}.biens{margin-bottom:12px}}
+.rap{display:flex;gap:14px;padding:14px 0;border-top:1px solid var(--bord)}.rap:first-child{border-top:0;padding-top:4px}.rap-j{flex:0 0 46px;height:50px;border-radius:13px;background:var(--doux);display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.1}.rap-j b{font-size:19px;font-weight:680}.rap-j small{font-size:11px;color:var(--gris)}.rap-j.tot{background:rgba(245,183,91,.16)}.rap-j.tot small{color:var(--orange)}.rap-j.retard{background:rgba(255,107,107,.16)}.rap-j.retard small{color:var(--rouge)}
+.pr>span:first-child{color:var(--texte,#e9ecf4);font-size:14.5px}.rap-c{flex:1;min-width:0}.rap-c .pr{margin-top:2px}.rap-b{display:flex;gap:8px;margin-top:9px}
+.menu-l.sans{margin-top:0}.menu-l.sans button:first-child{border-top:0}.menu-l small.pos{color:var(--vert)}.menu-l small.neg{color:var(--rouge)}
+/* fenêtre des courriers : mêmes couleurs que le reste de l'appli */
+body #cfond{background:rgba(0,0,0,.6);backdrop-filter:blur(4px);align-items:flex-end;padding:0}
+body #cboite{background:var(--carte);color:var(--texte);border:1px solid var(--bord);border-radius:24px 24px 0 0;max-width:620px;max-height:92vh;overflow:auto;padding:22px 20px calc(20px + env(safe-area-inset-bottom))}
+body #cboite h2{font-size:20px;letter-spacing:-.015em;text-transform:none;color:var(--texte);font-weight:700}body #cboite label{color:var(--gris);margin:14px 0 5px}
+body #cboite input:not([type=checkbox]),body #cboite select,body #cboite textarea{padding:10px 12px;border:1px solid var(--bord);border-radius:12px;background:var(--fond);color:var(--texte);outline:none}body #cboite input:focus,body #cboite select:focus,body #cboite textarea:focus{border-color:var(--bleu)}body #cboite input[type=checkbox]{width:auto}
+body #cboite button{border:1px solid var(--bord);background:var(--doux);color:var(--texte);border-radius:12px;padding:10px 16px;font-weight:500}body #cboite .principal{background:linear-gradient(135deg,#8aa6ff,#6d87f5);color:#0a0c11;border-color:transparent;font-weight:600}body #cboite .gris{color:var(--gris)}
+@media(min-width:700px){body #cfond{align-items:center}body #cboite{border-radius:22px}}
 </style>
 </head>
 <body>
