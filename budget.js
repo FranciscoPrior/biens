@@ -4,6 +4,9 @@
 //   à mettre = besoins − recettes ; mis = ce que le ménage y a réellement laissé (versements moins reprises, épargne comprise)
 // Les mouvements de 4 000 € et plus (achat, travaux, transferts) sont à part : ils ne reviennent pas tous les mois.
 import { sansAccent, r2, ajoutMois, joursEntre } from "./calcul.js";
+import { prevision } from "./prevision.js";
+import { tenueProjet } from "./tenue.js";
+import { depensesAVenir } from "./comptable.js";
 const GROS = 4000, SALAIRE = 1000;
 
 export function budgetComptes(R, soldes, n = 12) {
@@ -37,4 +40,27 @@ export function budgetComptes(R, soldes, n = 12) {
     return { compte: s.compte, banque: s.banque, n, besoins, recettes, mis, aMettre: r2(besoins - recettes), ecart: r2(mis - besoins + recettes), prevu: (R.cfg.versements_mensuels || []).filter((x) => x.compte === s.compte).reduce((t, x) => t + (+x.montant || 0), 0),
       postes: Object.fromEntries(Object.entries(postes).map(([k, x]) => [k, r2(x / n)])), mois: T.map((x) => ({ ...x, bas: bas[x.mois] })), moisBas: T.filter((x) => bas[x.mois] < 100).length };
   }).sort((a, b) => b.besoins - a.besoins);
+}
+
+// Tous les comptes suivis ensemble : ce qu'il faut y mettre chaque mois, face aux versements prévus
+export function comptesEnsemble(R, soldes, n = 12) {
+  const C = budgetComptes(R, soldes, n), P = prevision(R, soldes, 30); let besoin = 0, retard = 0;
+  for (const c of C) { const p = P.find((x) => x.compte === c.compte), l = p?.lignes.filter((x) => x.genre === "loyer") || []; besoin += l.length ? -p.sorties - p.entrees : c.aMettre; retard += l.reduce((t, x) => t + (x.incertain ? x.espere : 0), 0); }
+  return { comptes: C, prevu: C.reduce((t, c) => t + c.prevu, 0), besoin: r2(besoin), retard: r2(retard) };
+}
+
+// L'épargne tient-elle ? Mois par mois : les versements prévus moins les besoins, et les gros paiements connus.
+// Prudent : le loyer en retard ne revient qu'un mois après la fin du bail, et le crédit travaux encore disponible n'est pas compté.
+// Précompte et décomptes annuels : déjà dans la moyenne des besoins.
+export function epargneAVenir(R, soldes, { nbMois = 6, decalage = 0 } = {}) {
+  const epargne = r2(soldes.filter((s) => s.type === "ESTIME").reduce((t, s) => t + s.solde, 0)), E = comptesEnsemble(R, soldes), T = tenueProjet(R), mois = R.AUJ.slice(0, 7);
+  if (!epargne || !E.prevu || !E.comptes.length) return null;
+  const finRetard = R.baux.filter((b) => !b.termine && b.totalDu > (b.loyerActuel || 0)).map((b) => (b.bail.fin || "").slice(0, 7)).sort().pop() || "", gros = depensesAVenir(R.cfg, R.AUJ, 31 * nbMois).filter((x) => !/pr[ée]compte|d[ée]compte/i.test(x.quoi));
+  let solde = epargne; const L = [];
+  for (let i = 1; i <= nbMois; i++) {
+    const m = ajoutMois(mois, i), neufs = (T?.futurs || []).filter((x) => x.des && ajoutMois(x.des.slice(0, 7), decalage) <= m).reduce((t, x) => t + x.loyer - x.frais, 0);
+    const courant = r2(E.prevu - E.besoin + neufs + (finRetard && m > ajoutMois(finRetard, 1) ? E.retard : 0)), G = gros.filter((x) => x.quand.slice(0, 7) === m);
+    solde = r2(solde + courant - G.reduce((t, x) => t + x.montant, 0)); L.push({ mois: m, courant, gros: G, solde });
+  }
+  return { epargne, lignes: L, bas: L.reduce((a, x) => (x.solde < a.solde ? x : a), L[0]), futurs: T?.futurs || [] };
 }
