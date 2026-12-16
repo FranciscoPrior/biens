@@ -303,12 +303,24 @@ function heroAccueil(R, t) {
     <div class="tuile cliquable" data-a="seg" data-x="biens"><small>Crédits / mois</small><strong>${eur(t.credits)}</strong></div>
   </div>`;
 }
+// Où mène une alerte quand on la touche : « vue|détail »
+function ouAlerte(a) {
+  const k = a.cle.split(":")[0];
+  if (k === "proc" || k === "suivi") return "societe|dossiers";
+  if (a.locataire) return "locataires|" + a.locataire;
+  if (k === "archiv" || k === "archiv-vieux") return "societe|archiviste";
+  if (k === "chasse" || k === "chasse-vieux") return "societe|chasseur";
+  if (k === "bilan") return "bureau|";
+  if (k === "decompte") return "charges|";
+  if (k === "expertise") return "biens|";
+  return "";
+}
 function vueAccueil() {
   const R = S.res, t = R.total;
   return `${S.horsLigne ? `<div class="carte" style="border-color:var(--orange);color:var(--orange)">Pas de connexion : tu vois la dernière copie enregistrée sur ce GSM.</div>` : ""}
   ${heroAccueil(R, t)}
   <h2>À faire${R.alertes.length ? ` · ${R.alertes.length}` : ""}</h2>
-  ${R.alertes.length ? (() => { const rang = { rouge: 0, orange: 1 }; const L = R.alertes.map((a, i) => [a, i]).sort((x, y) => ((rang[x[0].niveau] ?? 2) - (rang[y[0].niveau] ?? 2)) || x[1] - y[1]).map((x) => x[0]); const li = (a) => `<li tabindex="0" class="${a.niveau}" ${a.locataire ? `data-a="voirLoc" data-x="${h(a.locataire)}"` : ""}><span>${h(a.texte)}</span></li>`; return `<div class="alertes" style="padding:0"><ul class="alertes" style="border:0;border-radius:0">${L.slice(0, 4).map(li).join("")}</ul>${L.length > 4 ? `<details class="plus"><summary>Voir les ${L.length - 4} autres</summary><ul class="alertes">${L.slice(4).map(li).join("")}</ul></details>` : ""}</div>`; })() : `<div class="ok">Rien à signaler : loyers à jour, aucune échéance proche.</div>`}
+  ${R.alertes.length ? (() => { const rang = { rouge: 0, orange: 1 }; const L = R.alertes.map((a, i) => [a, i]).sort((x, y) => ((rang[x[0].niveau] ?? 2) - (rang[y[0].niveau] ?? 2)) || x[1] - y[1]).map((x) => x[0]); const li = (a) => { const ou = ouAlerte(a), id = a.cle.startsWith("rappel:") ? a.cle.slice(7) : ""; return `<li tabindex="0" class="${a.niveau}${a.cle.startsWith("proc:") ? " entier" : ""}" ${ou ? `data-a="voirAlerte" data-x="${h(ou)}"` : ""}><span>${h(a.texte)}</span>${id ? ` <button class="btn petit" data-a="faitEvenement" data-x="${h(id)}" style="margin-top:6px">Fait</button>` : ""}</li>`; }; return `<div class="alertes" style="padding:0"><ul class="alertes" style="border:0;border-radius:0">${L.slice(0, 4).map(li).join("")}</ul>${L.length > 4 ? `<details class="plus"><summary>Voir les ${L.length - 4} autres</summary><ul class="alertes">${L.slice(4).map(li).join("")}</ul></details>` : ""}</div>`; })() : `<div class="ok">Rien à signaler : loyers à jour, aucune échéance proche.</div>`}
   ${agenda(R)}
   <h2>Chambres</h2>
   <div class="grille">${R.biens.filter((b) => b.chambres.length).flatMap((b) => b.chambres.map((ch) => ch.bail
@@ -1045,6 +1057,9 @@ ACTIONS.ajouterCandidatCh = (x) => { const c = chambreRel(x); if (!c) return;
   formulaire("Candidat – " + c.nom, champsCandidat(), (v) => modifier([{ action: "ajouter", chemin: ["relocations", c.cle, "candidats"], valeur: { id: nouvelId(), date: aujourdhui(), ...v } }], "Candidat " + c.nom)); };
 ACTIONS.modifierCandidatCh = (x) => { const [k, j] = x.split(":"); const c = chambreRel(k); if (!c) return; const cd = c.R.candidats[+j];
   formulaire("Candidat – " + c.nom, champsCandidat(cd), (v) => modifier([{ action: "definir", chemin: ["relocations", c.cle, "candidats", +j], valeur: { ...cd, ...v } }], "Candidat " + c.nom)); };
+ACTIONS.voirAlerte = (x) => { const i = x.indexOf("|"), vue = x.slice(0, i), d = x.slice(i + 1);
+  if (vue === "societe") { const agent = d !== "dossiers"; S.ssoc = agent ? "equipe" : d; S.agent = agent ? d : null; return aller("societe"); }
+  aller(vue, vue === "locataires" ? d : null); };
 ACTIONS.seg = (v) => aller(v);
 ACTIONS.segSoc = (v) => { S.ssoc = v; S.agent = null; rendre(); window.scrollTo(0, 0); };
 ACTIONS.voirAgent = (a) => { S.ssoc = "equipe"; S.agent = a || null; rendre(); window.scrollTo(0, 0); };
