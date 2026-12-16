@@ -6,6 +6,7 @@ import { chiffrer, dechiffrer } from "./crypto.js";
 import { DepotGitHub, DepotLocal } from "./stockage.js";
 import { vueBureau, actionsBureau } from "./bureau.js";
 import { progression } from "./comptable.js";
+import { bloc, retenirBlocs } from "./ui.js";
 import { vueSociete, annonceTexte, PHOTOS, chambresARelouer, annonceChambre } from "./societe.js";
 
 const $ = (s) => document.querySelector(s);
@@ -110,8 +111,8 @@ function etat(t) { $("#etat").innerHTML = t; }
 function etatSynchro() {
   const g = S.base?.genere;
   const n = S.enCours?.length || 0;
-  etat(`${S.horsLigne ? "Hors ligne · " : ""}PC : ${g ? dateFr(g.slice(0, 10)) + " " + new Date(g).toLocaleTimeString("fr-BE", { hour: "2-digit", minute: "2-digit" }) : "–"}` +
-    (n ? `<br>${n} modif. en attente du PC` : ""));
+  const heure = g ? new Date(g).toLocaleTimeString("fr-BE", { hour: "2-digit", minute: "2-digit" }) : "–", duJour = g && dateFr(new Date(g).toISOString().slice(0, 10)) === dateFr(aujourdhui());
+  etat(`${S.horsLigne ? "Hors ligne" : "À jour"} · ${duJour ? heure : g ? dateFr(g.slice(0, 10)).slice(0, 5) : "–"}` + (n ? `<br>${n} à envoyer au PC` : ""));
 }
 
 // ---------- Modifications ----------
@@ -202,7 +203,7 @@ function rendre() {
   $("#onglets").querySelectorAll("button").forEach((b) => (b.onclick = () => aller(b.dataset.v)));
   etatSynchro();
   const vues = { accueil: vueAccueil, locataires: S.fiche ? vueFiche : vueLocataires, charges: vueCharges, biens: vueBiens, suivi: vueSuivi, bureau: () => vueBureau(S), societe: () => vueSociete(S), reglages: vueReglages, attribution: vueAttribution };
-  $("#titre").textContent = { accueil: "Aujourd’hui", locataires: S.fiche || "Locataires", charges: "Biens", biens: "Biens", suivi: "Bureau", bureau: "Bureau", societe: "Ma société", reglages: "Réglages", attribution: "Mes fournisseurs" }[S.vue];
+  $("#titre").textContent = { accueil: salutation(), locataires: S.fiche || "Locataires", charges: "Biens", biens: "Biens", suivi: "Bureau", bureau: "Bureau", societe: "Ma société", reglages: "Réglages", attribution: "Mes fournisseurs" }[S.vue];
   $("#contenu").innerHTML = (S.vue === "locataires" && S.fiche ? "" : segments(S.vue)) + vues[S.vue]();
   const cle = [S.vue, S.fiche, S.ssoc, S.agent].join("|");
   if (cle !== S.derniereCle) { S.derniereCle = cle; const c = $("#contenu"); c.classList.remove("anim"); void c.offsetWidth; c.classList.add("anim"); }
@@ -210,6 +211,7 @@ function rendre() {
 }
 // Les boutons portent data-a="action" data-x="argument"
 function brancher() {
+  retenirBlocs($("#contenu"));
   $("#contenu").querySelectorAll("[data-a]").forEach((el) => (el.onclick = (e) => { e.stopPropagation(); ACTIONS[el.dataset.a]?.(el.dataset.x, el); }));
   $("#contenu").querySelectorAll("[data-chg]").forEach((el) => (el.onchange = () => ACTIONS[el.dataset.chg]?.(el.value, el)));
 }
@@ -225,13 +227,6 @@ const toutesChambres = () => S.cfg.biens.flatMap((b) => logementEntier(b) ? [[b.
 const bienDeChambre = (cle) => S.cfg.biens.find((b) => (b.chambres || []).some((c) => c.cle === cle));
 
 // ---------- Accueil ----------
-function tresorerie(net) {
-  const L = S.base.soldes || []; if (!L.length) return "";
-  const comptes = L.filter((x) => x.type !== "ESTIME"), ep = L.filter((x) => x.type === "ESTIME");
-  const c = comptes.reduce((s, x) => s + (+x.solde || 0), 0), e = ep.reduce((s, x) => s + (+x.solde || 0), 0);
-  const d = L.map((x) => x.date).sort().pop();
-  return `<div class="treso"><div><small>Comptes courants</small><b>${eur(Math.round(c))}</b></div><div><small>Épargne</small><b>${eur(Math.round(e))}</b></div><div><small>Total avec l'argent</small><b class="pos">${eur(Math.round(net + c + e))}</b></div></div><div class="gris petit" style="margin-top:4px">Soldes bancaires du ${dateFr(d)}</div>`;
-}
 function courbePatrimoine(net) {
   const H0 = (S.base.historique || []).map((p) => ({ d: p.date, v: p.valeur - p.capital })).filter((p) => p.d);
   if (!H0.length || H0[H0.length - 1].d < S.res.AUJ) H0.push({ d: S.res.AUJ, v: net });
@@ -249,7 +244,8 @@ function agenda(R) {
   for (const e of S.cfg.evenements || []) if (e.rappel && !e.fait && e.rappel <= fin) L.push({ d: e.rappel, t: e.texte, k: e.type || "Rappel", x: e.locataire });
   for (const b of R.baux) { const bl = b.bail; if (b.termine || !bl) continue;
     if (bl.fin && bl.fin >= R.AUJ && bl.fin <= ajoutJours(R.AUJ, 120)) L.push({ d: bl.fin, t: "Fin du bail", k: "Bail", x: b.nom });
-    for (const ec of bl.echeances || []) if (!ec.fait && ec.date <= fin && (ec.date >= R.AUJ || (ec.date >= ajoutJours(R.AUJ, -60) && !(S.cfg.procedures || []).some((p) => p.locataire === b.nom)))) L.push({ d: ec.date, t: ec.libelle, k: "Échéance", x: b.nom }); }
+    const enProc = R.alertes.some((a) => a.cle.startsWith("proc:" + b.nom + ":")); // déjà dans « À faire », avec sa procédure
+    for (const ec of bl.echeances || []) if (!ec.fait && !(enProc && ec.date <= ajoutJours(R.AUJ, 1)) && ec.date <= fin && (ec.date >= R.AUJ || (ec.date >= ajoutJours(R.AUJ, -60) && !(S.cfg.procedures || []).some((p) => p.locataire === b.nom)))) L.push({ d: ec.date, t: ec.libelle, k: "Échéance", x: b.nom }); }
   for (const p of (S.cfg.procedures || []).filter((x) => x.statut !== "terminée")) for (const e of p.etapes || []) if (/^\d{4}-\d{2}-\d{2}/.test(e.quand || "") && e.quand >= R.AUJ && e.quand <= fin) L.push({ d: e.quand.slice(0, 10), t: e.libelle, k: p.type || "Procédure", x: p.locataire });
   const attente = (S.cfg.suivis || []).filter((x) => x.statut !== "clos");
   const motsCles = (t) => sansAccent(String(t || "")).toLowerCase().match(/assurance|attestation|incendie|peb|conformite|contrat/g) || [];
@@ -259,6 +255,7 @@ function agenda(R) {
     L.push({ d: e.fin, t: e.quoi, k: "Assurance / contrat", x: e.bien || "" }); }
   for (const x of (S.cfg.suivis || []).filter((x) => x.statut !== "clos" && x.relance && x.relance <= fin)) L.push({ d: x.relance, t: "Relance : " + x.objet, k: "Courrier", x: x.a || "" });
   const jour1 = ajoutMois(R.AUJ.slice(0, 7) + "-01", 1) + "-01"; if (jour1 <= fin) { const dout = R.baux.filter((b) => !b.termine && b.totalDu > 0).reduce((x, b) => x + (+b.loyerActuel || 0), 0); L.push({ d: jour1, t: "Loyers attendus (" + eur(R.total.attendu) + (dout ? ", dont " + eur(dout) + " incertains : locataire en retard" : "") + ")", k: "Loyers" }); }
+  const deja = R.alertes.map((a) => sansAccent(a.texte)); for (let i = L.length - 1; i >= 0; i--) if (deja.some((t) => t.includes(sansAccent(L[i].t).slice(0, 60)))) L.splice(i, 1);
   for (const a of L) { a.t = String(a.t || "").replace(/^Décidé le [^:]+:\s*/i, ""); a.t = a.t.charAt(0).toUpperCase() + a.t.slice(1); }
   L.sort((a, b) => a.d.localeCompare(b.d));
   // même jour, même personne : une seule carte avec la liste des choses à faire
@@ -267,15 +264,20 @@ function agenda(R) {
   L.length = 0; L.push(...G);
   if (!L.length) return "";
   const J = ["dim", "lun", "mar", "mer", "jeu", "ven", "sam"];
-  return `<h2>Agenda · 30 jours</h2><div class="agenda">${L.slice(0, 8).map((a) => { const dt = new Date(a.d + "T12:00:00"), n = joursEntre(R.AUJ, a.d);
+  const carte = (a) => { const dt = new Date(a.d + "T12:00:00"), n = joursEntre(R.AUJ, a.d);
     return `<div class="ag${a.d < R.AUJ ? " passe" : ""}"><div class="ag-date"><small>${J[dt.getDay()]}</small><b>${dt.getDate()}</b><small>${["janv", "févr", "mars", "avr", "mai", "juin", "juil", "août", "sept", "oct", "nov", "déc"][+a.d.slice(5, 7) - 1]}</small></div>
-    <div class="ag-corps"><div class="petit gris">${h(a.k)}${a.x ? " · " + h(a.x) : ""} · ${a.d < R.AUJ ? "en retard" : n === 0 ? "aujourd'hui" : n === 1 ? "demain" : "dans " + n + " j"}</div><div class="ag-t${a.ts.length > 1 ? " multi" : ""}">${a.ts.length > 1 ? `<ul style="margin:2px 0 0;padding:0;list-style:none">${a.ts.map((t) => `<li>• ${h(t)}</li>`).join("")}</ul>` : h(a.t)}</div></div></div>`; }).join("")}</div>`;
+    <div class="ag-corps"><div class="petit gris">${h(a.k)}${a.x ? " · " + h(a.x) : ""} · ${a.d < R.AUJ ? "en retard" : n === 0 ? "aujourd'hui" : n === 1 ? "demain" : "dans " + n + " j"}</div><div class="ag-t${a.ts.length > 1 ? " multi" : ""}">${a.ts.length > 1 ? `<ul style="margin:2px 0 0;padding:0;list-style:none">${a.ts.map((t) => `<li>• ${h(t)}</li>`).join("")}</ul>` : h(a.t)}</div></div></div>`; };
+  return `<h2>Agenda · 30 jours</h2><div class="agenda">${L.slice(0, 3).map(carte).join("")}</div>${L.length > 3 ? bloc("agenda-suite", `Voir les ${L.length - 3} suivants`, "", `<div class="agenda">${L.slice(3, 12).map(carte).join("")}</div>`, { simple: true }) : ""}`;
 }
 function salutation() {
-  const d = new Date(), hr = d.getHours(), prenom = String(S.cfg.bailleur?.noms || "").trim().split(/[\s,&]+/)[0] || "";
-  const mot = hr < 5 ? "Bonne nuit" : hr < 12 ? "Bonjour" : hr < 18 ? "Bon après-midi" : "Bonsoir";
-  const jour = d.toLocaleDateString("fr-BE", { weekday: "long", day: "numeric", month: "long" });
-  return `<div class="salut"><b>${mot}${prenom ? " " + h(prenom) : ""}</b><span>${jour.charAt(0).toUpperCase() + jour.slice(1)}</span></div>`;
+  const hr = new Date().getHours(), prenom = String(S.cfg.bailleur?.noms || "").trim().split(/[\s,&]+/)[0] || "";
+  return `${hr < 5 ? "Bonne nuit" : hr < 18 ? "Bonjour" : "Bonsoir"}${prenom ? " " + prenom : ""}`;
+}
+// Loyers du mois en cours : reçus et attendus
+function loyersDuMois(R) {
+  const mois = R.AUJ.slice(0, 7); let du = 0, recu = 0;
+  for (const b of R.baux) if (!b.termine) for (const m of b.mois) if (m.mois === mois) { du += m.du; recu += Math.min(m.recu, m.du); }
+  return { mois, du, recu };
 }
 function heroAccueil(R, t) {
   const COUL = ["#7c9cff", "#3ddc97", "#f5b75b", "#b18cff", "#ff8fab"];
@@ -287,21 +289,26 @@ function heroAccueil(R, t) {
   const barres = parMois.map((v, i) => { const hh = Math.max(2, Math.round((v / max) * (H - 6))); return `<rect x="${(i * bw + bw * 0.18).toFixed(1)}" y="${H - hh}" width="${(bw * 0.64).toFixed(1)}" height="${hh}" rx="3" fill="${i === 11 ? "url(#gA)" : "rgba(124,156,255,.35)"}"><title>${nomMois(mois[i])} : ${eur(v)}</title></rect>`; }).join("");
   const lettres = mois.map((m, i) => `<text x="${(i * bw + bw / 2).toFixed(1)}" y="${H + 13}" text-anchor="middle" font-size="9" fill="#6f7586">${"JFMAMJJASOND"[+m.slice(5) - 1]}</text>`).join("");
   const moy = parMois.slice(0, 11).reduce((s, v) => s + v, 0) / 11;
-  return `${salutation()}<div class="hero"><small>Patrimoine net</small><div class="gros">${eur(net)}</div>
+  const L = S.base.soldes || [], somme = (f) => Math.round(L.filter(f).reduce((s, x) => s + (+x.solde || 0), 0)), ep = somme((x) => x.type === "ESTIME"), argent = somme(() => true), lm = loyersDuMois(R);
+  return `<h2>Ton patrimoine</h2><div class="hero"><small>Patrimoine net</small><div class="gros">${eur(net)}</div>
     <div class="sous">${eur(t.valeur)} de biens · ${eur(t.capital)} de crédits${t.principalMois ? ` · <span class="pos">+${eur(Math.round(t.principalMois))}/mois remboursés</span>` : ""}</div>
-    ${courbePatrimoine(net)}
-    ${tresorerie(net)}
+    ${bloc("accueil-patrimoine", "Voir le détail", "", `${courbePatrimoine(net)}
     <div class="alloc">${biens.map((b, i) => `<span style="width:${(100 * b.valeur / tot).toFixed(1)}%;background:${COUL[i % 5]}"></span>`).join("")}</div>
     <div class="legende">${biens.map((b, i) => `<span><i style="background:${COUL[i % 5]}"></i>${h(b.nom.split(" – ")[0])} · ${Math.round(100 * b.valeur / tot)} %</span>`).join("")}</div>
     <div class="graphe"><div class="ligne"><small>Loyers encaissés · 12 mois</small><small>moy. ${eur(Math.round(moy))}/mois</small></div>
-    <svg viewBox="0 0 ${W} ${H + 16}" preserveAspectRatio="none"><defs><linearGradient id="gA" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#b18cff"/><stop offset="1" stop-color="#7c9cff"/></linearGradient></defs>${barres}${lettres}</svg></div></div>
+    <svg viewBox="0 0 ${W} ${H + 16}" preserveAspectRatio="none"><defs><linearGradient id="gA" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#b18cff"/><stop offset="1" stop-color="#7c9cff"/></linearGradient></defs>${barres}${lettres}</svg></div>`, { simple: true })}</div>
   <div class="tuiles">
+    ${lm.du ? `<div class="tuile cliquable" data-a="seg" data-x="locataires"><small>Loyers de ${h(nomMois(lm.mois).split(" ")[0])}</small><strong class="${lm.recu >= lm.du ? "pos" : ""}">${eur(Math.round(lm.recu))}</strong><small>${lm.recu >= lm.du ? "tout est payé" : `sur ${eur(Math.round(lm.du))}`}</small></div>` : ""}
+    <div class="tuile cliquable" data-a="seg" data-x="locataires"><small>Loyers en retard</small><strong class="${t.arriere ? "neg" : "pos"}">${eur(t.arriere)}</strong></div>
     ${(() => { const cfL = R.biens.filter((b) => b.loue).reduce((x, b) => x + (b.cashflow || 0), 0), chantier = R.biens.some((b) => !b.loue && b.loyer_prevu);
-      return `<div class="tuile cliquable" data-a="seg" data-x="biens"><small>Cash-flow des biens loués / mois</small><strong class="${cfL >= 0 ? "pos" : "neg"}">${eur(Math.round(cfL))}</strong>${chantier ? `<small>${eur(Math.round(t.cashflowLocatif))} avec le chantier</small>` : ""}</div>`; })()}
-    <div class="tuile cliquable" data-a="seg" data-x="locataires"><small>Arriérés</small><strong class="${t.arriere ? "neg" : "pos"}">${eur(t.arriere)}</strong></div>
-    <div class="tuile cliquable" data-a="seg" data-x="locataires"><small>Loyers attendus / mois</small><strong>${eur(t.attendu)}</strong></div>
-    <div class="tuile cliquable" data-a="seg" data-x="biens"><small>Crédits / mois</small><strong>${eur(t.credits)}</strong></div>
+      return `<div class="tuile cliquable" data-a="seg" data-x="biens"><small>Cash-flow / mois</small><strong class="${cfL >= 0 ? "pos" : "neg"}">${eur(Math.round(cfL))}</strong>${chantier ? `<small>${eur(Math.round(t.cashflowLocatif))} avec le chantier</small>` : ""}</div>`; })()}
+    ${L.length ? `<div class="tuile"><small>Argent disponible</small><strong>${eur(argent)}</strong><small>dont ${eur(ep)} d’épargne</small></div>` : ""}
   </div>`;
+}
+// Une alerte se lit en deux temps : le sujet en gras, puis le détail
+function texteAlerte(t) {
+  const m = String(t).match(/^(.{6,70}?) : ([\s\S]+)$/); if (!m) return `<span>${h(t)}</span>`;
+  return `<b>${h(m[1])}</b><span>${h(m[2].charAt(0).toUpperCase() + m[2].slice(1))}</span>`;
 }
 // Où mène une alerte quand on la touche : « vue|détail »
 function ouAlerte(a) {
@@ -318,14 +325,10 @@ function ouAlerte(a) {
 function vueAccueil() {
   const R = S.res, t = R.total;
   return `${S.horsLigne ? `<div class="carte" style="border-color:var(--orange);color:var(--orange)">Pas de connexion : tu vois la dernière copie enregistrée sur ce GSM.</div>` : ""}
-  ${heroAccueil(R, t)}
-  <h2>À faire${R.alertes.length ? ` · ${R.alertes.length}` : ""}</h2>
-  ${R.alertes.length ? (() => { const rang = { rouge: 0, orange: 1 }; const L = R.alertes.map((a, i) => [a, i]).sort((x, y) => ((rang[x[0].niveau] ?? 2) - (rang[y[0].niveau] ?? 2)) || x[1] - y[1]).map((x) => x[0]); const li = (a) => { const ou = ouAlerte(a), id = a.cle.startsWith("rappel:") ? a.cle.slice(7) : ""; return `<li tabindex="0" class="${a.niveau}${a.cle.startsWith("proc:") ? " entier" : ""}" ${ou ? `data-a="voirAlerte" data-x="${h(ou)}"` : ""}><span>${h(a.texte)}</span>${id ? ` <button class="btn petit" data-a="faitEvenement" data-x="${h(id)}" style="margin-top:6px">Fait</button>` : ""}</li>`; }; return `<div class="alertes" style="padding:0"><ul class="alertes" style="border:0;border-radius:0">${L.slice(0, 4).map(li).join("")}</ul>${L.length > 4 ? `<details class="plus"><summary>Voir les ${L.length - 4} autres</summary><ul class="alertes">${L.slice(4).map(li).join("")}</ul></details>` : ""}</div>`; })() : `<div class="ok">Rien à signaler : loyers à jour, aucune échéance proche.</div>`}
+  <h2 style="margin-top:8px">À faire${R.alertes.length ? ` · ${R.alertes.length}` : ""}</h2>
+  ${R.alertes.length ? (() => { const rang = { rouge: 0, orange: 1 }; const L = R.alertes.map((a, i) => [a, i]).sort((x, y) => ((rang[x[0].niveau] ?? 2) - (rang[y[0].niveau] ?? 2)) || x[1] - y[1]).map((x) => x[0]); const li = (a) => { const ou = ouAlerte(a), id = a.cle.startsWith("rappel:") ? a.cle.slice(7) : ""; return `<li tabindex="0" class="${a.niveau}" ${ou ? `data-a="voirAlerte" data-x="${h(ou)}"` : ""}>${texteAlerte(a.texte)}${id ? ` <button class="btn petit" data-a="faitEvenement" data-x="${h(id)}" style="margin-top:6px">Fait</button>` : ""}</li>`; }; return `<div class="alertes" style="padding:0"><ul class="alertes" style="border:0;border-radius:0">${L.slice(0, 3).map(li).join("")}</ul>${L.length > 3 ? `<details class="plus"><summary>Voir les ${L.length - 3} autres</summary><ul class="alertes">${L.slice(3).map(li).join("")}</ul></details>` : ""}</div>`; })() : `<div class="ok">Rien à signaler : loyers à jour, aucune échéance proche.</div>`}
   ${agenda(R)}
-  <h2>Chambres</h2>
-  <div class="grille">${R.biens.filter((b) => b.chambres.length).flatMap((b) => b.chambres.map((ch) => ch.bail
-    ? `<div class="carte cliquable" data-a="voirLoc" data-x="${h(ch.bail.nom)}"><div class="ligne"><h4>${h(ch.nom)} · ${h(ch.bail.nom)}</h4>${etatBail(ch.bail)}</div>${grilleMois(ch.bail, 6)}<div class="gris petit">${eur(ch.bail.loyerActuel)} / mois · bail jusqu'au ${dateFr(ch.bail.bail.fin)}</div></div>`
-    : `<div class="carte vide"><div class="ligne"><h4>${h(ch.nom)}</h4>${ch.reserve ? `<span class="badge bleu">Réservé</span></div><p class="petit" style="margin:6px 0 0">${h(ch.reserve.nom)}, dès le ${dateFr(ch.reserve.bail.debut)}</p><div class="boutons"><button class="btn petit" data-a="voirLoc" data-x="${h(ch.reserve.nom)}">Voir sa fiche</button></div></div>` : `<span class="badge orange">Libre</span></div><div class="boutons"><button class="btn petit" data-a="nouveauLoc" data-x="${h(ch.cle)}">+ Nouveau locataire</button></div></div>`}`)).join("")}</div>
+  ${heroAccueil(R, t)}
   <p class="gris petit pied">Données préparées par le PC le ${dateFr(S.base.genere.slice(0, 10))} · dernière opération bancaire : ${dateFr(R.derniereOperation)}.
   Tirer vers le bas ou <a href="#" data-a="recharger">actualiser</a>.</p>`;
 }
@@ -352,14 +355,19 @@ function score(b) {
   const c = p >= 90 ? "var(--vert)" : p >= 70 ? "var(--orange)" : "var(--rouge)";
   return `<span class="score" title="Mois payés sur les 12 derniers"><svg viewBox="0 0 36 36" width="38" height="38"><circle cx="18" cy="18" r="15" fill="none" stroke="var(--doux)" stroke-width="4"/><circle cx="18" cy="18" r="15" fill="none" stroke="${c}" stroke-width="4" stroke-linecap="round" stroke-dasharray="${(p * 0.9425).toFixed(1)} 94.25" transform="rotate(-90 18 18)"/></svg><b>${p}</b></span>`;
 }
+function chambresSansLocataire(R) {
+  const L = R.biens.flatMap((b) => b.chambres.filter((ch) => !ch.bail)); if (!L.length) return "";
+  return `<h2>Sans locataire</h2><div class="grille">${L.map((ch) => `<div class="carte vide"><div class="ligne"><h4>${h(ch.nom)}</h4>${ch.reserve ? `<span class="badge bleu">Réservé</span></div><p class="petit" style="margin:6px 0 0">${h(ch.reserve.nom)}, dès le ${dateFr(ch.reserve.bail.debut)}</p><div class="boutons"><button class="btn petit" data-a="voirLoc" data-x="${h(ch.reserve.nom)}">Voir sa fiche</button></div></div>` : `<span class="badge orange">Libre</span></div><div class="boutons"><button class="btn petit" data-a="nouveauLoc" data-x="${h(ch.cle)}">+ Nouveau locataire</button></div></div>`}`).join("")}</div>`;
+}
 function vueLocataires() {
   const actifs = S.res.baux.filter((b) => !b.termine), anciens = S.res.baux.filter((b) => b.termine);
   return `<div class="ligne"><h2 style="margin-top:4px">Locataires actuels</h2><button class="btn principal petit" data-a="nouveauLoc">+ Nouveau</button></div>
   <div class="grille">${actifs.map((b) => `<div class="carte cliquable" data-a="voirLoc" data-x="${h(b.nom)}">
     <div class="loc-tete">${avatar(b.nom)}<div class="loc-qui"><h4>${h(b.nom)}</h4><div class="gris petit">${h(b.bail.chambre)}</div></div>${score(b)}</div><div class="ligne" style="margin-top:6px">${etatBail(b)}</div>${grilleMois(b, 6)}
     <div class="gris petit">${eur(b.loyerActuel)} / mois · ${dateFr(b.bail.debut)} → ${dateFr(b.bail.fin)}</div></div>`).join("") || `<p class="gris">Aucun locataire.</p>`}</div>
-  <details><summary>Anciens locataires (${anciens.length})</summary>
-  ${anciens.map((b) => `<div class="carte cliquable" data-a="voirLoc" data-x="${h(b.nom)}"><div class="ligne"><h4>${h(b.nom)}</h4><span class="gris petit">${h(b.bail.chambre)}</span></div><div class="gris petit">${dateFr(b.bail.debut)} → ${dateFr(b.bail.fin)} · ${h(b.bail.statut || "")}</div></div>`).join("")}</details>`;
+  ${chambresSansLocataire(S.res)}
+  ${bloc("anciens", "Anciens locataires", String(anciens.length), `
+  ${anciens.map((b) => `<div class="carte cliquable" data-a="voirLoc" data-x="${h(b.nom)}"><div class="ligne"><h4>${h(b.nom)}</h4><span class="gris petit">${h(b.bail.chambre)}</span></div><div class="gris petit">${dateFr(b.bail.debut)} → ${dateFr(b.bail.fin)} · ${h(b.bail.statut || "")}</div></div>`).join("")}`)}`;
 }
 
 function vueFiche() {
@@ -421,9 +429,9 @@ function vueCharges() {
     ${(() => { const ligneF = (x) => `<tr><td>${dateFr(x.date)}</td><td>${h(x.poste)}<div class="gris petit">${h(x.libelle || "")} ${x.note ? "· " + h(x.note) : ""}</div></td><td class="n">${eur(x.montant)}</td><td class="n">${x.auto ? `<span class="badge bleu">auto</span> <button class="btn petit" title="Ne pas compter" data-a="ignorerFacture" data-x="${h(x.id)}">✕</button>` : `<button class="btn petit" data-a="modifierFacture" data-x="${h(x.id)}">✎</button>`}</td></tr>`; const recentes = factures.slice(0, 12), autres = factures.slice(12, 120);
       return `<div class="tableau"><table>${recentes.map(ligneF).join("") || `<tr><td class="gris">Aucune facture pour ce bien.</td></tr>`}</table></div>${autres.length ? `<details class="plus"><summary>Voir les ${autres.length} factures plus anciennes</summary><div class="tableau"><table>${autres.map(ligneF).join("")}</table></div></details>` : ""}`; })()}
     ${totauxParAn(factures)}</div>
-  <div class="carte"><div class="ligne"><h3 style="margin:0">Règles de reconnaissance</h3><div class="boutons" style="margin:0"><button class="btn petit" data-a="ouvrirAttribution">Attribuer mes fournisseurs</button><button class="btn petit" data-a="ajouterRegle">+ Règle</button></div></div>
+  <div class="carte groupe">${bloc("regles", "Règles de reconnaissance", String(regles.length), `<div class="boutons" style="margin:0 0 8px"><button class="btn petit" data-a="ouvrirAttribution">Attribuer mes fournisseurs</button><button class="btn petit" data-a="ajouterRegle">+ Règle</button></div>
     ${regles.length ? `<table>${regles.map((r) => `<tr><td>« ${h(r.cherche)} »${r.max ? ` ≤ ${eur(+r.max)}` : ""}${r.min ? ` ≥ ${eur(+r.min)}` : ""}</td><td>${h(r.poste)}${r.part != null && r.part !== 100 ? ` (${r.part} %)` : ""}</td><td class="n"><button class="btn petit" data-a="modifierRegle" data-x="${h(r.id)}">✎</button></td></tr>`).join("")}</table>` : `<p class="gris">Aucune règle : indique quel fournisseur (Orange, mazout, électricité…) correspond à ce bien et ses factures seront comptées automatiquement.</p>`}
-    ${resumeAttribution()}</div>`;
+    ${resumeAttribution()}`)}</div>`;
 }
 const nomBienCh = (id) => (S.cfg.biens.find((b) => b.id === id)?.chambres || []).length > 0;
 function totauxParAn(factures) {
@@ -539,7 +547,7 @@ function resumeCredits() {
   if (!L.length) return "";
   const base = (c) => (c.enDiffere ? Math.min(c.capital_restant, c.montant_initial) : c.montant_initial), aVerser = L.reduce((t, x) => t + (x.c.enDiffere ? Math.max(0, x.c.montant_initial - x.c.capital_restant) : 0), 0);
   const ini = L.reduce((t, x) => t + base(x.c), 0), rest = L.reduce((t, x) => t + x.c.capital_restant, 0), p = Math.max(0, Math.round(100 * (1 - rest / ini)));
-  return `<div class="carte"><div class="ligne"><h3 style="margin:0">Tes crédits</h3><b>${p} % remboursé</b></div>
+  return `<div><div class="ligne"><b>${p} % remboursé</b></div>
     <div class="gris petit">${eur(ini - rest)} remboursés sur ${eur(ini)} empruntés · reste ${eur(rest)}${aVerser > 0 ? ` · encore ${eur(aVerser)} de crédit travaux à recevoir` : ""}</div>
     <div class="barre" style="margin:8px 0 12px;height:9px"><span style="width:${p}%"></span></div>
     ${L.map(({ b, c }) => { const q = c.enDiffere ? 0 : Math.max(0, Math.min(100, Math.round(100 * (1 - c.capital_restant / c.montant_initial)))); return `<div class="cred"><div class="ligne petit"><span>${h(b.nom.split(" – ")[0])} · ${h(c.nom)}</span><b>${c.enDiffere || (c.mensualite_pleine && q === 0) ? "différé" : q + " %"}</b></div><div class="barre"><span style="width:${q}%"></span></div><div class="gris petit">${c.enDiffere && c.capital_restant < c.montant_initial ? `Versé ${eur(c.capital_restant)} sur ${eur(c.montant_initial)}` : `Reste ${eur(c.capital_restant)}`}${c.mensualite_pleine && c.mensualite_pleine > (c.mensualite || 0) ? ` · intérêts seuls (${eur(c.mensualite)}/mois), puis ~${eur(c.mensualite_pleine)}/mois` : ""}${c.fin ? ` · fini en ${String(c.fin).slice(0, 4)}` : ""}${c.taux ? ` · ${String(c.taux).replace(".", ",")} %` : ""}</div></div>`; }).join("")}</div>`;
@@ -548,41 +556,37 @@ function cartePatrimoine() {
   const P = progression(S.res), arr = (n) => Math.round(n / 100) * 100;
   if (!P.principalMois && !P.leviers.length) return "";
   const mois = (d) => nomMois(d.slice(0, 7));
-  return `<div class="carte"><div class="ligne"><h3 style="margin:0">Faire progresser le patrimoine</h3>${P.principalMois ? `<b class="pos">+${eur(Math.round(P.principalMois))}/mois</b>` : ""}</div>
+  return `<div>
     ${P.principalMois ? `<p class="gris petit" style="margin:4px 0 0">Chaque mois, les mensualités remboursent environ ${eur(Math.round(P.principalMois))} de capital : à valeur des biens égale, ton patrimoine net grandit d'autant. Dans 12 mois : environ <b>${eur(arr(P.dans12))}</b> (+${eur(arr(P.gain12))}).</p>` : ""}
     ${P.leviers.length ? `<h4 style="margin:12px 0 6px">Leviers de gestion, du plus gros au plus petit</h4><ol class="petit" style="margin:0;padding-left:20px;line-height:1.5">${P.leviers.map((l) => `<li>${h(l.texte)}</li>`).join("")}</ol>` : ""}
     ${P.jalons.length ? `<h4 style="margin:12px 0 6px">Dates clés des crédits</h4>${P.jalons.slice(0, 6).map((j) => `<div class="ligne petit" style="padding:3px 0;border-top:1px solid var(--doux)"><span>${h(j.texte)}</span><b style="white-space:nowrap;margin-left:8px">${mois(j.date)}</b></div>`).join("")}` : ""}
     <p class="gris petit" style="margin:10px 0 0">Estimations : valeurs des biens inchangées, crédits amortis au rythme actuel à partir du dernier relevé. Pas un conseil d'investissement.</p></div>`;
 }
 function vueBiens() {
-  return cartePatrimoine() + resumeCredits() + S.res.biens.map((b, i) => { const part = b.valeur > 0 ? Math.max(0, Math.min(100, Math.round(100 * (b.valeur - (b.capital || 0)) / b.valeur))) : null; return `<div class="carte">
+  const P = progression(S.res), cap = S.res.biens.reduce((t, b) => t + (b.capital || 0), 0);
+  const k = (titre, valeur, cls = "", sous = "") => `<div><small>${titre}</small><strong class="${cls}">${valeur}</strong>${sous ? `<small>${sous}</small>` : ""}</div>`;
+  return S.res.biens.map((b, i) => { const part = b.valeur > 0 ? Math.max(0, Math.min(100, Math.round(100 * (b.valeur - (b.capital || 0)) / b.valeur))) : null, aLouer = b.chambres.length || b.loyer_prevu, c = b.chantier;
+    return `<div class="carte">
     <div class="bien-tete">${illuBien(b, i)}<div style="flex:1;min-width:0"><div class="ligne" style="flex-wrap:nowrap;align-items:flex-start"><h2 style="margin:0">${h(b.nom)}</h2><button class="btn petit" data-a="modifierBien" data-x="${i}" aria-label="Modifier" style="flex:0 0 auto">✎</button></div>
-    <div class="gris">${h(b.type || "")}${b.adresse ? " · " + h(b.adresse.join(", ")) : ""}</div>
-    ${part != null ? `<div class="part"><div class="ligne petit"><span class="gris">Part à toi (valeur − crédit)</span><b>${part} %</b></div><div class="barre"><span style="width:${part}%"></span></div></div>` : ""}${jaugeRendement(b)}</div></div>
-    <div class="kpis" style="margin-top:10px">
-      ${b.loue ? `<div><small>Loyers attendus</small><strong>${eur(b.loyerAttendu)}</strong></div><div><small>Reçus sur 12 mois</small><strong>${eur(b.recu12)}</strong></div>` : b.loyer_prevu ? `<div><small>Loyer prévu</small><strong>${eur(b.loyer_prevu)}</strong></div>` : ""}
-      <div><small>Crédits / mois</small><strong>${eur(b.totalCredits)}</strong></div>
-      ${b.charges ? `<div><small>${b.chargesReelles != null ? "Frais réels / mois (12 mois)" : "Charges estimées"}</small><strong>${eur(b.charges)}</strong></div>` : ""}
-      ${b.chambres.length || b.loyer_prevu ? `<div><small>Cash-flow / mois</small><strong class="${b.cashflow >= 0 ? "pos" : "neg"}">${eur(b.cashflow)}</strong></div>` : ""}
-      ${b.rendementBrut != null ? `<div><small>Rendement brut${b.rendementPrevu ? " prévu" : ""}${b.rendementSurCout ? " (sur le coût)" : ""}</small><strong>${pct(b.rendementBrut)}</strong></div>` : ""}
-      <div><small>Valeur</small><strong>${eur(b.valeur)}</strong><small>${h(b.valeurSource)}</small></div>${b.coutTotal ? `<div><small>Coût total (achat, frais, travaux)</small><strong>${eur(b.coutTotal)}</strong></div><div><small>Plus-value</small><strong class="${b.plusValue >= 0 ? "pos" : "neg"}">${eur(b.plusValue)}</strong></div>` : ""}<div><small>Reste dû</small><strong>${eur(b.capital)}</strong></div>
-      ${b.factures12 ? `<div><small>Factures 12 mois</small><strong>${eur(b.factures12)}</strong></div>` : ""}
-      ${b.totalTravaux ? `<div><small>Travaux</small><strong>${eur(b.totalTravaux)}</strong></div>` : ""}
-    </div>
-    ${b.achat && b.achat.note ? `<p class="gris petit">Achat : ${h(b.achat.note)}</p>` : ""}
-    ${b.charges_note && b.chargesReelles == null ? `<p class="gris petit">${h(b.charges_note)}</p>` : ""}
-    ${b.chantier ? blocChantier(b.chantier) : ""}
-    <h3>Crédits <button class="btn petit" data-a="ajouterCredit" data-x="${i}">+</button></h3>
-    <div class="tableau"><table><tr><th>Crédit</th><th class="n">Payé / mois</th><th class="n">Dernier débit</th><th class="n">Reste dû</th><th></th></tr>
-    ${b.credits.map((c, j) => `<tr><td>${h(c.nom)}${c.note ? `<div class="gris petit">${h(c.note)}</div>` : ""}</td><td class="n">${eur(c.mensuel)}</td><td class="n">${c.dernier ? dateFr(c.dernier.date) : "–"}</td><td class="n">${eur(c.capital_restant)}${c.enDiffere ? `<div class="gris petit">différé jusqu'au ${dateFr(c.interets_seuls_jusquau)}</div>` : c.capitalEstime ? `<div class="gris petit">estimé (relevé du ${dateFr(c.capital_au)})</div>` : ""}</td><td class="n"><button class="btn petit" data-a="modifierCredit" data-x="${i}:${j}">✎</button></td></tr>`).join("")}</table></div>
-    ${b.chambres.length || b.type?.toLowerCase().includes("coloc") ? `<h3>Chambres <button class="btn petit" data-a="ajouterChambre" data-x="${i}">+</button></h3><p>${b.chambres.map((c) => `${h(c.nom)} ${c.bail ? `<span class="gris">(${h(c.bail.nom)})</span>` : '<span class="badge orange">libre</span>'}`).join(" · ")}</p>` : ""}
-    <h3>Travaux <button class="btn petit" data-a="ajouterTravaux" data-x="${b.id}">+</button></h3>
-    ${travauxBien(b.id)}
-  </div>`; }).join("") + `<div class="boutons"><button class="btn" data-a="ajouterBien">+ Ajouter un bien</button></div>`;
+    <div class="gris petit">${h(b.type || "")}</div>
+    ${part != null ? `<div class="part"><div class="ligne petit"><span class="gris">Part à toi</span><b>${part} %</b></div><div class="barre"><span style="width:${part}%"></span></div></div>` : ""}${jaugeRendement(b)}</div></div>
+    <div class="kpis trois">${k("Valeur", eur(Math.round(b.valeur)))}${k("Reste dû", eur(Math.round(b.capital || 0)))}${aLouer ? k("Cash-flow / mois", eur(Math.round(b.cashflow)), b.cashflow >= 0 ? "pos" : "neg") : k("Crédits / mois", eur(Math.round(b.totalCredits)))}</div>
+    ${bloc("chiffres-" + b.id, "Tous les chiffres", b.loue ? eur(Math.round(b.loyerAttendu)) + " de loyers" : b.loyer_prevu ? "loyer prévu " + eur(b.loyer_prevu) : "", `<div class="kpis">
+      ${b.loue ? k("Loyers attendus", eur(b.loyerAttendu)) + k("Reçus sur 12 mois", eur(b.recu12)) : b.loyer_prevu ? k("Loyer prévu", eur(b.loyer_prevu)) : ""}${k("Crédits / mois", eur(b.totalCredits))}${b.charges ? k(b.chargesReelles != null ? "Frais réels / mois" : "Charges estimées", eur(b.charges)) : ""}
+      ${b.rendementBrut != null ? k(`Rendement brut${b.rendementPrevu ? " prévu" : ""}`, pct(b.rendementBrut), "", b.rendementSurCout ? "sur le coût" : "") : ""}${k("Valeur", eur(b.valeur), "", h(b.valeurSource))}
+      ${b.coutTotal ? k("Coût total", eur(b.coutTotal), "", "achat, frais, travaux") + k("Plus-value", eur(b.plusValue), b.plusValue >= 0 ? "pos" : "neg") : ""}${b.factures12 ? k("Factures 12 mois", eur(b.factures12)) : ""}${b.totalTravaux ? k("Travaux", eur(b.totalTravaux)) : ""}</div>
+      ${b.adresse ? `<p class="gris petit">${h(b.adresse.join(", "))}</p>` : ""}${b.achat && b.achat.note ? `<p class="gris petit">Achat : ${h(b.achat.note)}</p>` : ""}${b.charges_note && b.chargesReelles == null ? `<p class="gris petit">${h(b.charges_note)}</p>` : ""}`)}
+    ${c ? bloc("chantier-" + b.id, "Chantier", c.resteBudget >= 0 ? "reste " + eur(Math.round(c.resteBudget)) : `<span class="neg">dépassé de ${eur(Math.round(-c.resteBudget))}</span>`, blocChantier(c)) : ""}
+    ${bloc("credits-" + b.id, b.credits.length > 1 ? "Crédits · " + b.credits.length : "Crédits", eur(Math.round(b.totalCredits)) + " / mois", `${b.credits.map((x, j) => `<div class="rang"><div><b>${h(x.nom)}</b><div class="gris petit">Reste ${eur(x.capital_restant)}${x.enDiffere ? ` · différé jusqu'au ${dateFr(x.interets_seuls_jusquau)}` : x.capitalEstime ? ` · estimé (relevé du ${dateFr(x.capital_au)})` : ""}${x.dernier ? ` · débit du ${dateFr(x.dernier.date)}` : ""}${x.note ? "<br>" + h(x.note) : ""}</div></div><span class="n"><b>${eur(x.mensuel)}</b> <button class="btn petit" data-a="modifierCredit" data-x="${i}:${j}" aria-label="Modifier">✎</button></span></div>`).join("")}
+      <div class="boutons"><button class="btn petit" data-a="ajouterCredit" data-x="${i}">+ Crédit</button></div>`)}
+    ${b.chambres.length || b.type?.toLowerCase().includes("coloc") ? bloc("chambres-" + b.id, "Chambres", `${b.chambres.filter((x) => x.bail).length} / ${b.chambres.length} louées`, `${b.chambres.map((x) => `<div class="rang"><span>${h(x.nom)}</span>${x.bail ? `<a href="#" data-a="voirLoc" data-x="${h(x.bail.nom)}">${h(x.bail.nom)}</a>` : '<span class="badge orange">libre</span>'}</div>`).join("")}<div class="boutons"><button class="btn petit" data-a="ajouterChambre" data-x="${i}">+ Chambre</button></div>`) : ""}
+    ${bloc("travaux-" + b.id, "Travaux", b.totalTravaux ? eur(Math.round(b.totalTravaux)) : "aucun", `${travauxBien(b.id)}<div class="boutons"><button class="btn petit" data-a="ajouterTravaux" data-x="${b.id}">+ Travaux</button></div>`)}
+  </div>`; }).join("") + `<div class="carte groupe">${P.principalMois || P.leviers.length ? bloc("progression", "Faire progresser le patrimoine", P.principalMois ? `<span class="pos">+${eur(Math.round(P.principalMois))} / mois</span>` : "", cartePatrimoine()) : ""}${bloc("tes-credits", "Tous tes crédits", "reste " + eur(Math.round(cap)), resumeCredits())}</div>
+  <div class="boutons"><button class="btn" data-a="ajouterBien">+ Ajouter un bien</button></div>`;
 }
 function blocChantier(c) {
   const part = (x) => Math.max(0, Math.min(100, (x / c.budget) * 100)).toFixed(1);
-  return `<h3>Chantier</h3><div class="kpis">
+  return `<div class="kpis">
     <div><small>Budget travaux</small><strong>${eur(c.budget)}</strong></div>
     <div><small>Déjà payé</small><strong>${eur(c.paye)}</strong></div>
     ${c.engage ? `<div><small>Commandé, à payer</small><strong>${eur(c.engage)}</strong></div>` : ""}
@@ -602,11 +606,12 @@ function travauxBien(id) {
 }
 
 // ---------- Suivi ----------
+const pluriel = (n, mot) => `${n} ${mot}${n > 1 ? "s" : ""}`;
 function ligneEvenement(e, avecNom = true) {
   const retard = e.rappel && !e.fait && e.rappel < aujourdhui();
   return `<div class="ev${e.rappel && !e.fait ? " attend" : ""}${retard ? " retard" : ""}"><span class="ev-point"></span><div class="ev-corps">
     <div class="ev-tete"><span class="gris petit">${dateFr(e.date)}</span><span class="badge gris">${h(e.type || "Note")}</span>${avecNom && e.locataire ? `<a href="#" data-a="voirLoc" data-x="${h(e.locataire)}">${h(e.locataire)}</a>` : ""}</div>
-    <div class="ev-texte">${h(e.texte)}</div>
+    <div class="ev-texte" tabindex="0">${h(e.texte)}</div>
     <div class="ev-pied">${e.rappel ? `<span class="petit ${e.fait ? "gris" : retard ? "neg" : "orange-t"}">⏰ Rappel ${dateFr(e.rappel)}${e.fait ? " · fait" : retard ? " · en retard" : ""}</span>` : "<span></span>"}<span>${e.rappel && !e.fait ? `<button class="btn petit" data-a="faitEvenement" data-x="${h(e.id)}">✓ Fait</button>` : ""}<button class="btn petit" data-a="modifierEvenement" data-x="${h(e.id)}" aria-label="Modifier">✎</button></span></div>
   </div></div>`;
 }
@@ -615,7 +620,7 @@ function vueSuivi() {
   const rappels = ev.filter((e) => e.rappel && !e.fait).sort((a, b) => a.rappel.localeCompare(b.rappel));
   return `<div class="ligne"><h2 style="margin-top:4px">Rappels à venir</h2><button class="btn principal petit" data-a="ajouterEvenement">+ Noter</button></div>
   <div class="carte">${rappels.length ? `<div class="tl">${rappels.map((e) => ligneEvenement(e)).join("")}</div>` : `<p class="gris">Aucun rappel. Note un appel, une visite ou une chose à faire, avec une date de rappel : elle apparaîtra dans « À faire » et dans l'e-mail du matin.</p>`}</div>
-  <h2>Historique</h2><div class="carte">${ev.length ? `<div class="tl">${ev.slice(0, 150).map((e) => ligneEvenement(e)).join("")}</div>` : `<p class="gris">Rien de noté pour l'instant.</p>`}</div>`;
+  ${(() => { const p = ev.filter((e) => !e.rappel || e.fait); return `<div class="carte groupe">${bloc("historique", "Historique", pluriel(p.length, "note"), p.length ? `<div class="tl">${p.slice(0, 150).map((e) => ligneEvenement(e)).join("")}</div>` : `<p class="gris">Rien de noté pour l'instant.</p>`)}</div>`; })()}`;
 }
 
 // ---------- Réglages ----------
