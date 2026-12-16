@@ -187,3 +187,19 @@ export function progression(res) {
   leviers.sort((a, b) => b.gainAn - a.gainAn);
   return { net, principalMois: t.principalMois || 0, gain12: r2(gain12), dans12: r2(net + gain12), jalons, leviers };
 }
+
+// ---------- Impôts des biens loués à des particuliers (déclaration : code 1106 / 2106) ----------
+// SPF Finances : revenu cadastral non indexé x coefficient de l'année (arrondi) x 1,4 = montant imposable.
+// Les intérêts d'emprunt ne sont plus déductibles depuis les revenus 2025 (circulaire 2026/C/2).
+export const COEF_RC = { 2024: 2.1763, 2025: 2.2446, 2026: 2.3 };
+export function impotsBiens(R, an) {
+  const connu = !!COEF_RC[an], dernier = Math.max(...Object.keys(COEF_RC).map(Number)), coef = COEF_RC[an] || COEF_RC[dernier];
+  const jours = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 864e5) + 1, total = jours(`${an}-01-01`, `${an}-12-31`);
+  const lignes = R.biens.filter((b) => !/principale/i.test(b.type || "") && !(b.proprietaire_depuis && b.proprietaire_depuis > `${an}-12-31`)).map((b) => {
+    const rc = +b.revenu_cadastral || 0, depuis = b.proprietaire_depuis && b.proprietaire_depuis > `${an}-01-01` ? b.proprietaire_depuis : null;
+    const nj = depuis ? jours(depuis, `${an}-12-31`) : total, aDeclarer = r2(rc * nj / total), imposable = Math.round(Math.round(aDeclarer * coef) * 1.4);
+    return { bien: b, rc, depuis, jours: nj, total, aDeclarer, imposable, bas: Math.round(imposable * 0.45), haut: Math.round(imposable * 0.5) };
+  });
+  const s = (k) => r2(lignes.reduce((t, l) => t + l[k], 0));
+  return { an, coef, connu, dernier, lignes, aDeclarer: s("aDeclarer"), imposable: s("imposable"), bas: s("bas"), haut: s("haut"), manque: lignes.filter((l) => !l.rc).map((l) => l.bien) };
+}
