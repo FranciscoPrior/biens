@@ -1,6 +1,6 @@
 import { rapportBilan } from "./bilan.js";
 // Onglet « Bureau » : rapports à imprimer ou enregistrer en PDF, courriers, export pour le comptable,
-// et le résumé du dernier contrôle de l'archiviste. Aucune donnée dans ce fichier : tout vient des données déchiffrées.
+// et les blocs du chasseur et de l’archiviste (affichés dans leur fiche, onglet Société). Aucune donnée dans ce fichier : tout vient des données déchiffrées.
 import { impotsBiens } from "./comptable.js";
 import { eur, dateFr, nomMois, sansAccent, r2, enchereFinie } from "./calcul.js";
 
@@ -132,7 +132,6 @@ export function vueBureau(S) {
   for (let a = anCourant; a >= Math.max(+premier, anCourant - 5); a--) ans.push(a);
   S.anBureau = S.anBureau || (S.res.AUJ.slice(5, 7) <= "03" ? anCourant - 1 : anCourant);
   const actifs = S.res.baux.filter((b) => !b.termine);
-  const ar = S.base.archiviste;
   const A = S.res.biens.map((b) => ({ b, a: anneeBien(S, b, S.anBureau) }));
   const residence = (b) => /principale/i.test(b.type || "");
   const tot = r2(A.filter((x) => !residence(x.b)).reduce((s, x) => s + x.a.resultat, 0));
@@ -167,8 +166,11 @@ export function vueBureau(S) {
   <h2>Bilans du mois</h2>
   <div class="carte">${(S.base.bilans || []).length ? `<div class="tableau"><table><tr><th>Mois</th><th class="n">Résultat</th><th class="n">Impayés</th><th></th></tr>${(S.base.bilans || []).slice().reverse().map((b) => `<tr><td>${nomMois(b.mois)}</td><td class="n ${b.total.resultat >= 0 ? "pos" : "neg"}">${eur(b.total.resultat)}</td><td class="n">${eur(b.impayes)}</td><td class="n"><button class="btn petit" data-a="ouvrirBilan" data-x="${b.mois}">Ouvrir</button></td></tr>`).join("")}</table></div>` : `<p class="gris">Le premier bilan sera établi le 1er du mois prochain.</p>`}
   <p class="gris petit">Établi automatiquement le 1er de chaque mois par le directeur : loyers, dépenses, crédits, impayés, patrimoine, capacité d'achat, chantier, location et chasse.</p></div>
-  ${blocChasseur(S.base.chasseur, S.cfg)}
-  <h2>Contrôle des dossiers</h2>
+`;
+}
+// Le dernier contrôle de l'archiviste, affiché dans sa fiche
+export function blocArchiviste(ar) {
+  return `<h2>Contrôle des dossiers</h2>
   <div class="carte">${ar && ar.date ? `<div class="ligne"><h4>Archiviste – ${dateFr(ar.date)}</h4>
       <span>${ar.rouge ? `<span class="badge rouge">${ar.rouge} urgent</span> ` : ""}${ar.orange ? `<span class="badge orange">${ar.orange} à voir</span> ` : ""}<span class="badge bleu">${ar.bleu} rangement</span></span></div>
       <p class="gris petit">${ar.fichiers} fichiers vérifiés${ar.nouveaux ? ` · ${ar.nouveaux} nouveau(x) depuis la dernière fois` : ""}. Rien n'a été déplacé ni supprimé.</p>
@@ -232,7 +234,7 @@ function cartePepite(b, cfg) {
   const urgent = b.urgent ? `<p class="petit" style="color:var(--rouge);font-weight:bold;margin:0 0 6px">🔴 URGENT${b.jours_fin != null ? ` : fin de l'enchère ${b.jours_fin === 0 ? "aujourd'hui" : "dans " + b.jours_fin + (b.jours_fin > 1 ? " jours" : " jour")}` : ` : score très élevé (${b.score})`}</p>` : "";
   return carte.replace('<div class="carte">', `<div class="carte"${b.urgent ? ' style="border:2px solid var(--rouge)"' : ""}>${urgent}`).replace(/<\/div>$/, `${boutons}</div>`);
 }
-function blocChasseur(c, cfg) {
+export function blocChasseur(c, cfg) {
   if (!c || !c.date) return `<h2>Chasseur de biens</h2><div class="carte"><p class="gris">Le chasseur n'a pas encore tourné (chaque matin).</p></div>`;
   const encore = (L) => (L || []).filter((b) => !enchereFinie(b)); // ventes publiques clôturées : on ne les montre plus
   c = { ...c, pepites: encore(c.pepites), go: encore(c.go), surveiller: encore(c.surveiller) };
