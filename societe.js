@@ -394,7 +394,7 @@ function blocLocation(b) {
   const L = b.location, et = L.etapes || [], faits = et.filter((e) => e.fait).length;
   const groupes = [...new Set(et.map((e) => e.groupe))];
   return `<h2>Location : ${h(b.nom)}</h2><div class="carte">
-    <div class="ligne"><div><small class="gris">Loyer visé</small><div class="gros moyen">${eur(L.loyer_vise)}</div><div class="gris petit">+ ${eur(L.provision_charges ?? b.charges ?? 0)} de charges</div></div><div class="n"><small class="gris">Fin des travaux</small><div><b>${L.fin_travaux_prevue ? dateFr(L.fin_travaux_prevue) : "à fixer"}</b></div><button class="btn petit" style="margin-top:6px" data-a="reglerLocation" data-x="${b.id}">Régler</button></div></div>${avancement(faits, et.length)}
+    <div class="ligne"><div><small class="gris">Loyer visé</small><div class="gros moyen">${eur(L.loyer_vise)}</div><div class="gris petit">+ ${eur(L.provision_charges ?? b.charges ?? 0)} de charges</div></div><div class="n"><small class="gris">Fin des travaux</small><div><b>${L.fin_travaux_prevue ? dateFr(L.fin_travaux_prevue) : "à fixer"}</b></div><button class="btn petit" style="margin-top:6px" data-a="reglerLocation" data-x="${b.id}">Régler</button></div></div>${phases(groupes.map((g) => { const x = et.filter((e) => e.groupe === g); return { nom: g, n: x.filter((e) => e.fait).length, tot: x.length }; }))}
     <div class="boutons" style="margin:8px 0"><button class="btn petit" data-a="annonceLocation" data-x="${b.id}">Annonce</button><button class="btn petit" data-a="photosLocation" data-x="${b.id}">Photos à prendre</button><button class="btn petit" data-a="ajouterCandidat" data-x="${b.id}">+ Candidat</button></div>
     ${blocCandidats(b)}
     ${blocPlancher(b)}
@@ -424,7 +424,7 @@ function blocSuivis(S) {
   const AUJ = S.res.AUJ;
   const liste = (S.cfg.suivis || []).map((x, i) => ({ ...x, i })).filter((x) => x.statut === "attente").sort((a, b) => (a.relance || "9").localeCompare(b.relance || "9"));
   return `<div class="ligne"><h2>Réponses attendues</h2><button class="btn petit" data-a="ajouterSuivi">+ Ajouter</button></div>
-  ${liste.length ? `<div style="display:grid;gap:8px">${liste.map((x) => { const retard = x.relance && x.relance <= AUJ; return `<div class="carte" style="margin:0;padding:9px 12px;${retard ? "border-left:4px solid var(--orange);border-radius:0" : ""}">
+  ${liste.length ? `<div style="display:grid;gap:8px">${liste.map((x) => { const retard = x.relance && x.relance <= AUJ; return `<div class="carte" style="margin:0;padding:9px 12px;">
     <div class="ligne"><b>${h(x.a)}</b><span class="badge ${retard ? "orange" : "bleu"}">${retard ? "à relancer" : x.relance ? "relance le " + dateFr(x.relance) : "en attente"}</span></div>
     <div style="margin:4px 0">${h(x.objet)}</div><div class="gris petit">${x.date_envoi ? "Envoyé le " + dateFr(x.date_envoi) : ""}</div>
     <div class="boutons" style="margin-top:6px"><button class="btn petit" data-a="suiviRecu" data-x="${x.i}">Réponse reçue</button><button class="btn petit" data-a="suiviRelance" data-x="${x.i}">Relancé</button>${retard ? mailRelance(S, x) : ""}</div></div>`; }).join("")}</div>` : `<p class="gris petit">Aucune réponse attendue.</p>`}`;
@@ -539,6 +539,11 @@ function blocChambres(S) {
 }
 
 // ---------- Secrétaire : procédures (juge de paix) ----------
+// Les grandes étapes côte à côte, chacune avec son avancement ; la première pas finie est « en cours »
+function phases(L) {
+  const ici = L.findIndex((x) => x.n < x.tot);
+  return `<div class="phases">${L.map((x, i) => `<div class="${x.n >= x.tot ? "fini" : i === ici ? "ici" : ""}"><div class="hb-p"><i class="vert" style="width:${(100 * x.n / (x.tot || 1)).toFixed(1)}%"></i></div><b>${x.n >= x.tot ? "✓ " : ""}${h(x.nom)}</b><small>${x.n} / ${x.tot}</small></div>`).join("")}</div>`;
+}
 const avancement = (n, tot) => `<div class="hb-p" style="margin-top:10px"><i class="vert" style="width:${Math.max(1, 100 * n / (tot || 1)).toFixed(1)}%"></i></div><div class="gris petit" style="margin:5px 0 8px">${n} étape${n > 1 ? "s" : ""} sur ${tot} faite${n > 1 ? "s" : ""}</div>`;
 function quandEtape(q, AUJ) {
   const m = String(q).match(/^(\d{2})\/(\d{2})\/(\d{4})$/); if (!m) return `<small>${h(q)}</small>`;
@@ -552,8 +557,9 @@ function blocProcedures(S) {
     return `<div class="carte"><div class="ligne"><h4 style="margin:0">${h(p.type)} – ${h(p.locataire)}</h4><span class="badge ${p.statut === "en attente" ? "gris" : "orange"}">${h(p.statut)}</span></div>
     <div class="gris petit">${b ? "Dû aujourd'hui : " + eur(b.arriere + (b.dettesDues || 0)) : ""}${p.audience ? " · audience le " + dateFr(p.audience) : ""}</div>${avancement(faits, et.length)}
     ${(() => { const li = ([e, j]) => `<label class="pas"><input type="checkbox" data-a="etapeProcedure" data-x="${p.i}:${j}" ${e.fait ? "checked" : ""}><span>${h(e.libelle)}${e.fait && e.date ? `<small>fait le ${dateFr(e.date)}</small>` : e.quand ? quandEtape(e.quand, S.res.AUJ) : ""}</span></label>`, T = et.map((e, j) => [e, j]);
-      const reste = T.filter(([e]) => !e.fait);
-      return reste.slice(0, 5).map(li).join("") + (reste.length > 5 ? bloc("proc-suite-" + p.i, "Ensuite", pl(reste.length - 5, "étape"), reste.slice(5).map(li).join(""), { simple: true }) : "") + (faits ? bloc("proc-faits-" + p.i, "Déjà fait", String(faits), T.filter(([e]) => e.fait).map(li).join(""), { simple: true }) : ""); })()}
+      // Les étapes datées d'abord, dans l'ordre des dates ; les autres gardent leur ordre
+      const jour = (e) => { const m = String(e.quand || "").match(/^(\d{2})\/(\d{2})\/(\d{4})$/); return m ? m[3] + m[2] + m[1] : "9"; }, reste = T.filter(([e]) => !e.fait).sort(([a, i], [c, j]) => jour(a).localeCompare(jour(c)) || i - j);
+      return reste.slice(0, 3).map(li).join("") + (reste.length > 3 ? bloc("proc-suite-" + p.i, "Ensuite", pl(reste.length - 3, "étape"), reste.slice(3).map(li).join(""), { simple: true }) : "") + (faits ? bloc("proc-faits-" + p.i, "Déjà fait", String(faits), T.filter(([e]) => e.fait).map(li).join(""), { simple: true }) : ""); })()}
     ${p.note ? bloc("proc-note-" + p.i, "Notes du dossier", "", `<p class="gris petit">${h(p.note)}</p>`, { simple: true }) : ""}
     <div class="boutons" style="margin-top:8px"><button class="btn petit" data-a="reglerProcedure" data-x="${p.i}">Régler</button><button class="btn petit" data-a="decompteAudience" data-x="${h(p.locataire)}">Décompte pour l'audience</button></div></div>`; }).join("")}`;
 }
