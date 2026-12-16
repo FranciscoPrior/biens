@@ -187,11 +187,12 @@ export function calculer(entrees, auj) {
   function calculBail(nom, bail) {
     const pay = paiements.filter((p) => p.locataire === nom).sort((a, b) => b.date.localeCompare(a.date));
     const cautionVersee = r2(pay.filter((p) => p.type === "caution").reduce((s, p) => s + p.montant, 0));
-    const termine = !!(bail.archive || (bail.fin && bail.fin < AUJ));
+    // Un bail n'est fini que si la date est passée ET qu'un congé est noté : sans congé, il continue (un bail court devient un bail de 9 ans)
+    const termine = !!(bail.archive || (bail.fin && bail.fin < AUJ && (bail.conge_envoye || bail.conge_locataire)));
     const base = { nom, bail, paiements: pay, cautionVersee, termine, dernierPaiement: pay.find((p) => p.type === "loyer") || null };
     if (bail.archive || !bail.loyers?.length) return { ...base, mois: [], impayes: [], arriere: 0, dettes: [], dettesDues: 0, totalDu: 0, avance: 0, loyerActuel: 0 };
     const debutM = bail.debut.slice(0, 7);
-    const finM = bail.fin ? bail.fin.slice(0, 7) : MOIS_COURANT;
+    const finM = bail.fin && termine ? bail.fin.slice(0, 7) : MOIS_COURANT;
     const dernierM = finM < MOIS_COURANT ? finM : MOIS_COURANT;
     const mois = [];
     for (let m = debutM; m <= dernierM; m = ajoutMois(m, 1)) mois.push({ mois: m, du: loyerDuMois(bail, m), recu: 0 });
@@ -199,7 +200,9 @@ export function calculer(entrees, auj) {
     let reste = r2(pay.filter((p) => p.type === "loyer").reduce((s, p) => s + p.montant, 0));
     for (const m of mois) { const pris = Math.min(reste, m.du); m.recu = r2(pris); reste = r2(reste - pris); }
     for (const m of mois) {
-      const limite = m.mois === MOIS_COURANT && JOUR <= cfg.alertes.jour_limite_loyer;
+      // Pas encore en retard : avant le jour limite, ou si les données bancaires s'arrêtent avant ce jour (on ne peut pas savoir : ne pas accuser un bon payeur)
+      const jourLimite = `${m.mois}-${String(cfg.alertes.jour_limite_loyer).padStart(2, "0")}`;
+      const limite = (m.mois === MOIS_COURANT && JOUR <= cfg.alertes.jour_limite_loyer) || (!!derniereOperation && derniereOperation < jourLimite);
       m.statut = m.recu + 0.01 >= m.du ? "paye" : limite ? "attendu" : m.recu > 0 ? "partiel" : "impaye";
     }
     const impayes = mois.filter((m) => m.statut === "impaye" || m.statut === "partiel");
@@ -211,6 +214,7 @@ export function calculer(entrees, auj) {
   }
 
   const baux = Object.entries(cfg.baux).map(([nom, b]) => calculBail(nom, b));
+  for (const b of baux) b.relocation = loyerRelocation(b.bail, entrees.indices); // aussi pour un bail fini : la chambre vide garde son loyer conseillé
   const parChambre = {};
   for (const b of baux) if (!b.termine) parChambre[b.bail.chambre] = b;
 
@@ -303,14 +307,17 @@ export function calculer(entrees, auj) {
   const alertes = [];
   const ajoute = (cle, niveau, texte, quand, locataire) => alertes.push({ cle, niveau, texte, quand: quand || AUJ, locataire });
   for (const b of baux) {
+    // Locataire parti : sa dette reste affichée jusqu'au paiement
+    if (b.termine && b.totalDu > 0) ajoute(`parti:${b.nom}:${b.totalDu}`, "rouge", `${b.nom} est parti (bail fini le ${dateFr(b.bail.fin)}) mais doit encore ${eur(b.totalDu)}. Garantie à libérer en ta faveur (son accord écrit ou le jugement), puis le solde à récupérer.`, null, b.nom);
     if (b.termine) continue;
+    if (b.bail.fin && b.bail.fin < AUJ)
+      ajoute(`passe:${b.nom}:${b.bail.fin}`, "rouge", `Bail de ${b.nom} (${b.bail.chambre}) : la date de fin (${dateFr(b.bail.fin)}) est passée, sans congé ni renouvellement noté. S'il est resté, son bail court est devenu un bail de 9 ans aux mêmes conditions : corriger la date de fin dans sa fiche (ou « Renouvellement accepté »). S'il est parti, y noter le congé.`, b.bail.fin, b.nom);
     if (b.impayes.length) {
       ajoute(`impaye:${b.nom}:${b.impayes.map((m) => m.mois).join(",")}`, "rouge",
         `${b.nom} (${b.bail.chambre}) : ${eur(b.arriere)} de loyer impayé (${b.impayes.map((m) => nomMois(m.mois)).join(", ")})${b.dettesDues ? ` + ${eur(b.dettesDues)} de régularisation` : ""}.`, null, b.nom);
     } else if (b.dettesDues > 0) {
       ajoute(`dette:${b.nom}:${b.dettesDues}`, "orange", `${b.nom} : ${eur(b.dettesDues)} de régularisation de charges non payée.`, null, b.nom);
     }
-    b.relocation = loyerRelocation(b.bail, entrees.indices);
     const signe = b.bail.date_signature || b.bail.debut;
     if (!b.bail.enregistre && A.enregistrement_depuis && signe >= A.enregistrement_depuis && signe <= AUJ) {
       const lim = ajoutJours(signe, 60), j = joursEntre(AUJ, lim);
@@ -365,9 +372,9 @@ export function calculer(entrees, auj) {
   }
   if (AUJ.slice(5, 7) === "09") ajoute(`decompte:${AUJ.slice(0, 4)}`, "bleu", `Septembre : préparer les décomptes de charges de la période 01/07/${+AUJ.slice(0, 4) - 1} – 30/06/${AUJ.slice(0, 4)} (onglet Charges).`);
   if (!derniereOperation || joursEntre(derniereOperation, AUJ) > 4)
-    ajoute(`banque-vieille:${AUJ}`, "orange", `Aucune nouvelle opération bancaire depuis le ${dateFr(derniereOperation)} : la mise à jour du matin fonctionne-t-elle ?`);
+    ajoute(`banque-vieille:${AUJ}`, "orange", `Aucune nouvelle opération bancaire depuis le ${dateFr(derniereOperation)} : la mise à jour du matin fonctionne-t-elle ? Les loyers reçus depuis ne sont pas visibles.`);
   for (const [quoi, d] of Object.entries(entrees.expirations || {}))
-    if (d && joursEntre(AUJ, d) <= 30) ajoute(`expire:${quoi}:${d}`, "orange", `${quoi} expire le ${dateFr(d)} : en créer de nouveaux sur GitHub et relancer « configurer-gsm ».`, d);
+    if (d && joursEntre(AUJ, d) <= 30) ajoute(`expire:${quoi}:${d}`, "orange", `${quoi} ${/^les /i.test(quoi) ? "expirent" : "expire"} le ${dateFr(d)} : en créer de nouveaux sur GitHub et relancer « configurer-gsm ».`, d);
   const dernierBilan = (entrees.bilans || []).slice(-1)[0];
   if (dernierBilan && joursEntre(dernierBilan.genere, AUJ) <= 5) ajoute(`bilan:${dernierBilan.mois}`, "bleu", `Bilan de ${nomMois(dernierBilan.mois)} prêt : résultat des biens loués ${eur(dernierBilan.total.resultat)}. Voir Bureau → Bilans du mois.`, dernierBilan.genere);
   const ch = entrees.chasseur;
@@ -389,7 +396,7 @@ export function calculer(entrees, auj) {
   for (const s of cfg.suivis || []) if (s.statut === "attente" && s.relance && s.relance <= AUJ) ajoute(`suivi:${s.id}:${s.relance}`, "orange", `Pas encore de réponse de ${s.a} (${s.objet}) : relancer ou clôturer dans Société → Réponses attendues.`, s.relance);
   // Procédure en cours : une seule ligne avec les étapes à faire, qui reste tant qu'elles ne sont pas cochées, au lieu de plusieurs rappels sur la même chose
   for (const p of cfg.procedures || []) {
-    const b = baux.find((x) => x.nom === p.locataire && !x.termine); if (!b) continue;
+    const b = baux.find((x) => x.nom === p.locataire); if (!b) continue;
     const et = p.etapes || [], fait = (id) => et.some((e) => e.id === id && e.fait);
     const dues = p.statut === "terminée" ? [] : et.filter((e) => !e.fait && !(e.id === "conge" && b.bail.conge_envoye)).map((e) => ({ ...e, d: dateEtape(e.quand, AUJ) })).filter((e) => e.d && joursEntre(AUJ, e.d) <= 1);
     const congeOk = !!b.bail.conge_envoye || fait("conge"), depotOk = fait("depot"), congeDu = dues.some((e) => e.id === "conge");
