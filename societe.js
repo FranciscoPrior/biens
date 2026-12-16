@@ -1,7 +1,7 @@
 // Onglet « Société » : le directeur, les employés (agents) et ce qu'ils se disent.
 // Les échanges sont produits chaque fois à partir des données (règles), pas inventés.
 // Aucune donnée dans ce fichier.
-import { prolongation, eur, dateFr, joursEntre, nomMois, ajoutJours } from "./calcul.js";
+import { prolongation, eur, dateFr, joursEntre, nomMois, ajoutJours, dateEtape, enchereFinie } from "./calcul.js";
 import { capacite, avisAchat, abonnements, progression, depensesAVenir } from "./comptable.js";
 import { bilanCharges, controlePrecompte } from "./charges.js";
 
@@ -123,7 +123,8 @@ export function societe(S) {
     const jA = p.audience ? joursEntre(AUJ, p.audience) : null;
     if (jA != null && jA >= 0 && jA <= 7) dit("secretaire", "directeur", `Audience ${p.type} pour ${p.locataire} le ${dateFr(p.audience)} : imprimer le décompte à jour (${eur((b?.arriere || 0) + (b?.dettesDues || 0))}) et emporter les originaux des pièces.`, "rouge");
     else if (suite) { const memeJour = suite.quand ? (p.etapes || []).filter((e) => !e.fait && e.quand === suite.quand) : [suite];
-      dit("secretaire", "directeur", `Procédure ${p.locataire} : ${memeJour.length > 1 ? `à faire le ${suite.quand} : ${memeJour.map((e, i) => `${i + 1}) ${e.libelle.split(" (")[0]}`).join(" ; ")}` : `prochaine étape « ${suite.libelle} »${suite.quand ? " (" + suite.quand + ")" : ""}`}.${b?.arriere ? ` Dû aujourd'hui : ${eur(b.arriere + (b.dettesDues || 0))}.` : ""}`, p.statut === "en attente" ? "" : "orange"); }
+      const dS = dateEtape(suite.quand, AUJ), tard = dS ? joursEntre(dS, AUJ) : 0;
+      dit("secretaire", "directeur", `Procédure ${p.locataire} : ${memeJour.length > 1 ? `${tard > 0 ? `en retard de ${pl(tard, "jour")} (prévu le ${suite.quand}), rien n'est coché` : `à faire le ${suite.quand}`} : ${memeJour.map((e, i) => `${i + 1}) ${e.libelle.split(" (")[0]}`).join(" ; ")}` : `prochaine étape « ${suite.libelle} »${suite.quand ? " (" + suite.quand + (tard > 0 ? `, en retard de ${pl(tard, "jour")}` : "") + ")" : ""}`}.${tard > 0 ? " Si c'est déjà fait, coche les étapes dans Dossiers." : ""}${b?.arriere ? ` Dû aujourd'hui : ${eur(b.arriere + (b.dettesDues || 0))}.` : ""}`, tard > 0 ? "rouge" : p.statut === "en attente" ? "" : "orange"); }
   }
   for (const c of chambresARelouer(S)) {
     if (c.sansRenom && c.bail?.renouveler !== false) {
@@ -135,7 +136,7 @@ export function societe(S) {
     if (c.sansRenom) { const lim = new Date(Date.parse(c.bail.fin) - 99 * 864e5).toISOString().slice(0, 10);
       const pr = (S.cfg.procedures || []).find((p) => p.locataire === c.locataire && p.statut !== "terminée"), st = pr && (pr.etapes || []).find((e) => e.id === "conge" && !e.fait);
       dit("location", "directeur", st
-        ? `Renom de ${c.nom} : prévu${st.quand ? " le " + st.quand : ""} avec la procédure, en recommandé (garder la preuve de dépôt). Dernier délai pour qu'il arrive 3 mois avant la fin du bail (${dateFr(c.bail.fin)}) : le ${dateFr(lim)}. Sans renom, le bail continue et la chambre ne se libère pas.`
+        ? `Renom de ${c.nom} : ${(() => { const d = dateEtape(st.quand, AUJ), r = joursEntre(AUJ, lim); return d && d < AUJ ? `prévu le ${st.quand}, pas coché. S'il n'est pas parti, le poster au plus vite en recommandé : ${r > 1 ? `il reste ${r} jours` : r >= 0 ? "c'est le dernier moment" : "le délai prudent est dépassé"}` : `prévu${st.quand ? " le " + st.quand : ""} avec la procédure, en recommandé`; })()} (garder la preuve de dépôt). Dernier délai pour qu'il arrive 3 mois avant la fin du bail (${dateFr(c.bail.fin)}) : le ${dateFr(lim)}. Sans renom, le bail continue et la chambre ne se libère pas.`
         : `Renom de ${c.nom} pas encore envoyé : à poster en recommandé au plus tard le ${dateFr(lim)} (il doit arriver 3 mois avant la fin du bail, le ${dateFr(c.bail.fin)}). Sans renom, le bail continue et la chambre ne se libère pas.`, AUJ >= new Date(Date.parse(lim) - 14 * 864e5).toISOString().slice(0, 10) ? "rouge" : "orange"); }
     const j = c.libre ? 0 : joursEntre(AUJ, c.libreLe), ok = (c.R.candidats || []).some((x) => x.statut === "Retenu");
     if (ok) continue;
@@ -197,14 +198,15 @@ export function societe(S) {
     const anciennes = pannes.filter((x) => x.message_panne === undefined), textesPanne = pannes.filter((x) => x.message_panne).map((x) => x.message_panne);
     if (anciennes.length) textesPanne.unshift(`Source illisible ce matin : ${anciennes.map((x) => x.nom).join(", ")}. Je réessaie demain.`);
     if (textesPanne.length) dit("chasseur", "directeur", textesPanne.join(" "), "orange");
-    for (const p of [...(ch.pepites || [])].sort((x, y) => (y.urgent ? 1 : 0) - (x.urgent ? 1 : 0)).slice(0, 6)) {
+    const pepites = (ch.pepites || []).filter((p) => !enchereFinie(p));
+    for (const p of [...pepites].sort((x, y) => (y.urgent ? 1 : 0) - (x.urgent ? 1 : 0)).slice(0, 6)) {
       const fin = p.fin_enchere ? ` Fin de l'enchère : ${dateFr(p.fin_enchere.slice(0, 10))}${p.fin_enchere.length > 10 ? " à " + p.fin_enchere.slice(11, 16) : ""}.` : "";
-      dit("chasseur", "directeur", `${p.urgent ? "URGENT – " : ""}Pépite (score ${p.score}) : ${p.raison} Source : ${[...new Set((p.sources || [{ nom: p.source }]).map((x) => x.nom))].join(" + ")}.${fin}${(() => { const act = Math.max(p.enchere_actuelle || 0, p.prix || 0); return p.prix_max && act > p.prix_max ? ` Déjà au-dessus du prix qui donne 10 % (${eur(act)}${p.enchere_actuelle ? " en enchère" : ""} pour ${eur(p.prix_max)}) : hors de nos critères à ce prix.` : p.enchere_actuelle ? ` Enchère actuelle : ${eur(p.enchere_actuelle)}.` : ""; })()}`, p.urgent ? "rouge" : "vert");
+      dit("chasseur", "directeur", `${p.urgent ? "URGENT – " : ""}Pépite (score ${p.score}) : ${p.raison} Source : ${[...new Set((p.sources || [{ nom: p.source }]).map((x) => x.nom))].join(" + ")}.${fin}${(() => { const act = Math.max(p.enchere_actuelle || 0, p.prix || 0); return /dépassée/.test(p.raison || "") ? "" : p.prix_max && act > p.prix_max ? ` Déjà au-dessus du prix qui donne 10 % (${eur(act)}${p.enchere_actuelle ? " en enchère" : ""} pour ${eur(p.prix_max)}) : hors de nos critères à ce prix.` : p.enchere_actuelle ? ` Enchère actuelle : ${eur(p.enchere_actuelle)}.` : ""; })()}`, p.urgent ? "rouge" : "vert");
     }
-    if ((ch.pepites || []).length) dit("directeur", "chasseur", `Bien noté. Les faits viennent des annonces, le reste est ton estimation : on vérifie sur place avant toute offre.`);
+    if (pepites.length) dit("directeur", "chasseur", `Bien noté. Les faits viennent des annonces, le reste est ton estimation : on vérifie sur place avant toute offre.`);
     const baisses = [...(ch.go || []), ...(ch.surveiller || [])].filter((b) => b.baisse);
     if (baisses.length) dit("chasseur", "directeur", `Baisse de prix : ${baisses.slice(0, 3).map((b) => `${b.ville} ${eur(b.prix)} (−${b.baisse.pct} %, ${String(b.rendement).replace(".", ",")} % estimé)`).join(" ; ")}. Un vendeur qui baisse est souvent prêt à négocier.`, "orange");
-    const vp = [...(ch.go || []), ...(ch.surveiller || [])].filter((b) => b.vente_publique);
+    const vp = [...(ch.go || []), ...(ch.surveiller || [])].filter((b) => b.vente_publique && !enchereFinie(b));
     if (vp.length) dit("chasseur", "directeur", `Vente publique (enchères) : ${vp.slice(0, 3).map((b) => `${b.ville} mise à prix ${eur(b.prix)}`).join(" ; ")}. Vérifier la date et les conditions de vente avant de miser.`);
     // Le chasseur présente les biens à 10 % ; le comptable répond une fois pour tous ceux qu'on ne peut pas suivre (raisons communes), et en détail pour les autres.
     const refus = [];
