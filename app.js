@@ -705,8 +705,8 @@ function cartePatrimoine() {
   const P = progression(S.res), arr = (n) => Math.round(n / 100) * 100;
   if (!P.principalMois && !P.leviers.length) return "";
   return `<div>
-    ${P.principalMois ? `<p class="gris petit" style="margin:4px 0 0">Chaque mois, les mensualités remboursent environ ${eur(Math.round(P.principalMois))} de capital : à valeur des biens égale, ton patrimoine net grandit d'autant. Dans 12 mois : environ <b>${eur(arr(P.dans12))}</b> (+${eur(arr(P.gain12))}).</p>` : ""}
-    ${P.leviers.length ? `<h4 style="margin:12px 0 6px">Leviers de gestion, du plus gros au plus petit</h4><ol class="petit" style="margin:0;padding-left:20px;line-height:1.5">${P.leviers.map((l) => `<li>${h(l.texte)}</li>`).join("")}</ol>` : ""}
+    ${P.principalMois ? `<div class="gros moyen" style="margin-top:4px">${eur(arr(P.dans12))}</div><div class="gris petit">patrimoine net dans 12 mois, <span class="pos">+${eur(arr(P.gain12))}</span> grâce aux crédits remboursés</div>` : ""}
+    ${P.leviers.length ? `<h4 style="margin:18px 0 0">Ce qui rapporterait le plus</h4><div class="menu-l sans leviers">${P.leviers.map((l) => { const [, titre, suite] = l.texte.match(/^(.+?) : ([\s\S]+)$/) || [0, l.texte, ""]; return `<div class="fixe"><b>${h(titre)}<small>${h(suite.charAt(0).toUpperCase() + suite.slice(1))}</small></b><strong class="pos">+ ${eur(Math.round(l.gainAn))}<small>${l.uneFois ? "une fois" : "par an"}</small></strong></div>`; }).join("")}</div>` : ""}
     <p class="gris petit" style="margin:10px 0 0">Estimations : valeurs des biens inchangées, crédits amortis au rythme actuel à partir du dernier relevé. Pas un conseil d'investissement.</p></div>`;
 }
 // En tête des biens : ce qui est à toi et ce qui est encore à la banque
