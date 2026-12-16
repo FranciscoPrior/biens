@@ -18,7 +18,7 @@ export function tenueProjet(R) {
   const credits = som(L, (b) => b.totalCredits), differes = L.flatMap((b) => b.credits).filter((c) => c.enDiffere && c.mensualite_pleine > (c.mensualite || 0));
   const pleins = credits + som(differes, (c) => c.mensualite_pleine - (c.mensualite || 0)), finDiff = differes.map((c) => c.interets_seuls_jusquau).sort().pop();
   const retard = r2(som(enPlace.filter((b) => b.totalDu > (b.loyerActuel || 0)), (b) => b.loyerActuel)), actuel = som(loues, (b) => b.loyerAttendu);
-  const futurs = prep.map((b) => ({ nom: b.nom.split(" – ")[0].replace(/^\S+ (?=\S+ \d)/, ""), loyer: (+b.location?.loyer_vise || +b.loyer_prevu) + (+b.location?.provision_charges || 0), des: b.location?.fin_travaux_prevue ? ajoutJours(b.location.fin_travaux_prevue, 7 * (+b.location.semaines_avant || 0)) : "" }));
+  const futurs = prep.map((b) => ({ nom: b.nom.split(" – ")[0].replace(/^\S+ (?=\S+ \d)/, ""), frais: b.charges || 0, loyer: (+b.location?.loyer_vise || +b.loyer_prevu) + (+b.location?.provision_charges || 0), des: b.location?.fin_travaux_prevue ? ajoutJours(b.location.fin_travaux_prevue, 7 * (+b.location.semaines_avant || 0)) : "" }));
   const tout = actuel + som(futurs, (x) => x.loyer), nb = som(loues, (b) => b.nbActifs), moyen = nb ? actuel / nb : 0;
   const E = (cle, nom, quand, loyers, cr) => ({ cle, nom, quand, loyers: r2(loyers), credits: r2(cr), frais, impot, reste: r2(loyers - cr - frais - impot) });
   const etapes = [E("now", "Aujourd'hui", "", actuel - retard, credits)];
