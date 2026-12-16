@@ -190,7 +190,7 @@ export function calculer(entrees, auj) {
     // Un bail n'est fini que si la date est passée ET qu'un congé est noté : sans congé, il continue (un bail court devient un bail de 9 ans)
     const termine = !!(bail.archive || (bail.fin && bail.fin < AUJ && (bail.conge_envoye || bail.conge_locataire)));
     const base = { nom, bail, paiements: pay, cautionVersee, termine, dernierPaiement: pay.find((p) => p.type === "loyer") || null };
-    if (bail.archive || !bail.loyers?.length) return { ...base, mois: [], impayes: [], arriere: 0, dettes: [], dettesDues: 0, totalDu: 0, avance: 0, loyerActuel: 0 };
+    if ((bail.archive && !bail.dette_suivie) || !bail.loyers?.length) return { ...base, mois: [], impayes: [], arriere: 0, dettes: [], dettesDues: 0, totalDu: 0, avance: 0, loyerActuel: 0 };
     const debutM = bail.debut.slice(0, 7);
     const finM = bail.fin && termine ? bail.fin.slice(0, 7) : MOIS_COURANT;
     const dernierM = finM < MOIS_COURANT ? finM : MOIS_COURANT;
@@ -210,7 +210,9 @@ export function calculer(entrees, auj) {
     let regulReste = pay.filter((p) => p.type === "regul").reduce((s, p) => s + p.montant, 0);
     const dettes = (bail.dettes_extra || []).map((d) => { const pris = Math.min(regulReste, d.montant); regulReste -= pris; return { ...d, reste: r2(d.montant - pris), echue: d.echeance <= AUJ }; });
     const dettesDues = r2(dettes.filter((d) => d.echue).reduce((s, d) => s + d.reste, 0));
-    return { ...base, mois, impayes, arriere, dettes, dettesDues, totalDu: r2(arriere + dettesDues), avance: reste, loyerActuel: loyerDuMois(bail, MOIS_COURANT) };
+    // Parti avec une dette : la partie de la garantie gardée vient en déduction
+    const garde = bail.archive && bail.caution_rendue != null && bail.caution ? Math.max(0, bail.caution - bail.caution_rendue) : 0;
+    return { ...base, mois, impayes, arriere, dettes, dettesDues, garantieGardee: garde, totalDu: Math.max(0, r2(arriere + dettesDues - garde)), avance: reste, loyerActuel: loyerDuMois(bail, MOIS_COURANT) };
   }
 
   const baux = Object.entries(cfg.baux).map(([nom, b]) => calculBail(nom, b));
@@ -308,7 +310,7 @@ export function calculer(entrees, auj) {
   const ajoute = (cle, niveau, texte, quand, locataire) => alertes.push({ cle, niveau, texte, quand: quand || AUJ, locataire });
   for (const b of baux) {
     // Locataire parti : sa dette reste affichée jusqu'au paiement
-    if (b.termine && b.totalDu > 0) ajoute(`parti:${b.nom}:${b.totalDu}`, "rouge", `${b.nom} est parti (bail fini le ${dateFr(b.bail.fin)}) mais doit encore ${eur(b.totalDu)}. Garantie à libérer en ta faveur (son accord écrit ou le jugement), puis le solde à récupérer.`, null, b.nom);
+    if (b.termine && b.totalDu > 0) ajoute(`parti:${b.nom}:${b.totalDu}`, "rouge", `${b.nom} est parti (bail fini le ${dateFr(b.bail.fin)}) mais doit encore ${eur(b.totalDu)}${b.garantieGardee ? ` (garantie de ${eur(b.garantieGardee)} déjà déduite)` : ""}. ${b.bail.caution && b.bail.caution_rendue == null ? "Garantie à libérer en ta faveur (son accord écrit ou le jugement), puis le solde à récupérer." : "Solde à récupérer."}`, null, b.nom);
     if (b.termine) continue;
     if (b.bail.fin && b.bail.fin < AUJ)
       ajoute(`passe:${b.nom}:${b.bail.fin}`, "rouge", `Bail de ${b.nom} (${b.bail.chambre}) : la date de fin (${dateFr(b.bail.fin)}) est passée, sans congé ni renouvellement noté. S'il est resté, son bail court est devenu un bail de 9 ans aux mêmes conditions : corriger la date de fin dans sa fiche (ou « Renouvellement accepté »). S'il est parti, y noter le congé.`, b.bail.fin, b.nom);
