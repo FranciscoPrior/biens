@@ -9,7 +9,7 @@ import { progression } from "./comptable.js";
 import { bloc, retenirBlocs } from "./ui.js";
 import { colonnes, barres, anneau, brancherVisuels, COUL_BIENS } from "./visuels.js";
 import { TYPES_DOC, typeDoc, preparerFichier, TAILLE_MAX } from "./documents.js";
-import { vueSociete, annonceTexte, PHOTOS, chambresARelouer, annonceChambre } from "./societe.js";
+import { alertesGroupees, vueSociete, annonceTexte, PHOTOS, chambresARelouer, annonceChambre } from "./societe.js";
 
 const $ = (s) => document.querySelector(s);
 const h = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -231,7 +231,7 @@ function rendre() {
   if (!S.res) return;
   retenirEcran();
   $("#onglets").innerHTML = VUES.map(([v, l]) => `<button class="${(GROUPE[S.vue] ?? S.vue) === v ? "actif" : ""}" data-v="${v}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${ICONES[v]}</svg>${l}</button>`).join("");
-  $("#onglets").querySelectorAll("button").forEach((b) => (b.onclick = () => aller(b.dataset.v)));
+  $("#onglets").querySelectorAll("button").forEach((b) => (b.onclick = () => { S.agent = null; aller(b.dataset.v); }));
   etatSynchro();
   const vues = { accueil: vueAccueil, locataires: S.fiche ? vueFiche : vueLocataires, charges: vueCharges, biens: vueBiens, suivi: vueSuivi, bureau: () => vueBureau(S), societe: () => vueSociete(S), reglages: vueReglages, attribution: vueAttribution };
   $("#titre").textContent = { accueil: salutation(), locataires: S.fiche ? "Locataire" : "Locataires", charges: "Biens", biens: "Biens", suivi: "Bureau", bureau: "Bureau", societe: "Ma société", reglages: "Réglages", attribution: "Mes fournisseurs" }[S.vue];
@@ -340,20 +340,6 @@ const raccourcis = () => `<div class="raccourcis">
   ${raccourci("ecrireDirecteur", "", "Marc", '<path d="M4 5h16v11H11l-4.5 4v-4H4z"/>')}
 </div>`;
 // Les points de l'archiviste tiennent en une seule ligne : le détail est dans la fiche de Paul
-function alertesGroupees(A) {
-  // même personne, même jour : l'échéance du bail suffit, le rappel reste dans Bureau → Suivi
-  A = A.filter((a) => !(a.cle.startsWith("rappel:") && a.locataire && A.some((x) => x.cle.startsWith("ech:") && x.locataire === a.locataire && x.quand === a.quand)));
-  for (const p of A.filter((a) => a.cle.startsWith("proc:"))) {
-    const nom = p.cle.split(":")[1], imp = A.find((a) => a.cle.startsWith("impaye:" + nom + ":")), ech = A.find((a) => a.cle.startsWith("ech:" + nom + ":")), b = S.res.baux.find((x) => x.nom === nom);
-    if (!imp || !b) continue;
-    const m = p.texte.match(/ – (à faire )?(.+?) : ([\s\S]+)$/), quoi = (m ? m[3] : p.texte).replace(/\s*Déjà fait \?.*$/, ""), e = ech?.texte.match(/ – (\d{2}\/\d{2})\/\d{4}.*? : ([\s\S]+)$/);
-    const G = { ...p, texte: `${nom} · ${eur(Math.round(b.totalDu))} dus : ${m ? m[2].charAt(0).toUpperCase() + m[2].slice(1) + ", " : ""}${quoi}${e ? ` Le ${e[1]} : ${e[2].charAt(0).toLowerCase() + e[2].slice(1)}` : ""}` };
-    A = A.filter((a) => a !== imp && a !== ech).map((a) => (a === p ? G : a));
-  }
-  const doc = A.filter((a) => /^archiv:.*:\d+$/.test(a.cle)); if (doc.length < 2) return A;
-  const court = doc.map((a) => a.texte.split(/ \(| notée |\. /)[0].replace(/\.$/, "")), G = { cle: "archiv", niveau: "orange", texte: `${doc.length} points à régler dans tes dossiers : ${court.join(" ; ")}.` };
-  return A.filter((a) => a === doc[0] || !(doc.includes(a) || /^archiv:.*:bleu$/.test(a.cle))).map((a) => (a === doc[0] ? G : a));
-}
 // Une alerte se lit en deux temps : le sujet en gras, puis le détail
 function texteAlerte(t) {
   const m = String(t).match(/^(.{6,70}?) : ([\s\S]+)$/); if (!m) return `<span>${h(t)}</span>`;
@@ -404,8 +390,8 @@ function vueAccueil() {
   ${heroAccueil(R, t)}
   ${raccourcis()}
   <div class="duo"><section>
-  <h2>À faire${R.alertes.length ? ` · ${alertesGroupees(R.alertes).length}` : ""}</h2>
-  ${R.alertes.length ? (() => { const rang = { rouge: 0, orange: 1 }; const L = alertesGroupees(R.alertes).map((a, i) => [a, i]).sort((x, y) => ((rang[x[0].niveau] ?? 2) - (rang[y[0].niveau] ?? 2)) || x[1] - y[1]).map((x) => x[0]); const li = (a) => { const ou = ouAlerte(a), id = a.cle.startsWith("rappel:") ? a.cle.slice(7) : ""; return `<li tabindex="0" class="${a.niveau}" ${ou ? `data-a="voirAlerte" data-x="${h(ou)}"` : ""}>${texteAlerte(a.texte)}${id ? ` <button class="btn petit" data-a="faitEvenement" data-x="${h(id)}" style="margin-top:6px">Fait</button>` : ""}</li>`; }; return `<div class="alertes" style="padding:0"><ul class="alertes" style="border:0;border-radius:0">${L.slice(0, 3).map(li).join("")}</ul>${L.length > 3 ? `<details class="plus"><summary>${L.length === 4 ? "Voir la dernière" : `Voir les ${L.length - 3} autres`}</summary><ul class="alertes">${L.slice(3).map(li).join("")}</ul></details>` : ""}</div>`; })() : `<div class="ok">Rien à signaler : loyers à jour, aucune échéance proche.</div>`}
+  <h2>À faire${R.alertes.length ? ` · ${alertesGroupees(R.alertes, R).length}` : ""}</h2>
+  ${R.alertes.length ? (() => { const rang = { rouge: 0, orange: 1 }; const L = alertesGroupees(R.alertes, R).map((a, i) => [a, i]).sort((x, y) => ((rang[x[0].niveau] ?? 2) - (rang[y[0].niveau] ?? 2)) || x[1] - y[1]).map((x) => x[0]); const li = (a) => { const ou = ouAlerte(a), id = a.cle.startsWith("rappel:") ? a.cle.slice(7) : ""; return `<li tabindex="0" class="${a.niveau}" ${ou ? `data-a="voirAlerte" data-x="${h(ou)}"` : ""}>${texteAlerte(a.texte)}${id ? ` <button class="btn petit" data-a="faitEvenement" data-x="${h(id)}" style="margin-top:6px">Fait</button>` : ""}</li>`; }; return `<div class="alertes" style="padding:0"><ul class="alertes" style="border:0;border-radius:0">${L.slice(0, 3).map(li).join("")}</ul>${L.length > 3 ? `<details class="plus"><summary>${L.length === 4 ? "Voir la dernière" : `Voir les ${L.length - 3} autres`}</summary><ul class="alertes">${L.slice(3).map(li).join("")}</ul></details>` : ""}</div>`; })() : `<div class="ok">Rien à signaler : loyers à jour, aucune échéance proche.</div>`}
   </section><section>
   ${carteNotifs()}
   ${agenda(R)}
