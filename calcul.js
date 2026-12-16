@@ -283,8 +283,10 @@ export function calculer(entrees, auj) {
       const versements = operations.filter((o) => o.montant > 0 && o.date >= (b.chantier.debut || "") && cles.some((k) => o.texte.includes(k))).sort((x, y) => x.date.localeCompare(y.date));
       const preleve = r2(versements.reduce((s2, o) => s2 + o.montant, 0));
       const paye = r2(travaux.filter((t) => t.statut === "Payé").reduce((s2, t) => s2 + (+t.montant || 0), 0) + facturesTravaux.reduce((s2, f) => s2 + f.montant, 0));
+      // Commandé mais pas encore payé : déjà dû, donc retiré du budget restant (un simple devis ne compte pas)
+      const engage = r2(travaux.filter((t) => ["Commandé", "En cours", "Terminé", "Litige"].includes(t.statut)).reduce((s2, t) => s2 + (+t.montant || 0), 0));
       const cash = r2(travaux.filter((t) => t.statut === "Payé" && /cash/i.test(t.note || "")).reduce((s2, t) => s2 + (+t.montant || 0), 0));
-      chantier = { ...b.chantier, versements: versements.map((o) => ({ date: o.date, montant: o.montant })), preleve, resteAPrelever: r2(b.chantier.budget - preleve), paye, cash, resteBudget: r2(b.chantier.budget - paye) };
+      chantier = { ...b.chantier, versements: versements.map((o) => ({ date: o.date, montant: o.montant })), preleve, resteAPrelever: r2(b.chantier.budget - preleve), paye, cash, engage, resteBudget: r2(b.chantier.budget - paye - engage) };
     }
     // Valeur : dernière expertise (valeur actuelle tant que le chantier n'est pas loué, puis valeur après travaux), sinon ton estimation.
     const ex = b.expertise;
@@ -293,7 +295,7 @@ export function calculer(entrees, auj) {
     const ageExpertise = ex && ex.date ? joursEntre(ex.date.length === 7 ? ex.date + "-01" : ex.date, AUJ) : null;
     // Ce que le bien a coûté : prix + frais + travaux
     const ac = b.achat;
-    const coutTotal = ac ? r2((+ac.prix || 0) + (+ac.frais || 0) + (+ac.travaux || 0)) : null;
+    const coutTotal = ac ? r2((+ac.prix || 0) + (+ac.frais || 0) + Math.max(+ac.travaux || 0, chantier ? chantier.paye + chantier.engage : 0)) : null; // travaux : le budget, ou le réel dès qu'il le dépasse
     const base = coutTotal || valeur;
     return {
       ...b, valeur, valeurSource, ageExpertise, coutTotal, plusValue: coutTotal ? r2(valeur - coutTotal) : null, credits, principalMois, chambres, nbActifs: actifs.length, loyerAttendu, provisions, loyerHorsCharges: loyerAttendu - provisions, recu12: r2(recu12),
