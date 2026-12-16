@@ -50,7 +50,7 @@ export function prevision(R, soldes, jours = 30) {
   // Entre comptes du ménage : seulement les ordres permanents (un virement fait à la main n'est jamais sûr)
   const permanents = ops.filter((o) => o.montant < 0 && /ordre permanent/.test(o.texte)), auto = (o) => (o.montant < 0 ? /ordre permanent/.test(o.texte) : permanents.some((x) => x.compte !== o.compte && Math.abs(x.montant + o.montant) < .01));
   const G = {};
-  for (const o of ops) if (!prises.has(o.id) && !(o.montant > 0 && (R.cfg.versements_mensuels || []).some((x) => x.compte === o.compte && o.montant >= x.montant * .6 && o.texte.includes(sansAccent(x.cherche)))) && Math.abs(o.montant) >= 1 && (!interne(o) || auto(o)) && !CARTE.test(o.texte)) (G[o.compte + (o.montant > 0 ? "+" : "-") + cleNom(o)] ||= []).push(o);
+  for (const o of ops) if (!prises.has(o.id) && !(o.montant > 0 && (R.cfg.versements_mensuels || []).some((x) => x.compte === o.compte && o.montant >= x.montant * .6 && o.texte.includes(sansAccent(x.cherche)))) && Math.abs(o.montant) >= 1 && (!interne(o) || auto(o)) && !CARTE.test(o.texte)) (G[o.compte + (o.montant > 0 ? "+" : "-") + (o.cpte && o.cpte !== o.compte ? o.cpte : cleNom(o))] ||= []).push(o);
   for (const L of Object.values(G)) {
     const paquets = [];
     for (const o of L.sort((a, b) => b.date.localeCompare(a.date))) {
@@ -60,7 +60,9 @@ export function prevision(R, soldes, jours = 30) {
     for (const p of paquets) {
       // vu 3 fois au moins, à un mois d'intervalle (± une semaine)
       const serie = [p[0]]; for (const o of p) { const e = joursEntre(o.date, serie.at(-1).date); if (e >= 22 && e <= 40) serie.push(o); }
-      if (serie.length < 3) continue;
+      // ou un ordre permanent tout neuf : il repassera le mois prochain
+      const neuf = p[0].montant < 0 && /ordre permanent/.test(p[0].texte) && !interne(p[0]) && joursEntre(p[0].date, AUJ) <= 35 && L.length <= 2;
+      if (serie.length < 3 && !neuf) continue;
       const o = p[0], fois = p.filter((x) => x.date === o.date).length, f = R.factures.find((x) => x.id === o.id);
       ajoute({ compte: o.compte, nom: joli(o.contrepartie || o.communication.slice(0, 30)), detail: f ? f.poste : interne(o) ? "ordre permanent" : "", montant: r2(o.montant * fois), derniere: o.date, genre: o.montant > 0 ? "entree" : "sortie" });
     }
