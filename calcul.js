@@ -397,8 +397,9 @@ export function calculer(entrees, auj) {
   // Procédure en cours : une seule ligne avec les étapes à faire, qui reste tant qu'elles ne sont pas cochées, au lieu de plusieurs rappels sur la même chose
   for (const p of cfg.procedures || []) {
     const b = baux.find((x) => x.nom === p.locataire); if (!b) continue;
-    const et = p.etapes || [], fait = (id) => et.some((e) => e.id === id && e.fait);
-    const dues = p.statut === "terminée" ? [] : et.filter((e) => !e.fait && !(e.id === "conge" && b.bail.conge_envoye)).map((e) => ({ ...e, d: dateEtape(e.quand, AUJ) })).filter((e) => e.d && joursEntre(AUJ, e.d) <= 1);
+    const et = p.etapes || [], fait = (id) => et.some((e) => e.id === id && e.fait), depose = fait("depot");
+    const solde = b.totalDu <= 0; // tout est payé : seul le congé reste à envoyer, plus la requête
+    const dues = p.statut === "terminée" ? [] : et.filter((e) => !e.fait && !(solde && !depose && e.id !== "conge") && !(e.id === "conge" && b.bail.conge_envoye)).map((e) => ({ ...e, d: dateEtape(e.quand, AUJ) })).filter((e) => e.d && joursEntre(AUJ, e.d) <= 1);
     const congeOk = !!b.bail.conge_envoye || fait("conge"), depotOk = fait("depot"), congeDu = dues.some((e) => e.id === "conge");
     const garder = (a) => {
       if (a.locataire !== p.locataire) return true;
@@ -407,7 +408,7 @@ export function calculer(entrees, auj) {
       const conge = /renom|congé/i.test(a.texte), requete = /requête/i.test(a.texte), delai = /mise en demeure/i.test(a.texte);
       if (!conge && !requete && !delai) return true;
       if (conge && !congeOk && !congeDu) return true;
-      if (requete && !depotOk && !dues.some((e) => e.id === "depot")) return true;
+      if (requete && !depotOk && !solde && !dues.some((e) => e.id === "depot")) return true;
       return delai && !conge && !requete ? !(dues.length || depotOk) : false;
     };
     for (let i = alertes.length - 1; i >= 0; i--) if (!garder(alertes[i])) alertes.splice(i, 1);
