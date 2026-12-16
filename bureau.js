@@ -1,4 +1,4 @@
-import { oeilPatrimoine } from "./strategie.js";
+import { oeilPatrimoine, prixRegle } from "./strategie.js";
 import { rapportBilan } from "./bilan.js";
 import { bascule } from "./visuels.js";
 import { bloc } from "./ui.js";
@@ -231,14 +231,15 @@ function quatreQuestions(b, regle) {
   return `<ul class="regles" title="Notre règle d'achat">${o.questions.map((x) => `<li class="${x.ok ? "oui" : x.ok === false ? "non" : "nsp"}"><b>${x.q}</b> : ${rep(x)}</li>`).join("")}</ul>`;
 }
 function carteBien(b, regle) {
+  const pr = prixRegle(b, regle), conseil = !pr ? "" : !pr.prix ? "Même à un prix très bas, les travaux empêchent de passer la règle." : b.prix > pr.prix ? `${b.vente_publique || b.mise_a_prix ? `Limite : ${eur(pr.prix)}, déjà sous la mise à prix` : `À négocier : ${eur(b.prix - pr.prix)} de moins`}${b.valeur_apres ? "" : `, et une valeur après travaux d'au moins ${eur(pr.valeur)}`}.` : b.valeur_apres ? "" : `À faire confirmer : une valeur après travaux d'au moins ${eur(pr.valeurAuPrix)}.`;
   return `<div class="carte"><div class="ligne"><h4>${h(commune(b.ville))} · ${h(b.precision?.quoi || TYPES[b.soustype] || TYPES[b.type] || b.soustype || "")}</h4><span class="badge ${COULEUR[b.verdict] || "gris"}">${h({ GO: "Go", "À SURVEILLER": "À surveiller", "À ESTIMER": "À estimer" }[b.verdict] || b.verdict)}</span></div>
     <div class="gris petit">${h(b.titre || "")}</div>${b.hors_budget && b.budget ? `<div class="petit" style="color:var(--orange)">${eur(b.budget)} tout compris, au-dessus des 300 000 € de la banque</div>` : ""}
     <div class="kpis trois" style="margin-top:10px">
       <div><small>${b.mise_a_prix ? "Mise à prix" : "Prix"}</small><strong>${eur(b.prix)}</strong></div>
-      <div><small>Prix max</small><strong>${b.prix_max ? eur(b.prix_max) : "?"}</strong></div>
-      <div><small>Cash-flow / mois</small><strong class="${(b.cashflow || 0) >= 0 ? "pos" : "neg"}">${b.cashflow != null ? eur(b.a_creer ? b.a_creer.cashflow : b.cashflow) : "?"}</strong>${b.a_creer ? `<small>${eur(b.cashflow)} si les logements existent</small>` : ""}</div>
+      <div><small>Prix max</small><strong>${pr ? (pr.prix ? eur(pr.prix) : "aucun") : b.prix_max ? eur(b.prix_max) : "?"}</strong></div>
+      <div><small>Cash / mois</small><strong class="${(b.cashflow || 0) >= 0 ? "pos" : "neg"}">${b.cashflow != null ? eur(b.a_creer ? b.a_creer.cashflow : b.cashflow) : "?"}</strong>${b.a_creer ? `<small>${eur(b.cashflow)} si les logements existent</small>` : ""}</div>
     </div>
-    ${quatreQuestions(b, regle)}
+    ${quatreQuestions(b, regle)}${conseil ? `<p class="petit" style="margin:4px 0 8px"><b>${conseil}</b></p>` : ""}
     ${bloc("bien-" + b.id, "Le détail", "", `<p class="petit" style="margin-top:0">Loyer estimé <b>${b.loyer ? eur(b.loyer) : "?"}</b> / mois · travaux estimés <b>${b.travaux != null ? eur(b.travaux) : "?"}</b>${b.a_creer ? ` (<b>${eur(b.a_creer.travaux)}</b> si les logements sont à créer)` : ""}</p>
     <p class="gris petit">${nb(b.km)} km de chez toi · ${b.surface ? b.surface + " m²" : "surface ?"}${b.chambres ? " · " + b.chambres + " ch." : ""} · PEB ${h(b.peb || "?")} · vu le ${dateFr(b.vu)}${b.hors_budget && !b.budget ? " · au-dessus des 300 000 € tout compris" : ""}${b.vente_publique ? " · vente publique" : ""}${b.fin_enchere || b.enchere?.fin ? " · fin de l'enchère le " + dateFr(String(b.fin_enchere || b.enchere.fin).slice(0, 10)) : ""}${b.score != null ? " · score " + b.score : ""}</p>
     ${(b.scenarios || []).length > 1 ? `<p class="petit"><b>Façons de louer :</b> ${b.scenarios.map((x) => `${x.cle === b.strategie ? "<b>✓ " : ""}${h(x.nom)} ${pctB(x.rendement)} (${eur(x.loyer)}/mois)${x.cle === b.strategie ? "</b>" : ""}`).join(" · ")}</p>` : ""}
