@@ -987,6 +987,9 @@ ACTIONS.etapeLocation = (x, el) => {
   const [id, j] = x.split(":"); const i = S.cfg.biens.findIndex((b) => b.id === id); const e = S.cfg.biens[i].location.etapes[+j];
   modifier([{ action: "definir", chemin: ["biens", i, "location", "etapes", +j, "fait"], valeur: !e.fait }], `Location : ${e.libelle.split(" (")[0]} ${e.fait ? "à refaire" : "fait"}`);
 };
+ACTIONS.dateEtapeLoc = (x) => { const [id, j] = x.split(":"), i = indexBien(id), e = S.cfg.biens[i].location.etapes[+j];
+  formulaire(e.libelle.split(" (")[0], [{ id: "prevu", label: "Terminé le (date prévue)", type: "date", valeur: e.prevu, aide: "Laisse vide si la date n'est pas connue." }],
+    (v) => modifier([{ action: "definir", chemin: ["biens", i, "location", "etapes", +j, "prevu"], valeur: v.prevu || null }], "Planning : " + e.libelle.split(" (")[0])); };
 ACTIONS.reglerLocation = (id) => {
   const i = S.cfg.biens.findIndex((b) => b.id === id); const L = S.cfg.biens[i].location;
   formulaire("Location : réglages", [
@@ -1028,8 +1031,9 @@ ACTIONS.modifierCandidat = (x) => { const [id, j] = x.split(":"); const i = inde
   formulaire("Candidat", champsCandidat(c), (v) => modifier([{ action: "definir", chemin: ["biens", i, "location", "candidats", +j], valeur: { ...c, ...v } }], "Candidat locataire")); };
 const chambreRel = (x) => chambresARelouer(S).find((c) => c.cle === decodeURIComponent(x));
 ACTIONS.annonceChambre = (x) => { const c = chambreRel(x); if (!c) return;
-  formulaire("Annonce – " + c.nom, [{ id: "annonce_texte", label: "Texte (à copier sur Facebook, Kotplanet, Immoweb…)", type: "textarea", valeur: c.R.annonce_texte || annonceChambre(c), aide: "Préparé par l'Agent de location. Vérifie les espaces communs et modifie librement. Rien n'est publié automatiquement." }],
-    (v) => modifier([{ action: "definir", chemin: ["relocations", c.cle, "annonce_texte"], valeur: v.annonce_texte }], "Annonce " + c.nom));
+  formulaire("Annonce – " + c.nom, [{ id: "annonce_texte", label: "Texte (à copier sur Facebook, Kotplanet, Immoweb…)", type: "textarea", valeur: c.R.annonce_texte || annonceChambre(c), aide: "Préparé par l'Agent de location. Vérifie les espaces communs et modifie librement. Rien n'est publié automatiquement." },
+    { id: "annonce_publiee", label: "Annonce publiée le", type: "date", valeur: c.R.annonce_publiee, aide: "À remplir une fois l'annonce en ligne : Léa suit alors les candidats." }],
+    (v) => modifier([{ action: "definir", chemin: ["relocations", c.cle, "annonce_texte"], valeur: v.annonce_texte }, { action: "definir", chemin: ["relocations", c.cle, "annonce_publiee"], valeur: v.annonce_publiee || null }], "Annonce " + c.nom));
   setTimeout(() => { const t = document.querySelector("#f_annonce_texte"); if (t) t.rows = 16; }, 0); };
 ACTIONS.reglerChambre = (x) => { const c = chambreRel(x); if (!c) return;
   formulaire("Régler – " + c.nom, [
