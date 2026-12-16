@@ -183,6 +183,20 @@ function fermer() { $("#fond").style.display = "none"; }
 $("#fond").addEventListener("click", (e) => { if (e.target.id === "fond") fermer(); });
 window.fermer = fermer;
 
+// Photos et PDF : une grande zone à toucher, puis les pages en miniatures. Chaque nouvelle photo s'ajoute aux autres.
+const zoneFichiers = (c) => `<input id="f_${c.id}" type="file" multiple accept="image/*,application/pdf" class="cache"><div class="vign" id="v_${c.id}"></div>
+  <label for="f_${c.id}" class="zone"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l1.6-2.5h6.8L17 8h3v11H4z"/><circle cx="12" cy="13" r="3.4"/></svg><b>Prendre ou choisir des photos</b><span>${h(c.aide || "ou un PDF")}</span></label>`;
+function brancherFichiers(id) {
+  const champ = $("#f_" + id), vue = $("#v_" + id), titre = champ.parentElement.querySelector(".zone b"); let L = [];
+  const montrer = () => {
+    const dt = new DataTransfer(); L.forEach((x) => dt.items.add(x.f)); champ.files = dt.files;
+    vue.innerHTML = L.map((x, i) => `<div>${x.url ? `<img src="${x.url}" alt="Page ${i + 1}">` : `<span><b>PDF</b>${h(x.f.name.slice(0, 22))}</span>`}<button type="button" aria-label="Retirer la page ${i + 1}" data-i="${i}">×</button></div>`).join("");
+    vue.querySelectorAll("img").forEach((im) => (im.onerror = () => { const s = document.createElement("span"); s.textContent = "Aperçu impossible"; im.replaceWith(s); }));
+    vue.querySelectorAll("button").forEach((b) => (b.onclick = () => { const [x] = L.splice(+b.dataset.i, 1); if (x.url) URL.revokeObjectURL(x.url); montrer(); }));
+    titre.textContent = L.length ? `Ajouter une page · ${L.length} ${L.length > 1 ? "choisies" : "choisie"}` : "Prendre ou choisir des photos";
+  };
+  champ.onchange = () => { for (const f of champ.files) L.push({ f, url: f.type.startsWith("image/") ? URL.createObjectURL(f) : "" }); montrer(); };
+}
 // Dates et montants qui se suivent : deux par ligne, pour des fenêtres plus courtes
 function parPaires(champs, ch) {
   const court = (c) => c && (c.type === "date" || c.type === "number") && !c.aide && (c.label || "").length <= 30;
@@ -200,12 +214,13 @@ function formulaire(titre, champs, surValider, extra = {}) {
     if (c.type === "select") input = `<select id="f_${c.id}">${c.options.map((o) => { const [val, lib] = Array.isArray(o) ? o : [o, o]; return `<option value="${h(val)}"${String(val) === String(v) ? " selected" : ""}>${h(lib)}</option>`; }).join("")}</select>`;
     else if (c.type === "textarea") input = `<textarea id="f_${c.id}" rows="3">${h(v)}</textarea>`;
     else if (c.type === "case") return `<div class="case"><input type="checkbox" id="f_${c.id}"${v ? " checked" : ""}><label for="f_${c.id}" style="margin:0">${h(c.label)}</label></div>`;
-    else if (c.type === "fichiers") input = `<input id="f_${c.id}" type="file" multiple accept="image/*,application/pdf">`;
+    else if (c.type === "fichiers") return zoneFichiers(c);
     else input = `<input id="f_${c.id}" type="${c.type || "text"}" ${c.type === "number" ? 'step="0.01" inputmode="decimal"' : ""} value="${h(v)}">`;
     return `<label for="f_${c.id}">${h(c.label)}${c.requis ? " *" : ""}</label>${input}${c.aide ? `<div class="gris petit">${h(c.aide)}</div>` : ""}`;
   };
   fenetre(`<form class="formulaire" id="fForm"><h2>${h(titre)}</h2>${parPaires(champs, ch)}
     <div class="actions">${extra.supprimer ? `<button type="button" class="btn danger" id="fSuppr">${h(extra.supprimer)}</button>` : ""}<button type="button" class="btn" onclick="fermer()">Annuler</button><button class="btn principal" type="submit">${h(extra.valider || "Enregistrer")}</button></div></form>`);
+  for (const c of champs) if (c.type === "fichiers") brancherFichiers(c.id);
   $("#fForm").onsubmit = (e) => {
     e.preventDefault();
     const v = {};
@@ -728,7 +743,7 @@ function vueSuivi() {
   const rappels = ev.filter((e) => e.rappel && !e.fait).sort((a, b) => a.rappel.localeCompare(b.rappel));
   return `<div class="carte groupe">${blocDocuments("")}</div>
   <div class="ligne titre"><h2>Rappels à venir</h2><button class="btn principal petit" data-a="ajouterEvenement">+ Noter</button></div>
-  <div class="carte">${rappels.length ? `<div class="tl">${rappels.slice(0, 5).map((e) => ligneEvenement(e)).join("")}</div>${rappels.length > 5 ? bloc("rappels-suite", rappels.length === 6 ? "Voir le dernier" : `Voir les ${rappels.length - 5} suivants`, "", `<div class="tl">${rappels.slice(5).map((e) => ligneEvenement(e)).join("")}</div>`, { simple: true }) : ""}` : `<p class="gris">Aucun rappel. Note un appel, une visite ou une chose à faire, avec une date de rappel : elle apparaîtra dans « À faire » et dans l'e-mail du matin.</p>`}</div>
+  <div class="carte">${rappels.length ? `<div class="tl">${rappels.slice(0, 3).map((e) => ligneEvenement(e)).join("")}</div>${rappels.length > 3 ? bloc("rappels-suite", rappels.length === 4 ? "Voir le dernier" : `Voir les ${rappels.length - 3} suivants`, "", `<div class="tl">${rappels.slice(3).map((e) => ligneEvenement(e)).join("")}</div>`, { simple: true }) : ""}` : `<p class="gris">Aucun rappel. Note un appel, une visite ou une chose à faire, avec une date de rappel : elle apparaîtra dans « À faire » et dans l'e-mail du matin.</p>`}</div>
   ${(() => { const p = ev.filter((e) => !e.rappel || e.fait); return `<div class="carte groupe">${bloc("historique", "Historique", pluriel(p.length, "note"), p.length ? `<div class="tl">${p.slice(0, 150).map((e) => ligneEvenement(e)).join("")}</div>` : `<p class="gris">Rien de noté pour l'instant.</p>`)}</div>`; })()}`;
 }
 
@@ -1119,12 +1134,14 @@ ACTIONS.ajouterDocument = (nom) => {
   const loc = S.res.baux.filter((b) => !b.bail.archive).map((b) => b.nom), n0 = loc.includes(nom) ? nom : "";
   const qui = [["", "Choisir…"], ...loc.map((n) => ["l:" + n, n]), ...S.cfg.biens.map((b) => ["b:" + b.id, b.nom])];
   formulaire("Photo ou document", [
-    { id: "fichiers", label: "Photos ou PDF", type: "fichiers", requis: true, aide: "Plusieurs photos à la fois = un seul document, une page par photo." },
+    { id: "fichiers", label: "Photos ou PDF", type: "fichiers", requis: true, aide: "ou un PDF · une page par photo, un seul document" },
     { id: "type", label: "C'est quoi ?", type: "select", options: [["", "Choisir…"], ...TYPES_DOC.map((t) => [t.id, t.nom])], requis: true },
     { id: "qui", label: "Pour qui, ou pour quel bien ?", type: "select", options: qui, valeur: n0 ? "l:" + n0 : "", requis: true },
     { id: "date", label: "Date du document", type: "date", valeur: aujourdhui(), requis: true },
     { id: "note", label: "Précision (facultatif)" },
   ], (v) => { envoyerDocument(v, [...$("#f_fichiers").files]); return false; }, { valider: "Envoyer" });
+  // On ne propose que les choix possibles : un bail va à un locataire, une facture à un bien
+  $("#f_type").onchange = () => { const t = typeDoc($("#f_type").value).qui, s = $("#f_qui"), v = s.value, ok = qui.filter(([k]) => !k || t === "tous" || k.startsWith(t === "locataire" ? "l:" : "b:")); s.innerHTML = ok.map(([k, n]) => `<option value="${h(k)}">${h(n)}</option>`).join(""); s.value = ok.some(([k]) => k === v) ? v : ""; };
 };
 async function envoyerDocument(v, fichiers) {
   const t = typeDoc(v.type), locataire = v.qui.startsWith("l:") ? v.qui.slice(2) : null, bien = v.qui.startsWith("b:") ? v.qui.slice(2) : null;
