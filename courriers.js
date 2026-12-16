@@ -47,16 +47,22 @@ function tableau(lignes,total,entetes){
    lignes.map(l=>"<tr>"+l.map((c,i)=>i===0?"<td>"+h(c)+"</td>":'<td class="n">'+(typeof c==="number"?eur(c):h(c))+"</td>").join("")+"</tr>").join("")+
    (total!=null?'<tr class="tot"><td colspan="'+(n-1)+'">Total</td><td class="n">'+eur(total)+"</td></tr>":"")+"</table>";
 }
-function ouvrir(titre,corps){
+// Les rapports (pas les lettres) : police nette, chiffres clés en haut, lisible aussi sur téléphone
+const STYLE_RAPPORT='body{font:10pt/1.5 "Segoe UI",system-ui,-apple-system,Roboto,sans-serif;color:#1b2030;-webkit-print-color-adjust:exact;print-color-adjust:exact}h1{font-size:19pt!important;letter-spacing:-.02em;margin:0 0 2px;line-height:1.2}h1+p{color:#667;margin-top:0}h2{font-size:12.5pt!important;margin:.9cm 0 .1cm;break-after:avoid}'+
+  'table{font-size:9.5pt;font-variant-numeric:tabular-nums}td,th{padding:7px 6px;border-bottom:1px solid #e6e8ee;vertical-align:top}th{color:#667;font-size:8.5pt}td:first-child{width:30%}td:first-child:nth-last-child(2){width:auto}td small{display:block;color:#667;font-size:8.5pt}tr{break-inside:avoid}.tot td{border-top:1.5px solid #1b2030;border-bottom:0}'+
+  '.cles{display:grid;grid-template-columns:repeat(auto-fit,minmax(3.4cm,1fr));gap:10px;margin:16px 0 6px}.cles div{background:#f3f5fa;border-radius:10px;padding:11px 13px}.cles small{display:block;color:#667;font-size:8.5pt}.cles b{font-size:15pt;letter-spacing:-.02em;font-variant-numeric:tabular-nums;white-space:nowrap}.cles .pos{color:#0b7a4b}.cles .neg{color:#b3261e}'+
+  '.part2{display:flex;gap:3px;height:12px;margin:14px 0 6px}.part2 i{display:block;border-radius:6px}.leg{display:flex;flex-wrap:wrap;gap:4px 18px;font-size:9pt;color:#445}'+
+  '@media(max-width:640px){body{margin:12px auto;padding:0 14px}table{display:block;overflow-x:auto}td,th{padding:7px 5px}.barre{margin-bottom:18px}}';
+function ouvrir(titre,corps,rapport){
   const w=window.open("","_blank");
   if(!w){alert("La fenêtre du courrier a été bloquée : autorise les fenêtres pour cette page.");return;}
-  w.document.write('<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><title>'+h(titre)+'</title><style>'+
+  w.document.write('<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8">'+(rapport?'<meta name="viewport" content="width=device-width,initial-scale=1">':'')+'<title>'+h(titre)+'</title><style>'+
   'body{font:11.5pt/1.5 Georgia,"Times New Roman",serif;color:#111;max-width:17cm;margin:1.5cm auto;padding:0 1cm}'+
   '.exp{margin-bottom:1.2cm}.dest{margin-left:9cm;margin-bottom:1cm}.date{text-align:right;margin-bottom:.8cm}'+
   'table{border-collapse:collapse;width:100%;margin:.4cm 0}td,th{padding:4px 6px;border-bottom:1px solid #ccc;text-align:left}th{font-weight:normal;color:#555}.n{text-align:right;white-space:nowrap}.tot td{font-weight:bold;border-top:2px solid #111}'+
   '.sig{margin-top:1.2cm}.barre{position:sticky;top:0;background:#fffbe6;border:1px solid #e8d48a;padding:8px 12px;font:13px system-ui;margin-bottom:1cm;border-radius:6px}'+
-  '@media print{.barre{display:none}body{margin:0 auto}}</style></head><body>'+
-  '<div class="barre">Relis le courrier (tu peux cliquer dans le texte pour le corriger), puis <button onclick="print()">Imprimer / Enregistrer en PDF</button></div>'+
+  (rapport?STYLE_RAPPORT:'')+'.barre button{font:600 13px system-ui;background:#2f5bea;color:#fff;border:0;border-radius:8px;padding:8px 14px;margin:4px 0;cursor:pointer}@media print{.barre{display:none}body{margin:0 auto;padding:0}}</style></head><body>'+
+  '<div class="barre">Relis '+(rapport?'le document':'le courrier')+' (tu peux cliquer dans le texte pour le corriger), puis <button onclick="print()">Imprimer / Enregistrer en PDF</button></div>'+
   '<div contenteditable="true">'+corps+"</div></body></html>");
   w.document.close();
 }
