@@ -159,8 +159,11 @@ export function calculer(entrees, auj) {
   // Factures : saisies à la main + reconnues automatiquement dans la banque grâce aux règles
   const ignorees = new Set(cfg.ignorees);
   const auto = [];
+  // Un virement entre ses propres comptes (« pour payer Proximus ») n'est pas une facture : la vraie facture est comptée à part.
+  const mesComptes = new Set(operations.map((o) => o.compte).filter(Boolean)); // 4 derniers chiffres
+  const versMesComptes = (o) => [o.cpte, ...(o.communication.match(/\bBE\d{14}\b/g) || []).map((c) => c.slice(-4))].some((c) => c && c !== o.compte && mesComptes.has(c));
   for (const o of operations) {
-    if (o.montant >= 0 || ignorees.has(o.id)) continue;
+    if (o.montant >= 0 || ignorees.has(o.id) || versMesComptes(o)) continue;
     const r = cfg.regles.find((x) => regleCorrespond(x, o));
     if (!r) continue;
     auto.push({ id: o.id, auto: true, bien: r.bien, date: o.date, poste: r.poste, libelle: o.contrepartie || r.cherche, montant: r2(-o.montant * (r.part ?? 100) / 100), note: r.part != null && r.part !== 100 ? `${r.part} % de ${eur(-o.montant)}` : "" });
