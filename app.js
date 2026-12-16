@@ -145,7 +145,7 @@ window.addEventListener("online", () => S.res && envoyerAttente());
 
 // ---------- Fenêtres et formulaires ----------
 function toast(t) { const el = $("#toast"); el.textContent = t; el.style.display = "block"; clearTimeout(toast.t); toast.t = setTimeout(() => (el.style.display = "none"), 2600); }
-function fenetre(html) { $("#fenetre").innerHTML = html; $("#fond").style.display = "flex"; $("#fenetre").scrollTop = 0; }
+function fenetre(html) { if ($("#fond").style.display !== "flex" && history.state?.vue) history.pushState(history.state, ""); $("#fenetre").innerHTML = html; $("#fond").style.display = "flex"; $("#fenetre").scrollTop = 0; }
 function fermer() { $("#fond").style.display = "none"; }
 $("#fond").addEventListener("click", (e) => { if (e.target.id === "fond") fermer(); });
 window.fermer = fermer;
@@ -193,12 +193,27 @@ const VUES = [["accueil", "Accueil"], ["locataires", "Locataires"], ["biens", "B
 const GROUPE = { charges: "biens", suivi: "bureau", reglages: "", attribution: "biens" };
 const SEGMENTS = { biens: [["biens", "Biens et crédits"], ["charges", "Charges"]], bureau: [["bureau", "Rapports et courriers"], ["suivi", "Suivi"]] };
 const segments = (vue) => { const g = GROUPE[vue] ?? vue, L = SEGMENTS[g]; return L ? `<div class="segments">${L.map(([v, l]) => `<button class="${v === vue ? "actif" : ""}" data-a="seg" data-x="${v}">${l}</button>`).join("")}</div>` : ""; };
+// Bouton « retour » du téléphone : il ferme la fenêtre ouverte, sinon revient à l'écran précédent (au même endroit de la page)
+const ecran = () => ({ vue: S.vue, fiche: S.fiche, ssoc: S.ssoc, agent: S.agent }), cleEcran = (e) => [e.vue, e.fiche, e.ssoc, e.agent].join("|"), hauteurs = {};
+let enRetour = false;
+function retenirEcran() {
+  const e = ecran(), cle = cleEcran(e), avant = history.state?.vue ? cleEcran(history.state) : null;
+  if (cle === avant) return;
+  if (!avant) history.replaceState(e, ""); else if (!enRetour) { hauteurs[avant] = window.scrollY; history.pushState(e, ""); }
+}
+window.addEventListener("popstate", (ev) => {
+  const ouverte = $("#fond").style.display === "flex"; if (ouverte) return fermer();
+  const e = ev.state; if (!e?.vue || !S.res) return;
+  if (cleEcran(e) === cleEcran(ecran())) return history.back(); // étape laissée par une fenêtre déjà fermée
+  enRetour = true; Object.assign(S, e); rendre(); enRetour = false; window.scrollTo(0, hauteurs[cleEcran(e)] || 0);
+});
 function aller(vue, fiche = null) { S.vue = vue; S.fiche = fiche; rendre(); window.scrollTo(0, 0); }
 window.aller = aller;
 $("#bReglages").onclick = () => aller("reglages");
 
 function rendre() {
   if (!S.res) return;
+  retenirEcran();
   $("#onglets").innerHTML = VUES.map(([v, l]) => `<button class="${(GROUPE[S.vue] ?? S.vue) === v ? "actif" : ""}" data-v="${v}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${ICONES[v]}</svg>${l}</button>`).join("");
   $("#onglets").querySelectorAll("button").forEach((b) => (b.onclick = () => aller(b.dataset.v)));
   etatSynchro();
@@ -305,6 +320,12 @@ function heroAccueil(R, t) {
     ${L.length ? `<div class="tuile"><small>Argent disponible</small><strong>${eur(argent)}</strong><small>dont ${eur(ep)} d’épargne</small></div>` : ""}
   </div>`;
 }
+// Les points de l'archiviste tiennent en une seule ligne : le détail est dans la fiche de Paul
+function alertesGroupees(A) {
+  const doc = A.filter((a) => /^archiv:.*:\d+$/.test(a.cle)); if (doc.length < 2) return A;
+  const court = doc.map((a) => a.texte.split(/ \(| notée |\. /)[0].replace(/\.$/, "")), G = { cle: "archiv", niveau: "orange", texte: `${doc.length} points à régler dans tes dossiers : ${court.join(" ; ")}.` };
+  return A.filter((a) => a === doc[0] || !doc.includes(a)).map((a) => (a === doc[0] ? G : a));
+}
 // Une alerte se lit en deux temps : le sujet en gras, puis le détail
 function texteAlerte(t) {
   const m = String(t).match(/^(.{6,70}?) : ([\s\S]+)$/); if (!m) return `<span>${h(t)}</span>`;
@@ -325,8 +346,8 @@ function ouAlerte(a) {
 function vueAccueil() {
   const R = S.res, t = R.total;
   return `${S.horsLigne ? `<div class="carte" style="border-color:var(--orange);color:var(--orange)">Pas de connexion : tu vois la dernière copie enregistrée sur ce GSM.</div>` : ""}
-  <h2 style="margin-top:8px">À faire${R.alertes.length ? ` · ${R.alertes.length}` : ""}</h2>
-  ${R.alertes.length ? (() => { const rang = { rouge: 0, orange: 1 }; const L = R.alertes.map((a, i) => [a, i]).sort((x, y) => ((rang[x[0].niveau] ?? 2) - (rang[y[0].niveau] ?? 2)) || x[1] - y[1]).map((x) => x[0]); const li = (a) => { const ou = ouAlerte(a), id = a.cle.startsWith("rappel:") ? a.cle.slice(7) : ""; return `<li tabindex="0" class="${a.niveau}" ${ou ? `data-a="voirAlerte" data-x="${h(ou)}"` : ""}>${texteAlerte(a.texte)}${id ? ` <button class="btn petit" data-a="faitEvenement" data-x="${h(id)}" style="margin-top:6px">Fait</button>` : ""}</li>`; }; return `<div class="alertes" style="padding:0"><ul class="alertes" style="border:0;border-radius:0">${L.slice(0, 3).map(li).join("")}</ul>${L.length > 3 ? `<details class="plus"><summary>Voir les ${L.length - 3} autres</summary><ul class="alertes">${L.slice(3).map(li).join("")}</ul></details>` : ""}</div>`; })() : `<div class="ok">Rien à signaler : loyers à jour, aucune échéance proche.</div>`}
+  <h2 style="margin-top:8px">À faire${R.alertes.length ? ` · ${alertesGroupees(R.alertes).length}` : ""}</h2>
+  ${R.alertes.length ? (() => { const rang = { rouge: 0, orange: 1 }; const L = alertesGroupees(R.alertes).map((a, i) => [a, i]).sort((x, y) => ((rang[x[0].niveau] ?? 2) - (rang[y[0].niveau] ?? 2)) || x[1] - y[1]).map((x) => x[0]); const li = (a) => { const ou = ouAlerte(a), id = a.cle.startsWith("rappel:") ? a.cle.slice(7) : ""; return `<li tabindex="0" class="${a.niveau}" ${ou ? `data-a="voirAlerte" data-x="${h(ou)}"` : ""}>${texteAlerte(a.texte)}${id ? ` <button class="btn petit" data-a="faitEvenement" data-x="${h(id)}" style="margin-top:6px">Fait</button>` : ""}</li>`; }; return `<div class="alertes" style="padding:0"><ul class="alertes" style="border:0;border-radius:0">${L.slice(0, 3).map(li).join("")}</ul>${L.length > 3 ? `<details class="plus"><summary>Voir les ${L.length - 3} autres</summary><ul class="alertes">${L.slice(3).map(li).join("")}</ul></details>` : ""}</div>`; })() : `<div class="ok">Rien à signaler : loyers à jour, aucune échéance proche.</div>`}
   ${agenda(R)}
   ${heroAccueil(R, t)}
   <p class="gris petit pied">Données préparées par le PC le ${dateFr(S.base.genere.slice(0, 10))} · dernière opération bancaire : ${dateFr(R.derniereOperation)}.
@@ -617,7 +638,7 @@ function vueSuivi() {
   const ev = [...S.cfg.evenements].sort((a, b) => b.date.localeCompare(a.date));
   const rappels = ev.filter((e) => e.rappel && !e.fait).sort((a, b) => a.rappel.localeCompare(b.rappel));
   return `<div class="ligne"><h2 style="margin-top:4px">Rappels à venir</h2><button class="btn principal petit" data-a="ajouterEvenement">+ Noter</button></div>
-  <div class="carte">${rappels.length ? `<div class="tl">${rappels.map((e) => ligneEvenement(e)).join("")}</div>` : `<p class="gris">Aucun rappel. Note un appel, une visite ou une chose à faire, avec une date de rappel : elle apparaîtra dans « À faire » et dans l'e-mail du matin.</p>`}</div>
+  <div class="carte">${rappels.length ? `<div class="tl">${rappels.slice(0, 5).map((e) => ligneEvenement(e)).join("")}</div>${rappels.length > 5 ? bloc("rappels-suite", `Voir les ${rappels.length - 5} suivants`, "", `<div class="tl">${rappels.slice(5).map((e) => ligneEvenement(e)).join("")}</div>`, { simple: true }) : ""}` : `<p class="gris">Aucun rappel. Note un appel, une visite ou une chose à faire, avec une date de rappel : elle apparaîtra dans « À faire » et dans l'e-mail du matin.</p>`}</div>
   ${(() => { const p = ev.filter((e) => !e.rappel || e.fait); return `<div class="carte groupe">${bloc("historique", "Historique", pluriel(p.length, "note"), p.length ? `<div class="tl">${p.slice(0, 150).map((e) => ligneEvenement(e)).join("")}</div>` : `<p class="gris">Rien de noté pour l'instant.</p>`)}</div>`; })()}`;
 }
 
