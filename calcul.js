@@ -442,7 +442,7 @@ export function calculer(entrees, auj) {
     locataires: Object.fromEntries(baux.map((b) => {
       const bien = cfg.biens.find((x) => (x.chambres || []).some((c) => c.cle === b.bail.chambre));
       return [b.nom, {
-        ...b.bail, adresse: bien?.adresse || [], chambreNom: b.bail.chambre_courrier || (bien?.chambres || []).find((c) => c.cle === b.bail.chambre)?.nom,
+        ...b.bail, adresse: bien?.adresse || [], entier: !!bien && (bien.chambres || []).length === 1 && bien.chambres[0].cle === bien.nom, chambreNom: b.bail.chambre_courrier || (bien?.chambres || []).find((c) => c.cle === b.bail.chambre)?.nom,
         loyerActuel: b.loyerActuel, impayes: b.impayes.map((m) => ({ mois: m.mois, reste: r2(m.du - m.recu) })),
         dettes: b.dettes.filter((d) => d.reste > 0), moisPayes: b.mois.filter((m) => m.statut === "paye").map((m) => ({ mois: m.mois, montant: m.du })),
         dernierPaiement: b.dernierPaiement, indexation: b.indexation, prolongation: prolongation(b.bail), relocation: b.relocation, procedure: (cfg.procedures || []).find((p) => p.locataire === b.nom && p.statut !== "terminée"),
