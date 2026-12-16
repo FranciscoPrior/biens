@@ -1,4 +1,5 @@
 import { rapportBilan } from "./bilan.js";
+import { bascule } from "./visuels.js";
 import { bloc } from "./ui.js";
 // Onglet « Bureau » : rapports à imprimer ou enregistrer en PDF, courriers, export pour le comptable,
 // et les blocs du chasseur et de l’archiviste (affichés dans leur fiche, onglet Société). Aucune donnée dans ce fichier : tout vient des données déchiffrées.
@@ -136,21 +137,21 @@ export function vueBureau(S) {
   const A = S.res.biens.map((b) => ({ b, a: anneeBien(S, b, S.anBureau) }));
   const residence = (b) => /principale/i.test(b.type || "");
   const tot = r2(A.filter((x) => !residence(x.b)).reduce((s, x) => s + x.a.resultat, 0));
-  return `<h2 style="margin-top:4px">Rapports à imprimer ou envoyer</h2>
+  return `<h2 style="margin-top:4px">Rapports</h2>
   <div class="carte">
     <div class="ligne"><label class="gris" for="anB">Année</label>
       <select id="anB" data-chg="anBureau" style="padding:6px 8px;border:1px solid var(--bord);border-radius:8px">${ans.map((a) => `<option ${a === S.anBureau ? "selected" : ""}>${a}</option>`).join("")}</select></div>
-    <div class="kpis" style="margin-top:10px">${A.map(({ b, a }) => `<div><small>${h(b.nom)}${residence(b) ? " (où tu habites)" : ""}</small><strong class="${residence(b) ? "" : a.resultat >= 0 ? "pos" : "neg"}">${eur(a.resultat)}</strong></div>`).join("")}
-      <div><small>Total des biens à louer ${S.anBureau}</small><strong class="${tot >= 0 ? "pos" : "neg"}">${eur(tot)}</strong></div></div>
-    <p class="gris petit">Résultat = loyers reçus – dépenses encodées – remboursements de crédit, pour l'année ${S.anBureau}${S.anBureau === anCourant ? " (jusqu'à aujourd'hui)" : ""}.</p>
-    <div class="boutons">
-      <button class="btn principal" data-a="rapport" data-x="annuel">Bilan ${S.anBureau} par bien</button>
-      <button class="btn" data-a="rapport" data-x="patrimoine">Situation du patrimoine</button>
-      <button class="btn" data-a="rapport" data-x="locataires">État des locataires</button>
-      <button class="btn" data-a="rapport" data-x="impots">Dossier impôts ${S.anBureau}</button>
-      <button class="btn" data-a="exportCsv">Export Excel ${S.anBureau}</button>
+    <small class="gris">Résultat des biens à louer</small><div class="gros moyen ${tot >= 0 ? "pos" : "neg"}">${eur(Math.round(tot))}</div>
+    ${bascule(A.map(({ b, a }) => ({ nom: b.nom.split(" – ")[0] + (residence(b) ? " (ta maison)" : ""), v: a.resultat, texte: eur(Math.round(a.resultat)), neutre: residence(b) })))}
+    <p class="gris petit">Loyers reçus, moins les dépenses et les crédits${S.anBureau === anCourant ? ", jusqu'à aujourd'hui" : ""}.</p>
+    <div class="menu-l">
+      <button data-a="rapport" data-x="annuel"><b>Bilan ${S.anBureau} par bien</b><small>loyers, dépenses, résultat</small></button>
+      <button data-a="rapport" data-x="patrimoine"><b>Situation du patrimoine</b><small>pour la banque</small></button>
+      <button data-a="rapport" data-x="locataires"><b>État des locataires</b><small>baux et paiements</small></button>
+      <button data-a="rapport" data-x="impots"><b>Dossier impôts ${S.anBureau}</b><small>pour la déclaration</small></button>
+      <button data-a="exportCsv"><b>Export Excel ${S.anBureau}</b><small>pour le comptable</small></button>
     </div>
-    ${bloc("aide-rapports", "À quoi sert chaque rapport", "", `<p class="gris petit">Chaque rapport s'ouvre dans une nouvelle page : relis, corrige si besoin, puis « Imprimer / Enregistrer en PDF ». La situation du patrimoine est faite pour la banque ou le courtier ; l'export Excel pour le comptable ou la déclaration d'impôts.</p>`, { simple: true })}
+    ${bloc("aide-rapports", "Comment imprimer", "", `<p class="gris petit">Le rapport s'ouvre dans une nouvelle page : relis, corrige si besoin, puis « Imprimer / Enregistrer en PDF ».</p>`, { simple: true })}
   </div>
   <h2>Courriers</h2>
   <div class="carte">
