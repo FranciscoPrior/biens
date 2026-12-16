@@ -371,7 +371,7 @@ const prevoir = (R) => { try { return prevision(R, S.base.soldes || []); } catch
 function ligneAVerser(R) {
   const L = prevoir(R).filter((c) => c.besoin > 0); if (!L.length) return "";
   const quand = L.map((c) => c.manque).sort()[0];
-  return `<button type="button" class="averser" data-a="previsionComptes"><i></i><span><b>Il manquera ${eur(L.reduce((t, c) => t + c.besoin, 0))}</b> dès le ${jourMois(quand)}</span></button>`;
+  return `<button type="button" class="averser" data-a="previsionComptes"><i></i><span><b>Il ${quand <= R.AUJ ? "manque" : "manquera"} ${eur(L.reduce((t, c) => t + c.besoin, 0))}</b> ${quand <= R.AUJ ? "sur 30 jours" : "dès le " + jourMois(quand)}</span></button>`;
 }
 function heroAccueil(R, t) {
   const net = t.valeur - t.capital, biens = R.biens.filter((b) => b.valeur > 0), tot = biens.reduce((s, b) => s + b.valeur, 0) || 1;
@@ -1054,8 +1054,8 @@ const ACTIONS = {
     const R = S.res, P = prevoir(R), tot = P.reduce((t, c) => t + c.besoin, 0), n = P[0] ? joursEntre(R.AUJ, P[0].fin) : 30;
     fenetre(`<h2>Les 30 prochains jours</h2>
     <p class="gris petit" style="margin:-4px 0 12px">${P.length ? `Crédits, domiciliations et ordres permanents à venir, avec les loyers des locataires qui paient. ${tot ? "Sans compter les salaires, les virements faits à la main, les courses et les achats par carte." : "Les comptes tiennent, hors courses et achats par carte."}` : "Pas encore assez d'opérations pour prévoir."}</p>
-    ${P.map((c) => `<div class="dec"><div class="ligne"><b>Compte ${h(c.banque.split(" ")[0])} <span class="gris petit">…${h(c.compte)}</span></b><span class="gris petit">aujourd'hui ${eur(c.solde)}</span></div>
-      ${c.besoin ? `<div class="gros moyen" style="margin-top:8px">${eur(c.besoin)}</div><div class="gris petit">manqueront à partir du ${jourMois(c.manque)}</div>` : `<div class="pos" style="margin-top:8px;font-weight:600">Ce compte tient</div><div class="gris petit">au plus bas : ${eur(Math.round(c.min))} le ${jourMois(c.minDate)}</div>`}
+    ${P.map((c) => `<div class="dec"><div class="ligne"><b>Compte ${h(c.banque.split(" ")[0])} <span class="gris petit">…${h(c.compte)}</span></b><span class="gris petit">${c.date && joursEntre(c.date, R.AUJ) > 3 ? "le " + jourMois(c.date) : "aujourd'hui"} ${eur(c.solde)}</span></div>
+      ${c.besoin ? `<div class="gros moyen" style="margin-top:8px">${eur(c.besoin)}</div><div class="gris petit">${c.manque <= R.AUJ ? "manquent sur 30 jours, le compte est déjà sous zéro" : "manqueront à partir du " + jourMois(c.manque)}</div>` : `<div class="pos" style="margin-top:8px;font-weight:600">Ce compte tient</div><div class="gris petit">au plus bas : ${eur(Math.round(c.min))} le ${jourMois(c.minDate)}</div>`}
       ${escalier(c.courbe.map((p) => ({ x: joursEntre(R.AUJ, p.date) / n, v: p.v })))}
       <div class="ligne petit gris"><span>${jourMois(R.AUJ)}</span><span>${c.besoin ? "sans autre rentrée" : "solde prévu"}</span><span>${jourMois(c.fin)}</span></div>
       ${bloc("prev-" + c.compte, "Ce qui est prévu", pluriel(c.lignes.length, "mouvement"), `<div class="prevu">${c.lignes.map((x) => `<div><time>${jourMois(x.date)}</time><span>${h(x.nom)}${x.detail ? `<small>${h(x.detail)}</small>` : ""}</span><b class="${x.incertain ? "gris" : x.montant > 0 ? "pos" : ""}">${x.incertain ? "(" + eur(x.espere) + ")" : (x.montant > 0 ? "+" : "−") + " " + eur(Math.abs(x.montant))}<small>${x.incertain ? "" : "solde " + eur(Math.round(x.apres))}</small></b></div>`).join("")}</div>`, { simple: true })}</div>`).join("")}
