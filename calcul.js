@@ -212,14 +212,15 @@ export function calculer(entrees, auj) {
     const dettesDues = r2(dettes.filter((d) => d.echue).reduce((s, d) => s + d.reste, 0));
     // Parti avec une dette : la partie de la garantie gardée vient en déduction
     const garde = bail.archive && bail.caution_rendue != null && bail.caution ? Math.max(0, bail.caution - bail.caution_rendue) : 0;
-    return { ...base, mois, impayes, arriere, dettes, dettesDues, garantieGardee: garde, totalDu: Math.max(0, r2(arriere + dettesDues - garde)), avance: reste, loyerActuel: loyerDuMois(bail, MOIS_COURANT) };
+    return { ...base, mois, impayes, arriere, dettes, dettesDues, garantieGardee: garde, totalDu: Math.max(0, r2(arriere + dettesDues - garde)), avance: reste, loyerActuel: loyerDuMois(bail, debutM > MOIS_COURANT ? debutM : MOIS_COURANT) };
   }
 
   const baux = Object.entries(cfg.baux).map(([nom, b]) => calculBail(nom, b));
   for (const b of baux) b.relocation = loyerRelocation(b.bail, entrees.indices); // aussi pour un bail fini : la chambre vide garde son loyer conseillé
   const parChambre = {};
-  // L'occupant actuel passe avant un bail signé d'avance (pas encore commencé)
-  for (const b of baux) if (!b.termine) { const deja = parChambre[b.bail.chambre]; if (!deja || (deja.bail.debut > AUJ && b.bail.debut <= AUJ) || ((deja.bail.debut > AUJ) === (b.bail.debut > AUJ) && b.bail.debut > deja.bail.debut)) parChambre[b.bail.chambre] = b; }
+  // Un bail signé d'avance (pas encore commencé) réserve la chambre, sans compter comme loué
+  const reserves = {};
+  for (const b of baux) if (!b.termine) { const T = b.bail.debut > AUJ ? reserves : parChambre, deja = T[b.bail.chambre]; if (!deja || b.bail.debut > deja.bail.debut) T[b.bail.chambre] = b; }
 
   function calculCredit(c) {
     const ops = c.cherche ? operations.filter((o) => o.montant < 0 && o.texte.includes(sansAccent(c.cherche))).sort((a, b) => b.date.localeCompare(a.date)) : [];
@@ -257,7 +258,7 @@ export function calculer(entrees, auj) {
   const debut12 = ajoutMois(MOIS_COURANT, -12);
   const biens = cfg.biens.map((b) => {
     const credits = (b.credits || []).map(calculCredit);
-    const chambres = (b.chambres || []).map((ch) => ({ ...ch, bail: parChambre[ch.cle] || null }));
+    const chambres = (b.chambres || []).map((ch) => ({ ...ch, bail: parChambre[ch.cle] || null, reserve: reserves[ch.cle] || null }));
     const cles = new Set(chambres.map((c) => c.cle));
     const bauxBien = baux.filter((x) => cles.has(x.bail.chambre));
     const actifs = chambres.filter((ch) => ch.bail);
