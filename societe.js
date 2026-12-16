@@ -111,16 +111,16 @@ export function societe(S) {
   for (const b of R.biens.filter((x) => (x.chambres || []).length >= 5 && !x.permis_location))
     dit("location", "directeur", `${b.nom} compte ${b.chambres.length} chambres : à partir de 5 colocataires, il faut un permis de location de la commune (salubrité et sécurité incendie). Aucun permis noté dans la fiche : à vérifier avant de relouer.`, "orange");
   if (partants.length) dit("location", "directeur", `Au changement de locataire, je remettrai le loyer à l'indice : ${partants.map((b) => `${b.bail.chambre} ${eur(b.relocation.base)} → ${eur(b.relocation.loyer)} (fin du bail le ${dateFr(b.bail.fin)})`).join(" ; ")}. Soit ${eur(partants.reduce((t, b) => t + b.relocation.gain, 0) * 12)} de plus par an.`);
-  const conseilCh = Object.fromEntries(bilanCharges(S.res).filter((x) => x.couverture != null && x.couverture < 90).map((x) => [x.bien.nom.split(" – ")[0], Math.ceil(x.reel / 12 / Math.max(1, (x.bien.chambres || []).length) / 5) * 5]));
+  const conseilCh = Object.fromEntries(bilanCharges(S.res).filter((x) => x.couverture != null && x.couverture < 90).map((x) => [x.bien.nom.split(" – ")[0], x.conseil]));
   for (const c of bilanCharges(S.res)) {
     const nomB = c.bien.nom.split(" – ")[0], autres = c.aVerifier.map((x) => `« ${x.poste} » (${eur(x.total)})`).join(" et ");
     const tiers = c.viaTiers.map((v) => `dont ${eur(Math.round(v.recuperable))} payés via « ${v.poste} » (part mazout, eau et communs du dernier décompte ; l'assurance reste à ta charge)`).join(", ");
     if (tiers && c.couverture != null && c.couverture >= 90 && c.couverture <= 120)
       dit("comptable", "directeur", `${nomB}, charges sur 12 mois : ${eur(c.provisions)} de provisions dues pour environ ${eur(Math.round(c.reel))} de frais récupérables, ${tiers}. Couverture : ${c.couverture} %, les provisions suffisent.${autres ? ` À vérifier : ${autres}.` : ""} Au décompte, encoder poste par poste le décompte annuel réel reçu pour cette provision.`);
     else if (c.couverture != null && (c.couverture > 120 || c.couverture < 90)) {
-      const nb = Math.max(1, (c.bien.chambres || []).length), conseil = Math.ceil(c.reel / 12 / nb / 5) * 5;
+      const nb = Math.max(1, (c.bien.chambres || []).length), conseil = c.conseil;
       dit("comptable", "directeur", `${nomB}, charges sur 12 mois : ${eur(c.provisions)} de provisions dues pour environ ${eur(Math.round(c.reel))} de frais récupérables${tiers ? ", " + tiers : ""}. Couverture : ${c.couverture} %. ` +
-        (c.couverture < 90 ? `Les provisions ne couvrent pas les frais : au décompte, il faudra réclamer environ ${eur(Math.round(-c.ecart))} au total (≈ ${eur(Math.round(-c.ecart / nb))} par chambre sur un an). Pour les prochains baux, une provision d'environ ${eur(conseil)} par chambre couvrirait les frais.`
+        (c.couverture < 90 ? `Les provisions ne couvrent pas les frais : au décompte, il faudra réclamer environ ${eur(Math.round(-c.ecart))} au total (≈ ${eur(Math.round(-c.ecart / nb))} par chambre sur un an). Pour les prochains baux, une provision d'environ ${eur(conseil)} par chambre couvrirait les frais${c.prevus.length && c.reelPrevu > c.reel ? ` (en comptant ${c.prevus.map((x) => `${x.poste.toLowerCase()} : ${eur(x.annuel)} par an annoncés par ${x.source}`).join(", ")}, soit environ ${eur(Math.round(c.reelPrevu))} de frais pour l'année à venir)` : ""}.`
           : `Les provisions dépassent les frais : prévoir un remboursement d'environ ${eur(Math.round(c.ecart))} au décompte, ou une provision d'environ ${eur(conseil)} par chambre pour les prochains baux.`) +
         (autres ? ` À vérifier : ${autres} (déjà refacturé au décompte précédent ?).` : "") + (tiers ? " Au décompte, encoder poste par poste le décompte annuel réel reçu pour cette provision." : ""), "orange");
     }
