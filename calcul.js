@@ -386,6 +386,31 @@ export function calculer(entrees, auj) {
     if (joursEntre(AUJ, d) <= A.jours_avant_fin_acces_banque) ajoute(`acces:${banque}:${d}`, "orange", `L'accès bancaire ${banque} expire le ${dateFr(d)} : relancer la liaison (itsme).`, d);
   for (const b of biens) if (b.ageExpertise > 3 * 365) ajoute(`expertise:${b.id}:${b.expertise.date}`, "bleu", `${b.nom} : la dernière expertise date de plus de 3 ans (${b.expertise.date}). La valeur retenue n'est peut-être plus juste.`);
   for (const s of cfg.suivis || []) if (s.statut === "attente" && s.relance && s.relance <= AUJ) ajoute(`suivi:${s.id}:${s.relance}`, "orange", `Pas encore de réponse de ${s.a} (${s.objet}) : relancer ou clôturer dans Société → Réponses attendues.`, s.relance);
+  // Procédure en cours : une seule ligne avec les étapes à faire, qui reste tant qu'elles ne sont pas cochées, au lieu de plusieurs rappels sur la même chose
+  for (const p of (cfg.procedures || []).filter((x) => x.statut !== "terminée")) {
+    const b = baux.find((x) => x.nom === p.locataire && !x.termine); if (!b) continue;
+    const et = p.etapes || [], fait = (id) => et.some((e) => e.id === id && e.fait);
+    const dues = et.filter((e) => !e.fait && !(e.id === "conge" && b.bail.conge_envoye)).map((e) => ({ ...e, d: dateEtape(e.quand, AUJ) })).filter((e) => e.d && joursEntre(AUJ, e.d) <= 1);
+    const congeOk = !!b.bail.conge_envoye || fait("conge"), depotOk = fait("depot"), congeDu = dues.some((e) => e.id === "conge");
+    const garder = (a) => {
+      if (a.locataire !== p.locataire) return true;
+      if (a.cle.startsWith("fin:")) return !congeDu;
+      if (!/^(ech|rappel):/.test(a.cle) || joursEntre(AUJ, a.quand) > 1) return true;
+      const conge = /renom|congé/i.test(a.texte), requete = /requête/i.test(a.texte), delai = /mise en demeure/i.test(a.texte);
+      if (!conge && !requete && !delai) return true;
+      if (conge && !congeOk && !congeDu) return true;
+      if (requete && !depotOk && !dues.some((e) => e.id === "depot")) return true;
+      return delai && !conge && !requete ? !(dues.length || depotOk) : false;
+    };
+    for (let i = alertes.length - 1; i >= 0; i--) if (!garder(alertes[i])) alertes.splice(i, 1);
+    if (dues.length) {
+      const prem = dues.map((e) => e.d).sort()[0], tard = joursEntre(prem, AUJ);
+      const L = [...dues].sort((x, y) => (y.id === "conge") - (x.id === "conge")).map((e) => e.id === "conge"
+        ? `envoyer le congé en recommandé${b.bail.fin ? ` (dernier jour prudent : ${dateFr(ajoutJours(b.bail.fin, -99))})` : ""}`
+        : e.libelle.split(" (")[0].replace(/^./, (x) => x.toLowerCase()));
+      ajoute(`proc:${p.locataire}:${dues.map((e) => e.id).join(",")}`, "rouge", `${p.locataire} – ${tard > 0 ? `en retard de ${tard} jour${tard > 1 ? "s" : ""}` : tard === 0 ? "à faire aujourd'hui" : "à faire demain"} : ${L.length > 1 ? L.map((t, i) => `${i + 1}) ${t}`).join(" ; ") : L[0]}. Déjà fait ? Coche-le dans Société → Dossiers.`, prem, p.locataire);
+    }
+  }
   const ordre = { rouge: 0, orange: 1, bleu: 2 };
   alertes.sort((a, b) => ordre[a.niveau] - ordre[b.niveau] || a.quand.localeCompare(b.quand));
 
