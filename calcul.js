@@ -218,7 +218,8 @@ export function calculer(entrees, auj) {
   const baux = Object.entries(cfg.baux).map(([nom, b]) => calculBail(nom, b));
   for (const b of baux) b.relocation = loyerRelocation(b.bail, entrees.indices); // aussi pour un bail fini : la chambre vide garde son loyer conseillé
   const parChambre = {};
-  for (const b of baux) if (!b.termine) parChambre[b.bail.chambre] = b;
+  // L'occupant actuel passe avant un bail signé d'avance (pas encore commencé)
+  for (const b of baux) if (!b.termine) { const deja = parChambre[b.bail.chambre]; if (!deja || (deja.bail.debut > AUJ && b.bail.debut <= AUJ) || ((deja.bail.debut > AUJ) === (b.bail.debut > AUJ) && b.bail.debut > deja.bail.debut)) parChambre[b.bail.chambre] = b; }
 
   function calculCredit(c) {
     const ops = c.cherche ? operations.filter((o) => o.montant < 0 && o.texte.includes(sansAccent(c.cherche))).sort((a, b) => b.date.localeCompare(a.date)) : [];
