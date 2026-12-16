@@ -12,6 +12,21 @@ export const MOIS = ["janvier", "février", "mars", "avril", "mai", "juin", "jui
 export const nomMois = (m) => `${MOIS[+m.slice(5, 7) - 1]} ${m.slice(0, 4)}`;
 export const dateFr = (d) => (d ? `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}` : "–");
 export const ajoutMois = (m, n) => new Date(Date.UTC(+m.slice(0, 4), +m.slice(5, 7) - 1 + n, 1)).toISOString().slice(0, 7);
+// Date d'une étape notée « 15/12 », « 15/12/2026 » ou « 2026-12-15 » (sans année : la date la plus proche d'aujourd'hui) ; null si ce n'est pas une date
+export function dateEtape(quand, auj) {
+  const t = String(quand || "").trim(); let m;
+  if ((m = t.match(/^(\d{4}-\d{2}-\d{2})/))) return m[1];
+  if (!(m = t.match(/^(\d{1,2})\/(\d{1,2})(?:\/(\d{4}))?$/))) return null;
+  const iso = (a) => `${a}-${m[2].padStart(2, "0")}-${m[1].padStart(2, "0")}`;
+  if (m[3]) return iso(m[3]);
+  const an = +auj.slice(0, 4), ecart = (d) => Math.abs(Date.parse(d) - Date.parse(auj));
+  return [an - 1, an, an + 1].map(iso).sort((x, y) => ecart(x) - ecart(y))[0];
+}
+// Vente publique déjà clôturée (date, avec l'heure si elle est connue)
+export function enchereFinie(b, maintenant = new Date()) {
+  const f = b?.fin_enchere || b?.enchere?.fin; if (!f) return false;
+  return Date.parse(f.length > 10 ? f.slice(0, 16) : f + "T23:59") < maintenant.getTime();
+}
 export const ajoutJours = (d, n) => new Date(Date.parse(d) + n * 86400000).toISOString().slice(0, 10);
 export const joursEntre = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 86400000);
 export const aujourdhui = () => { const d = new Date(); return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
