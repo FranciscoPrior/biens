@@ -402,7 +402,7 @@ export function calculer(entrees, auj) {
   const ch = entrees.chasseur;
   if (ch && ch.date) {
     const neufs = (ch.go || []).filter((x) => (ch.nouveauxGo || []).includes(x.id));
-    if (neufs.length && joursEntre(ch.date, AUJ) <= 3) ajoute(`chasse:${ch.date}`, "bleu", `Chasseur : ${neufs.length} ${neufs.length > 1 ? "nouveaux biens" : "nouveau bien"} à 10 % ou plus (${neufs.map((x) => x.ville + ", " + eur(x.prix)).join(" ; ")}). Voir Bureau → Chasseur.`, ch.date);
+    if (neufs.length && joursEntre(ch.date, AUJ) <= 3) ajoute(`chasse:${ch.date}`, "bleu", `Chasseur : ${neufs.length} ${neufs.length > 1 ? "nouveaux biens" : "nouveau bien"} à 10 % ou plus (${neufs.map((x) => x.ville + ", " + eur(x.prix)).join(" ; ")}). Voir Société → Thomas.`, ch.date);
     if (joursEntre(ch.date, AUJ) > 3) ajoute(`chasse-vieux:${ch.date}`, "orange", `Le chasseur n'a plus regardé les annonces depuis le ${dateFr(ch.date)} : la tâche du matin fonctionne-t-elle ?`);
   }
   const ar = entrees.archiviste;
