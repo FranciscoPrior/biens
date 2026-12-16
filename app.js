@@ -9,6 +9,7 @@ import { progression } from "./comptable.js";
 import { bloc, retenirBlocs } from "./ui.js";
 import { colonnes, barres, anneau, escalier, brancherVisuels, COUL_BIENS } from "./visuels.js";
 import { prevision } from "./prevision.js";
+import { indexRecherche, chercher } from "./recherche.js";
 import { TYPES_DOC, typeDoc, preparerFichier, TAILLE_MAX } from "./documents.js";
 import { alertesGroupees, vueSociete, annonceTexte, PHOTOS, chambresARelouer, annonceChambre } from "./societe.js";
 
@@ -49,7 +50,7 @@ async function demarrer() {
   const vite = await charger(true, true).catch(() => false);
   try { await charger(vite); }
   catch (e) {
-    if (/Code incorrect/.test(e.message)) { localStorage.removeItem(CLE.code); sessionStorage.removeItem(CLE.code); S.code = null; $("#onglets").hidden = true; $("#bReglages").hidden = true; S.res = null; return ecranCode("Code incorrect."); }
+    if (/Code incorrect/.test(e.message)) { localStorage.removeItem(CLE.code); sessionStorage.removeItem(CLE.code); S.code = null; $("#onglets").hidden = true; $("#bReglages").hidden = $("#bChercher").hidden = true; S.res = null; return ecranCode("Code incorrect."); }
     if (vite) return toast(e.message);
     $("#contenu").innerHTML = `<div class="carte"><h3>Impossible de charger les données</h3><p>${h(e.message)}</p><button class="btn principal" onclick="location.reload()">Réessayer</button></div>`;
   }
@@ -121,7 +122,7 @@ async function chargerDonnees(silencieux, copie) {
     for (const c of enCours) for (const x of c.changements || []) appliquerChangement(S.cfg, x);
     recalculer();
   }
-  $("#onglets").hidden = false; $("#bReglages").hidden = false;
+  $("#onglets").hidden = false; $("#bReglages").hidden = $("#bChercher").hidden = false;
   if (!horsLigne) envoyerAttente();
   return true;
 }
@@ -141,7 +142,7 @@ function etatSynchro() {
   const g = S.base?.genere;
   const n = S.enCours?.length || 0;
   const heure = g ? new Date(g).toLocaleTimeString("fr-BE", { hour: "2-digit", minute: "2-digit" }) : "–", duJour = g && dateFr(new Date(g).toISOString().slice(0, 10)) === dateFr(aujourdhui());
-  etat(`<i class="${S.enMaj ? "maj" : S.horsLigne ? "non" : ""}"></i>${S.enMaj ? "Mise à jour" : S.refus ? "Accès expiré" : S.horsLigne ? "Hors ligne" : "À jour"} · ${duJour ? heure : g ? dateFr(g.slice(0, 10)).slice(0, 5) : "–"}` + (n ? `<br>${n} à envoyer au PC` : ""));
+  etat(`<i class="${S.enMaj ? "maj" : S.horsLigne ? "non" : ""}"></i>${S.enMaj ? "Mise à jour" : S.refus ? "Accès expiré" : S.horsLigne ? "Hors ligne" : `<span class="large">À jour</span>`}<span class="${S.enMaj || S.refus || S.horsLigne ? "" : "large"}"> · </span>${duJour ? heure : g ? dateFr(g.slice(0, 10)).slice(0, 5) : "–"}` + (n ? `<br>${n} en attente` : ""));
 }
 
 // ---------- Modifications ----------
@@ -276,6 +277,7 @@ window.addEventListener("popstate", (ev) => {
 function aller(vue, fiche = null) { S.vue = vue; S.fiche = fiche; rendre(); window.scrollTo(0, 0); }
 window.aller = aller;
 $("#bReglages").onclick = () => aller("reglages");
+$("#bChercher").onclick = () => ACTIONS.chercherPartout();
 
 function rendre() {
   if (!S.res) return;
@@ -1002,6 +1004,34 @@ const ACTIONS = {
     const bien = S.filtreCharges && nomBienCh(S.filtreCharges) ? S.filtreCharges : S.cfg.biens.find((b) => (b.chambres || []).length)?.id;
     S.decompte = { bien, dd: `${an - 1}-07-01`, df: `${an}-06-30`, mode: S.cfg.decompte?.mode || "proprietaire" };
     vueDecompte();
+  },
+  chercherPartout: (q = "") => {
+    const I = indexRecherche(S, typeDoc), ouverts = new Set();
+    fenetre(`<h2>Chercher</h2><input class="recherche" id="qP" type="search" enterkeyhint="search" autocomplete="off" placeholder="Nom, fournisseur, montant, mois…" value="${h(q)}"><div id="rP"></div><div class="actions"><button class="btn" onclick="fermer()">Fermer</button></div>`);
+    const go = () => {
+      const G = chercher(I, $("#qP").value);
+      $("#rP").innerHTML = !G ? `<p class="gris petit">Un nom, un fournisseur, un montant… Tu peux combiner : fournisseur et mois, ou fournisseur et année.</p>` : !G.length ? `<p class="gris">Rien trouvé.</p>` : G.map((g) => {
+        const n = ouverts.has(g.genre) ? 60 : 4, sortis = g.genre === "banque" ? g.L.reduce((t, e) => t + Math.min(0, e.montant), 0) : 0, entres = g.genre === "banque" ? g.L.reduce((t, e) => t + Math.max(0, e.montant), 0) : 0;
+        const bilan = g.genre === "banque" ? [entres ? "+ " + eur(Math.round(entres)) : "", sortis ? "− " + eur(Math.round(-sortis)) : ""].filter(Boolean).join(" · ") : "";
+        const mois = Array.from({ length: 12 }, (_, i) => ajoutMois(S.res.AUJ.slice(0, 7), i - 11)), parMois = mois.map((m) => g.L.reduce((t, e) => t + (e.date?.startsWith(m) ? Math.max(0, -e.montant) : 0), 0));
+        const graphe = g.genre === "banque" && -sortis > entres && parMois.filter((v) => v > 0).length >= 3 ? colonnes(mois.map((m, i) => ({ lettre: LETTRE(m), v: parMois[i], texte: `${nomMois(m)} : ${eur(Math.round(parMois[i]))}` })), { titre: "Dépensé, 12 mois", legende: eur(Math.round(parMois.reduce((a, b) => a + b, 0))) }) : "";
+        return `<div class="trouve"><div class="ligne petit"><b>${g.nom} · ${g.L.length}</b><span class="gris">${bilan}</span></div>${graphe}<div class="menu-l sans">${g.L.slice(0, n).map((e) => { const corps = `<b><span class="deux-l">${h(e.titre)}</span>${e.sous ? `<small>${h(e.sous)}</small>` : ""}</b>${e.montant ? `<strong class="${g.genre === "banque" && e.montant > 0 ? "pos" : ""}">${g.genre === "banque" ? (e.montant > 0 ? "+ " : "− ") : ""}${eur(Math.abs(e.montant))}</strong>` : ""}`; return e.a ? `<button data-va="${h(e.a)}" data-vx="${h(e.x)}">${corps}</button>` : `<div class="fixe">${corps}</div>`; }).join("")}</div>${g.L.length > n && n === 4 ? `<button class="lien" data-plus="${g.genre}">Voir ${g.L.length > 60 ? "les 60 derniers" : "les " + g.L.length}</button>` : ""}</div>`; }).join("");
+      brancherVisuels($("#rP")); $("#rP").querySelectorAll("[data-plus]").forEach((b) => (b.onclick = () => { ouverts.add(b.dataset.plus); go(); }));
+      $("#rP").querySelectorAll("[data-va]").forEach((b) => (b.onclick = () => { const a = b.dataset.va; if (a === "voirLoc" || a === "seg") fermer(); ACTIONS[a]?.(b.dataset.vx, a === "detailOperation" ? $("#qP").value : b); }));
+    };
+    $("#qP").oninput = () => { ouverts.clear(); go(); }; $("#qP").onkeydown = (e) => { if (e.key === "Enter") e.target.blur(); }; go(); if (!q) $("#qP").focus();
+  },
+  // Une opération de la banque, en entier
+  detailOperation: (id, q) => {
+    const o = S.res.operations.find((x) => x.id === id); if (!o) return;
+    const f = o.montant < 0 ? dejaCompte(o) : null, loyer = o.montant > 0 && S.res.paiements.find((p) => p.date === o.date && Math.abs(p.montant - o.montant) < .01);
+    fenetre(`<h2>${h(o.contrepartie || "Opération")}</h2><div class="gros moyen${o.montant > 0 ? " pos" : ""}">${o.montant > 0 ? "+" : "−"} ${eur(Math.abs(o.montant))}</div><div class="gris petit">${dateFr(o.date)} · compte ${h(o.banque.split(" ")[0])} …${h(o.compte)}</div>
+    ${motif(o) ? `<p class="petit">${h(motif(o))}</p>` : ""}
+    <p class="petit ${f || loyer ? "pos" : "gris"}">${f ? `✓ Compté : ${h(f.poste || "travaux")} · ${h(nomCourtBien(f.bien))}` : loyer ? `✓ Compté pour ${h(loyer.locataire)}` : o.montant < 0 ? "Pas compté dans les charges d'un bien." : "Pas compté comme loyer."}</p>
+    ${o.communication && o.communication !== motif(o) ? bloc("op-texte", "Texte de la banque", "", `<p class="gris petit" style="overflow-wrap:anywhere">${h(o.communication)}</p>`, { simple: true }) : ""}
+    <div class="actions"><button class="btn" id="opR">${typeof q === "string" ? "Retour" : "Fermer"}</button>${o.montant < 0 && !f ? `<button class="btn" id="opF">Compter pour un bien</button>` : ""}</div>`);
+    $("#opR").onclick = () => (typeof q === "string" ? ACTIONS.chercherPartout(q) : fermer());
+    if ($("#opF")) $("#opF").onclick = () => formulaireFacture({ bien: S.filtreCharges, date: o.date, montant: -o.montant, libelle: o.contrepartie, note: "depuis la banque", op: o.id });
   },
   previsionComptes: () => {
     const R = S.res, P = prevoir(R), tot = P.reduce((t, c) => t + c.besoin, 0), n = P[0] ? joursEntre(R.AUJ, P[0].fin) : 30;
