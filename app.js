@@ -343,6 +343,13 @@ const raccourcis = () => `<div class="raccourcis">
 function alertesGroupees(A) {
   // même personne, même jour : l'échéance du bail suffit, le rappel reste dans Bureau → Suivi
   A = A.filter((a) => !(a.cle.startsWith("rappel:") && a.locataire && A.some((x) => x.cle.startsWith("ech:") && x.locataire === a.locataire && x.quand === a.quand)));
+  for (const p of A.filter((a) => a.cle.startsWith("proc:"))) {
+    const nom = p.cle.split(":")[1], imp = A.find((a) => a.cle.startsWith("impaye:" + nom + ":")), ech = A.find((a) => a.cle.startsWith("ech:" + nom + ":")), b = S.res.baux.find((x) => x.nom === nom);
+    if (!imp || !b) continue;
+    const m = p.texte.match(/ – (à faire )?(.+?) : ([\s\S]+)$/), quoi = (m ? m[3] : p.texte).replace(/\s*Déjà fait \?.*$/, ""), e = ech?.texte.match(/ – (\d{2}\/\d{2})\/\d{4}.*? : ([\s\S]+)$/);
+    const G = { ...p, texte: `${nom} · ${eur(Math.round(b.totalDu))} dus : ${m ? m[2].charAt(0).toUpperCase() + m[2].slice(1) + ", " : ""}${quoi}${e ? ` Le ${e[1]} : ${e[2].charAt(0).toLowerCase() + e[2].slice(1)}` : ""}` };
+    A = A.filter((a) => a !== imp && a !== ech).map((a) => (a === p ? G : a));
+  }
   const doc = A.filter((a) => /^archiv:.*:\d+$/.test(a.cle)); if (doc.length < 2) return A;
   const court = doc.map((a) => a.texte.split(/ \(| notée |\. /)[0].replace(/\.$/, "")), G = { cle: "archiv", niveau: "orange", texte: `${doc.length} points à régler dans tes dossiers : ${court.join(" ; ")}.` };
   return A.filter((a) => a === doc[0] || !(doc.includes(a) || /^archiv:.*:bleu$/.test(a.cle))).map((a) => (a === doc[0] ? G : a));
