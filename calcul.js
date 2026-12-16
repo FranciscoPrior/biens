@@ -310,6 +310,17 @@ export function calculer(entrees, auj) {
   const A = cfg.alertes;
   const alertes = [];
   const ajoute = (cle, niveau, texte, quand, locataire) => alertes.push({ cle, niveau, texte, quand: quand || AUJ, locataire });
+  // Factures mensuelles (cfg.factures_mensuelles) : facture du jour X du mois, à payer Y jours plus tard ; alerte si aucun paiement n'est parti depuis la facture
+  for (const x of cfg.factures_mensuelles || []) {
+    const jf = String(x.jour_facture || 1).padStart(2, "0");
+    let mf = AUJ.slice(0, 7);
+    while (ajoutJours(`${mf}-${jf}`, (x.delai || 10) + 3) > AUJ) mf = ajoutMois(mf, -1);
+    const facture = `${mf}-${jf}`, echeance = ajoutJours(facture, x.delai || 10);
+    // Comptes pas relus depuis l'échéance : on ne conclut rien
+    if (!derniereOperation || derniereOperation < echeance || facture < (x.depuis || "")) continue;
+    if (!operations.some((o) => o.montant < 0 && o.date >= facture && o.texte.includes(sansAccent(x.cherche))))
+      ajoute(`facture-${x.id}-${mf}`, "orange", `${x.nom}${x.montant ? `, environ ${eur(x.montant)}` : ""} : aucun paiement vu depuis la facture du ${dateFr(facture)}, à payer pour le ${dateFr(echeance)}. Vérifie si elle est payée, pour éviter des frais de rappel${x.frais_rappel ? ` (${eur(x.frais_rappel)})` : ""}.`, echeance);
+  }
   for (const b of baux) {
     // Locataire parti : sa dette reste affichée jusqu'au paiement
     if (b.termine && b.totalDu > 0) ajoute(`parti:${b.nom}:${b.totalDu}`, "rouge", `${b.nom} est parti (bail fini le ${dateFr(b.bail.fin)}) mais doit encore ${eur(b.totalDu)}${b.garantieGardee ? ` (garantie de ${eur(b.garantieGardee)} déjà déduite)` : ""}. ${b.bail.caution && b.bail.caution_rendue == null ? "Garantie à libérer en ta faveur (son accord écrit ou le jugement), puis le solde à récupérer." : "Solde à récupérer."}`, null, b.nom);
