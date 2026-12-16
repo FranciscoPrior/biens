@@ -356,6 +356,7 @@ function heroAccueil(R, t) {
   const L = S.base.soldes || [], somme = (f) => Math.round(L.filter(f).reduce((s, x) => s + (+x.solde || 0), 0)), ep = somme((x) => x.type === "ESTIME"), lm = loyersDuMois(R);
   const mois = []; for (let i = 11; i >= 0; i--) mois.push(ajoutMois(R.AUJ.slice(0, 7), -i));
   const parMois = mois.map((m) => R.paiements.filter((p) => p.type === "loyer" && (p.date || "").startsWith(m)).reduce((s, p) => s + (+p.montant || 0), 0));
+  const partis = new Set(R.baux.filter((b) => b.termine).map((b) => b.nom)), anciens = R.paiements.filter((p) => p.type === "loyer" && partis.has(p.locataire) && (p.date || "").slice(0, 7) >= mois[0]).reduce((s, p) => s + (+p.montant || 0), 0);
   const cf = R.biens.filter((b) => b.loue).reduce((x, b) => x + (b.cashflow || 0), 0), chantier = R.biens.some((b) => !b.loue && b.loyer_prevu);
   const p = lm.du ? lm.recu / lm.du : 0;
   return `<div class="hero"><small>Patrimoine net</small><div class="gros">${eur(net)}</div>
@@ -370,7 +371,7 @@ function heroAccueil(R, t) {
     <div class="legende">${biens.map((b, i) => `<span><i style="background:${COUL_BIENS[i % 5]}"></i>${h(b.nom.split(" – ")[0])} · ${eur(b.valeur)}</span>`).join("")}</div>
     <dl class="detail"><dt>Valeur des biens</dt><dd>${eur(t.valeur)}</dd><dt>Crédits restants</dt><dd>− ${eur(t.capital)}</dd>${lm.du ? `<dt>Loyers reçus ce mois-ci</dt><dd>${eur(Math.round(lm.recu))} sur ${eur(Math.round(lm.du))}</dd>` : ""}${chantier ? `<dt>Cash-flow avec le chantier</dt><dd>${eur(Math.round(t.cashflowLocatif))}</dd>` : ""}${L.length ? `<dt>Dont épargne</dt><dd>${eur(ep)}</dd>` : ""}</dl>
     ${courbePatrimoine(net)}
-    ${colonnes(mois.map((m, i) => ({ lettre: "JFMAMJJASOND"[+m.slice(5) - 1], v: parMois[i], texte: `${nomMois(m)} : ${eur(Math.round(parMois[i]))}` })), { titre: "Loyers encaissés" })}`, { simple: true })}</div>`;
+    ${colonnes(mois.map((m, i) => ({ lettre: "JFMAMJJASOND"[+m.slice(5) - 1], v: parMois[i], texte: `${nomMois(m)} : ${eur(Math.round(parMois[i]))}` })), { titre: "Encaissé" })}${anciens > 0 ? `<p class="gris petit" style="margin:10px 0 0">Dont ${eur(Math.round(anciens))} en 12 mois d'anciens locataires : leurs derniers loyers et remboursements.</p>` : ""}`, { simple: true })}</div>`;
 }
 const raccourci = (a, x, nom, trait) => `<button type="button" data-a="${a}" data-x="${x}"><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${trait}</svg></span>${nom}</button>`;
 const raccourcis = () => `<div class="raccourcis">
