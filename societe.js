@@ -4,6 +4,8 @@
 import { prolongation, eur, dateFr, joursEntre, nomMois, ajoutJours, dateEtape, enchereFinie } from "./calcul.js";
 import { impotsBiens, capacite, avisAchat, abonnements, progression, depensesAVenir } from "./comptable.js";
 import { bilanCharges, controlePrecompte } from "./charges.js";
+import { blocChasseur, blocArchiviste } from "./bureau.js";
+import { bloc } from "./ui.js";
 
 const h = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const ICO = {
@@ -207,7 +209,7 @@ export function societe(S) {
       const jAvant = joursEntre(AUJ, L.fin_travaux_prevue) - 7 * (L.semaines_avant || 4);
       const annonce = et.find((e) => e.id === "annonce");
       const reserve = (L.candidats || []).some((c) => c.statut === "Retenu" || c.statut === "Pressenti");
-      if (reserve) {} else if (jAvant <= 0 && annonce && !annonce.fait) dit("location", "directeur", `C'est le moment de publier l'annonce de ${b.nom} (fin des travaux le ${dateFr(L.fin_travaux_prevue)}). Le texte est prêt dans Société → Location → Annonce ; il faut les photos.`, "orange");
+      if (reserve) {} else if (jAvant <= 0 && annonce && !annonce.fait) dit("location", "directeur", `C'est le moment de publier l'annonce de ${b.nom} (fin des travaux le ${dateFr(L.fin_travaux_prevue)}). Le texte est prêt dans Société → Dossiers → Annonce ; il faut les photos.`, "orange");
       else if (jAvant > 0 && jAvant <= 21) dit("location", "directeur", `Dans ${pl(jAvant, "jour")}, je voudrais publier l'annonce de ${b.nom} : prévoir les photos.`);
     }
     const cands = L.candidats || [];
@@ -322,12 +324,12 @@ export function vueSociete(S) {
   };
   const sous = S.ssoc || "equipe";
   const travaille = () => true; // tout le monde est au travail, 24 h/24 et 7 j/7
-  const seg = `<div class="segments">${[["equipe", "Le bureau"], ["jour", "Aujourd'hui"], ["dossiers", "Dossiers"], ["finances", "Finances"]].map(([v, l]) => `<button class="${v === sous ? "actif" : ""}" data-a="segSoc" data-x="${v}">${l}</button>`).join("")}</div>`;
+  const seg = `<div class="segments">${[["equipe", "L’équipe"], ["dossiers", "Dossiers"], ["finances", "Finances"]].map(([v, l]) => `<button class="${v === sous ? "actif" : ""}" data-a="segSoc" data-x="${v}">${l}</button>`).join("")}</div>`;
   const consignes = (a) => (S.cfg.messages_directeur || []).filter((m) => m.destinataire === a).sort((x, y) => y.date.localeCompare(x.date)).slice(0, 5);
   const etatMsg = { nouveau: ["orange", "en attente"], lu: ["bleu", "en cours"], fait: ["vert", "fait"] };
   if (sous === "equipe" && S.agent) {
     const a = S.agent, mm = msgs.filter((x) => x.de === a || x.a === a), cc = consignes(a);
-    const extra = { location: R.biens.filter((b) => b.location && !b.loue).map(blocLocation).join("") + blocChambres(S), comptable: blocAbonnements(S), secretaire: blocSuivis(S) + blocProcedures(S) }[a] || "";
+    const extra = { location: R.biens.filter((b) => b.location && !b.loue).map(blocLocation).join("") + blocChambres(S), comptable: blocAbonnements(S), secretaire: blocSuivis(S) + blocProcedures(S), chasseur: blocChasseur(E.chasseur, S.cfg), archiviste: blocArchiviste(E.archiviste) }[a] || "";
     return seg + `<p><a href="#" data-a="voirAgent">← Équipe</a></p>
     <div class="carte fiche-agent">${personnage(a, travaille(a))}<div class="ligne"><div><b style="font-size:20px">${PERSOS[a].prenom}</b> <span class="gris">· ${NOMS[a]}</span></div><span class="badge ${travaille(a) ? "vert" : "gris"}">${travaille(a) ? "au travail" : "en pause"}</span></div><div class="gris petit">${etat[a]}</div>
     <p style="margin:12px 0 0">${DESCR[a]}</p><div class="boutons"><button class="btn principal" data-a="consigneAgent" data-x="${a}">Donner une consigne</button></div></div>
@@ -336,7 +338,13 @@ export function vueSociete(S) {
     <h2>Ce qu'il dit</h2>${mm.length ? `<div class="equipe">${mm.map((x) => `<div class="agent"><div class="qui"><span class="gris petit">${NOMS[x.de] || x.de} → ${NOMS[x.a] || x.a}</span><span>${h(x.texte)}</span></div></div>`).join("")}</div>` : `<p class="gris petit">Rien à signaler aujourd'hui.</p>`}
     ${extra}`;
   }
-  if (sous === "equipe") return seg + prioritesDuJour(note) + bureauVivant(S, msgs, etat, travaille) + `<p class="gris petit" style="text-align:center">Touche un employé pour voir son travail et lui donner une consigne.</p>` + filActivite(S, msgs);
+  if (sous === "equipe") {
+    const ligneMsg = (x) => { const p = PERSOS[x.de]; return `<div class="evt ${x.niveau || ""}"><span class="pastille-av" style="background:${p ? p.habit : "#8b91a1"}">${p ? p.prenom[0] : "•"}</span><div><div class="petit gris">${p ? p.prenom : NOMS[x.de] || x.de} → ${PERSOS[x.a]?.prenom || NOMS[x.a] || x.a}</div><div>${h(x.texte)}</div></div></div>`; };
+    const nbMsg = (S.cfg.messages_directeur || []).length;
+    return seg + prioritesDuJour(note) + `<div class="boutons" style="margin:0 0 12px"><button class="btn principal" data-a="ecrireDirecteur">Écrire à Marc</button></div>` + bureauVivant(S, msgs, etat, travaille) + `<p class="gris petit" style="text-align:center">Touche un employé pour voir son travail et lui donner une consigne.</p>
+    <div class="carte groupe">${bloc("tes-messages", "Tes messages", nbMsg ? String(nbMsg) : "", filDirecteur(S))}${bloc("echanges", "Ce que l’équipe se dit", pl(msgs.length, "message"), `<div class="fil">${msgs.map(ligneMsg).join("") || `<p class="gris">Calme plat.</p>`}</div>`)}${bloc("journal", "Journal des jours passés", "", blocJournal(S))}</div>
+    <p class="gris petit">Les agents ne contactent personne et ne paient rien : tout ce qui sort passe par toi.</p>`;
+  }
   if (sous === "dossiers") {
     const d = blocProcedures(S) + R.biens.filter((b) => b.location && !b.loue).map(blocLocation).join("") + blocChambres(S) + blocSuivis(S);
     return seg + (d.trim() ? d : `<p class="gris">Aucun dossier en cours.</p>`);
@@ -354,16 +362,9 @@ export function vueSociete(S) {
       <div><small>Épargne (dont réserve)</small><strong>${eur(cap.epargne)}</strong></div>
     </div>
     <ul class="petit" style="margin:10px 0 0;padding-left:18px">${cap.regles.map((r) => `<li class="${r.ok ? "pos" : "neg"}">${h(r.texte)}</li>`).join("")}</ul>
-    <p class="gris petit">Calcul du comptable, à la manière d'une banque : toutes les mensualités ≤ ${pctT(cap.P.taux_endettement_max)} des revenus (loyers comptés à ${pctT(cap.P.part_loyers)}, loyer du futur bien compris à ${pctT(cap.P.rendement_nouveau)} de rendement), dettes ≤ ${pctT(cap.P.ltv_max)} de la valeur des biens, réserve de ${cap.P.reserve_mois} mois de mensualités gardée sur l'épargne. Le plus bas des deux plafonds l'emporte (aujourd'hui : ${m.limite}). Crédits en différé comptés à leur mensualité pleine. Estimation, pas une décision de banque.</p>
-  </div>` + blocAbonnements(S) + blocJournal(S);
-  return seg + `<div class="carte"><div class="ligne"><b>Note du directeur</b><span class="gris petit">${dateFr(R.AUJ)}</span></div>
-    ${note.length ? `<ol style="margin:8px 0 0;padding-left:20px">${note.map((t) => `<li style="margin:4px 0">${h(t)}</li>`).join("")}</ol>` : `<p style="margin:8px 0 0">Rien d'urgent aujourd'hui. La société tourne.</p>`}
-    <div class="boutons"><button class="btn principal" data-a="ecrireDirecteur">Écrire au directeur</button></div></div>
-  <h2>Tes messages</h2>
-  ${filDirecteur(S)}
-  <h2>Échanges entre agents</h2>
-  <div style="display:grid;gap:8px">${msgs.map((x) => `<div class="carte" style="margin:0;padding:9px 12px;${x.niveau === "rouge" ? "border-left:4px solid var(--rouge);border-radius:0" : x.niveau === "orange" ? "border-left:4px solid var(--orange);border-radius:0" : x.niveau === "vert" ? "border-left:4px solid var(--vert);border-radius:0" : ""}"><b>${NOMS[x.de]} → ${NOMS[x.a]}</b> · ${h(x.texte)}</div>`).join("") || `<p class="gris">Calme plat.</p>`}</div>
-  <p class="gris petit">Les agents ne contactent personne et ne paient rien : tout ce qui sort de la société passe par toi.</p>`;
+    ${bloc("calcul-capacite", "Comment c’est calculé", "", `<p class="gris petit">Calcul du comptable, à la manière d'une banque : toutes les mensualités ≤ ${pctT(cap.P.taux_endettement_max)} des revenus (loyers comptés à ${pctT(cap.P.part_loyers)}, loyer du futur bien compris à ${pctT(cap.P.rendement_nouveau)} de rendement), dettes ≤ ${pctT(cap.P.ltv_max)} de la valeur des biens, réserve de ${cap.P.reserve_mois} mois de mensualités gardée sur l'épargne. Le plus bas des deux plafonds l'emporte (aujourd'hui : ${m.limite}). Crédits en différé comptés à leur mensualité pleine. Estimation, pas une décision de banque.</p>`, { simple: true })}
+  </div>` + blocAbonnements(S);
+  return seg;
 }
 
 function filDirecteur(S) {
@@ -402,16 +403,16 @@ function blocLocation(b) {
     <div style="height:8px;background:var(--doux);border-radius:4px;margin:6px 0 10px"><div style="height:8px;width:${Math.round(100 * faits / (et.length || 1))}%;background:var(--vert);border-radius:4px"></div></div>
     <div class="gris petit">Loyer visé ${eur(L.loyer_vise)} + ${eur(L.provision_charges ?? b.charges ?? 0)} de charges · fin des travaux prévue : ${L.fin_travaux_prevue ? dateFr(L.fin_travaux_prevue) : "à fixer"}</div>
     <div class="boutons" style="margin:8px 0"><button class="btn petit" data-a="annonceLocation" data-x="${b.id}">Annonce</button><button class="btn petit" data-a="photosLocation" data-x="${b.id}">Photos à prendre</button><button class="btn petit" data-a="ajouterCandidat" data-x="${b.id}">+ Candidat</button></div>
-    ${blocPlancher(b)}
     ${blocCandidats(b)}
-    ${groupes.map((g) => `<h4 style="margin:10px 0 4px">${h(g)}</h4>${et.map((e, j) => [e, j]).filter(([e]) => e.groupe === g).sort(([a], [c]) => (a.apres || []).length - (c.apres || []).length).map(([e, j]) => `<div class="etape"><input type="checkbox" id="et_${b.id}_${j}" data-a="etapeLocation" data-x="${b.id}:${j}"${e.fait ? " checked" : ""}><label for="et_${b.id}_${j}" style="margin:0;flex:1${e.fait ? ";text-decoration:line-through;color:#888" : ""}">${h(e.libelle)}${e.fait ? "" : infoEtape(e, et)}</label>${e.fait ? "" : `<button class="btn petit" data-a="dateEtapeLoc" data-x="${b.id}:${j}">${e.prevu ? "✎" : "Date"}</button>`}</div>`).join("")}`).join("")}
+    ${blocPlancher(b)}
+    ${groupes.map((g) => { const L1 = et.filter((e) => e.groupe === g), nf = L1.filter((e) => e.fait).length; return bloc(`loc-${b.id}-${g}`, g, `<span class="${nf === L1.length ? "pos" : ""}">${nf} / ${L1.length}</span>`, et.map((e, j) => [e, j]).filter(([e]) => e.groupe === g).sort(([a], [c]) => (a.apres || []).length - (c.apres || []).length).map(([e, j]) => `<div class="etape"><input type="checkbox" id="et_${b.id}_${j}" data-a="etapeLocation" data-x="${b.id}:${j}"${e.fait ? " checked" : ""}><label for="et_${b.id}_${j}" style="margin:0;flex:1${e.fait ? ";text-decoration:line-through;color:#888" : ""}">${h(e.libelle)}${e.fait ? "" : infoEtape(e, et)}</label>${e.fait ? "" : `<button class="btn petit" data-a="dateEtapeLoc" data-x="${b.id}:${j}">${e.prevu ? "✎" : "Date"}</button>`}</div>`).join("")); }).join("")}
   </div>`;
 }
 function blocJournal(S) {
   const jours = (S.base.journal || []).slice().reverse();
-  if (!jours.length) return `<h2>Journal de la société</h2><p class="gris petit">Le journal commence demain matin : chaque jour, la note du directeur et les échanges y sont gardés.</p>`;
+  if (!jours.length) return `<p class="gris petit">Le journal commence demain matin : chaque jour, la note du directeur et les échanges y sont gardés.</p>`;
   const msgsDuJour = (d) => (S.cfg.messages_directeur || []).filter((m) => (m.date || "").startsWith(d) || (m.reponse_date || "").startsWith(d));
-  return `<h2>Journal de la société</h2>${jours.map((j) => `<details class="carte" style="margin:0 0 8px;padding:9px 12px"><summary><b>${dateFr(j.date)}</b> · capacité ${j.capacite?.feu === "vert" ? "feu vert" : "en pause"} · ${pl(j.msgs.length, "échange")}</summary>
+  return `${jours.map((j) => `<details class="carte" style="margin:0 0 8px;padding:9px 12px"><summary><b>${dateFr(j.date)}</b> · capacité ${j.capacite?.feu === "vert" ? "feu vert" : "en pause"} · ${pl(j.msgs.length, "échange")}</summary>
     ${j.note?.length ? `<p class="petit" style="margin:8px 0 4px"><b>Note</b></p><ol class="petit" style="margin:0;padding-left:18px">${j.note.map((t) => `<li>${h(t)}</li>`).join("")}</ol>` : ""}
     ${msgsDuJour(j.date).map((m) => `<p class="petit" style="margin:6px 0"><b>Toi</b> : ${h(m.texte)}${m.reponse ? `<br><b>Directeur</b> : ${h(m.reponse)}` : ""}</p>`).join("")}
     <p class="petit" style="margin:8px 0 4px"><b>Échanges</b></p>${j.msgs.map((m) => `<div class="petit" style="margin:3px 0">${NOMS[m.de] || m.de} → ${NOMS[m.a] || m.a} : ${h(m.texte)}</div>`).join("")}
@@ -488,8 +489,8 @@ function blocPlancher(b) {
   const p = plancher(b), L = b.location, cout = b.coutTotal;
   const ligne = (r) => `<tr><td>${eur(r)}</td><td class="n">${cout ? ((r * 12 / cout) * 100).toFixed(1).replace(".", ",") + " %" : "–"}</td><td class="n ${r - p.mens >= 0 ? "pos" : "neg"}">${eur(r - p.mens)}</td><td class="n ${r * 0.75 - p.mens >= 0 ? "pos" : "neg"}">${eur(Math.round(r * 0.75 - p.mens))}</td></tr>`;
   const loyers = [...new Set([L.loyer_vise + 100, L.loyer_vise, L.loyer_vise - 50, L.loyer_vise - 100, p.regle25].map((x) => Math.round(x / 10) * 10))].sort((a, b2) => b2 - a);
-  return `<h4 style="margin:10px 0 4px">Quel loyer reste rentable ?</h4><div class="tableau"><table><tr><th>Loyer</th><th class="n">Rendement sur le coût</th><th class="n">Après crédits</th><th class="n">Après crédits et 25 % de frais</th></tr>${loyers.map(ligne).join("")}</table></div>
-  <p class="gris petit">Crédits du bien : ${eur(p.mens)}/mois (mensualités pleines après le différé). Les « 25 % de frais » couvrent précompte, entretien, assurance et vide locatif. En dessous de ${eur(p.regle25)}, le bien ne se paie plus entièrement tout seul.</p>`;
+  return bloc("plancher-" + b.id, "Quel loyer reste rentable ?", `à partir de ${eur(p.regle25)}`, `<div class="tableau"><table><tr><th>Loyer</th><th class="n">Rendement sur le coût</th><th class="n">Après crédits</th><th class="n">Après crédits et 25 % de frais</th></tr>${loyers.map(ligne).join("")}</table></div>
+  <p class="gris petit">Crédits du bien : ${eur(p.mens)}/mois (mensualités pleines après le différé). Les « 25 % de frais » couvrent précompte, entretien, assurance et vide locatif. En dessous de ${eur(p.regle25)}, le bien ne se paie plus entièrement tout seul.</p>`);
 }
 
 // ---------- Agent de location : chambres de colocation à relouer ----------
@@ -551,8 +552,10 @@ function blocProcedures(S) {
   return `<h2>Procédures en cours</h2>${P.map((p) => { const et = p.etapes || [], faits = et.filter((e) => e.fait).length, b = S.res.baux.find((x) => x.nom === p.locataire);
     return `<div class="carte"><div class="ligne"><h4 style="margin:0">${h(p.type)} – ${h(p.locataire)}</h4><span class="badge ${p.statut === "en attente" ? "gris" : "orange"}">${h(p.statut)}</span></div>
     <div class="gris petit">${faits} / ${et.length} étapes${p.audience ? " · audience le " + dateFr(p.audience) : ""}${b ? " · dû aujourd'hui " + eur(b.arriere + (b.dettesDues || 0)) : ""}</div>
-    ${p.note ? `<p class="gris petit">${h(p.note)}</p>` : ""}
-    ${et.map((e, j) => `<label style="display:flex;gap:8px;align-items:flex-start;padding:3px 0"><input type="checkbox" data-a="etapeProcedure" data-x="${p.i}:${j}" ${e.fait ? "checked" : ""}><span>${h(e.libelle)}${e.quand ? ` <span class="gris petit">(${h(e.quand)})</span>` : ""}${e.fait && e.date ? ` <span class="gris petit">– fait le ${dateFr(e.date)}</span>` : ""}</span></label>`).join("")}
+    ${(() => { const li = ([e, j]) => `<label style="display:flex;gap:8px;align-items:flex-start;padding:5px 0"><input type="checkbox" data-a="etapeProcedure" data-x="${p.i}:${j}" ${e.fait ? "checked" : ""}><span>${h(e.libelle)}${e.quand ? ` <span class="gris petit">(${h(e.quand)})</span>` : ""}${e.fait && e.date ? ` <span class="gris petit">– fait le ${dateFr(e.date)}</span>` : ""}</span></label>`, T = et.map((e, j) => [e, j]);
+      const reste = T.filter(([e]) => !e.fait);
+      return reste.slice(0, 5).map(li).join("") + (reste.length > 5 ? bloc("proc-suite-" + p.i, "Ensuite", pl(reste.length - 5, "étape"), reste.slice(5).map(li).join(""), { simple: true }) : "") + (faits ? bloc("proc-faits-" + p.i, "Déjà fait", String(faits), T.filter(([e]) => e.fait).map(li).join(""), { simple: true }) : ""); })()}
+    ${p.note ? bloc("proc-note-" + p.i, "Notes du dossier", "", `<p class="gris petit">${h(p.note)}</p>`, { simple: true }) : ""}
     <div class="boutons" style="margin-top:8px"><button class="btn petit" data-a="reglerProcedure" data-x="${p.i}">Régler</button><button class="btn petit" data-a="decompteAudience" data-x="${h(p.locataire)}">Décompte pour l'audience</button></div></div>`; }).join("")}`;
 }
 
@@ -647,7 +650,7 @@ function prioritesDuJour(note) {
 }
 function bureauVivant(S, msgs, etat, aujourdhuiTravaille) {
   const mj = momentJournee();
-  const ordre = ["comptable", "secretaire", "archiviste", "chasseur", "location"];
+  const ordre = ["directeur", "comptable", "secretaire", "archiviste", "chasseur", "location"];
   const tache = (a) => { const m = msgs.find((x) => x.de === a); return m ? m.texte : ACTIVITE[a]; };
   const poste = (a, grand) => {
     const actif = mj.ouvert && aujourdhuiTravaille(a), p = PERSOS[a];
@@ -659,14 +662,7 @@ function bureauVivant(S, msgs, etat, aujourdhuiTravaille) {
     </div>`;
   };
   return `<div class="open-space ${mj.cle}"><div class="horloge"><span class="lampe"></span>${mj.titre}<b>${new Date().toTimeString().slice(0, 5)}</b></div>
-    <div class="bureau-dir">${poste("directeur", true)}</div>
     <div class="postes">${ordre.map((a) => poste(a)).join("")}</div>
   </div>`;
 }
-function filActivite(S, msgs) {
-  const L = msgs.slice(0, 8);
-  if (!L.length) return "";
-  return `<h2>En direct</h2><div class="fil">${L.map((m, i) => { const p = PERSOS[m.de]; return `<div class="evt" style="animation-delay:${i * 120}ms">
-    <span class="pastille-av" style="background:${p ? p.habit : "#8b91a1"}">${p ? p.prenom[0] : "•"}</span>
-    <div><div class="petit gris">${p ? p.prenom : NOMS[m.de] || m.de} → ${PERSOS[m.a]?.prenom || NOMS[m.a] || m.a}</div><div>${h(m.texte)}</div></div></div>`; }).join("")}</div>`;
-}
+
