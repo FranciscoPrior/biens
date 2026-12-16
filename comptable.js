@@ -134,7 +134,7 @@ export function depensesAVenir(cfg, AUJ, jours = 183) {
   for (const e of cfg.evenements || []) {
     if (e.fait || !e.rappel || e.rappel < AUJ || e.rappel > fin || !/payer|appel de fonds/i.test(e.texte || "")) continue;
     const m = String(e.texte).match(/(\d{1,3}(?:[ .\u202f\u00a0]\d{3})*(?:,\d{2})?)\s*€/); if (!m) continue;
-    const montant = +m[1].replace(/[ .\u202f\u00a0]/g, "").replace(",", "."); if (montant < 1000) continue;
+    const montant = +m[1].replace(/[ .\u202f\u00a0]/g, "").replace(",", "."); if (montant < 500) continue;
     const dt = String(e.texte).match(/payer (?:le |avant le )?(\d{2})\/(\d{2})\/(\d{4})/) || [], quand = dt[3] ? `${dt[3]}-${dt[2]}-${dt[1]}` : e.rappel;
     const af = String(e.texte).match(/appel de fonds(?: [a-zà-ü]+)?/i), nb = (cfg.biens.find((b) => b.id === e.bien) || {}).nom;
     const quoi = (af ? af[0].trim() : String(e.texte).split(/ : |\(/)[0].trim()) + (nb ? ", " + nb.split(" – ")[0] : "");
@@ -177,7 +177,7 @@ export function progression(res) {
   }
   if (t.arriere > 0) leviers.push({ gainAn: t.arriere, texte: `Récupérer les arriérés de loyer : ${eur(Math.round(t.arriere))}${(res.cfg.procedures || []).some((p) => p.statut !== "terminée") ? " (procédure en cours)" : ""}.` });
   for (const c of bilanCharges(res)) {
-    const nb = Math.max(1, (c.bien.chambres || []).length), prov = c.provisions / 12 / nb, conseil = Math.ceil(c.reel / 12 / nb / 5) * 5;
+    const nb = Math.max(1, (c.bien.chambres || []).length), prov = c.provisions / 12 / nb, conseil = c.conseil;
     if (c.ecart < -50) leviers.push({ gainAn: -c.ecart, texte: `Réclamer le solde des charges au décompte de ${court(c.bien.nom)} : environ ${eur(Math.round(-c.ecart))} (les provisions couvrent ${c.couverture} % des frais).` });
     if (conseil > prov + 2) for (const x of res.baux.filter((x) => !x.termine && x.bail.fin && x.bail.fin >= AUJ && (x.bail.renouveler === false || x.bail.conge_envoye || x.bail.conge_locataire) && (c.bien.chambres || []).some((ch) => ch.cle === x.bail.chambre))) {
       const g = (x.relocation?.gain > 0 ? x.relocation.gain : 0) + (conseil - prov);
