@@ -102,5 +102,5 @@ export function prochainAchat(R, soldes, cap, { effort = 200 } = {}) {
   const avec = fin(refaite(E, -T.impot)), sans = fin(refaite(X, -T.impot)), mieux = refaite(X, effort - T.impot);
   // Ce que les travaux encore sans prix peuvent coûter sans repousser la date
   const marge = avec ? Math.min(...E.lignes.map((l, i) => (l.mois >= avec.reserve ? l.solde - T.impot * (i + 1) - cap.reserve : Infinity))) : 0, credit = r2(E.credit.reduce((t, x) => t + x.montant, 0)), interets = r2(E.credit.reduce((t, x) => t + x.interets, 0));
-  return { loue, biens: T.futurs.map((x) => x.nom), cash: T.avantImpot, cashApres: r2(T.avantImpot + T.futurs.reduce((t, x) => t + x.loyer, 0) - interets), retard, bas: E.bas, avec, sans, marge: r2(marge), credit, quandCredit: E.credit[0]?.mois || null, interets, effort, gagne: sans && mieux ? sans.n - mieux.n : 0, sansPrix: E.sansPrix.map((x) => x.nom) };
+  return { loue, biens: T.futurs.map((x) => x.nom), cash: T.avantImpot, cashApres: r2(T.avantImpot + T.futurs.reduce((t, x) => t + x.loyer, 0) - interets), retard, bas: E.bas, basSans: X.bas, avec, sans, marge: r2(marge), credit, quandCredit: E.credit[0]?.mois || null, interets, effort, gagne: sans && mieux ? sans.n - mieux.n : 0, sansPrix: E.sansPrix.map((x) => x.nom) };
 }
