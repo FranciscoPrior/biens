@@ -16,10 +16,14 @@ export function brancherVisuels(racine) {
     c.querySelectorAll(".col").forEach((x) => x.classList.toggle("ici", x === b)); c.querySelector(".cols-v").textContent = b.dataset.col;
   }));
 }
-// Barres horizontales : [{ nom, v, texte }], de la plus grande à la plus petite
-export function barres(L) {
-  const max = Math.max(...L.map((x) => Math.abs(x.v)), 1);
-  return `<div class="hb">${L.map((x) => `<div class="hb-l"><div class="ligne"><span>${h(x.nom)}</span><b>${h(x.texte)}</b></div><div class="hb-p"><i style="width:${Math.max(1, 100 * Math.abs(x.v) / max).toFixed(1)}%"></i></div></div>`).join("")}</div>`;
+// Jauge avec sa limite : le trait vertical montre le maximum conseillé (v et limite de 0 à 1)
+export function jauge(nom, v, limite, texte) {
+  const ton = v > limite ? "rouge" : v > limite * .9 ? "orange" : "vert";
+  return `<div class="hb-l"><div class="ligne"><span>${h(nom)}</span><b>${h(texte)}</b></div><div class="hb-p"><i class="${ton}" style="width:${Math.max(1, Math.min(100, 100 * v)).toFixed(1)}%"></i><u style="left:${(100 * limite).toFixed(1)}%"></u></div><small class="gris">limite ${Math.round(100 * limite)} % · ${v > limite ? "dépassée" : "respectée"}</small></div>`;
+}
+// Barres horizontales : [{ nom, v, texte, sous, droite }], de la plus grande à la plus petite
+export function barres(L, max = Math.max(...L.map((x) => Math.abs(x.v)), 1)) {
+  return `<div class="hb">${L.map((x) => `<div class="hb-l"><div class="ligne"><span>${h(x.nom)}</span><b>${h(x.texte)}</b></div><div class="hb-p"><i class="${x.ton || ""}" style="width:${Math.max(1, 100 * Math.abs(x.v) / max).toFixed(1)}%"></i></div>${x.sous || x.droite ? `<div class="ligne sous"><small class="gris">${h(x.sous || "")}</small><small class="${x.alerte ? "neg" : "gris"}">${h(x.droite || "")}</small></div>` : ""}</div>`).join("")}</div>`;
 }
 // Résultats positifs et négatifs autour d'un zéro commun : [{ nom, v, texte, neutre }]
 export function bascule(L) {
