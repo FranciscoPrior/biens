@@ -1,8 +1,10 @@
 // Les 30 prochains jours de chaque compte qui paie un crédit ou reçoit un loyer.
 // On ne compte que ce qui revient tous les mois : crédits, loyers, domiciliations, ordres permanents.
-// Les salaires, les virements faits à la main entre comptes et les achats par carte n'y sont pas : le manque annoncé est donc « ce qui manquera si rien d'autre n'arrive ».
+// Les versements du ménage (cfg.versements_mensuels) sont comptés au montant et au jour indiqués dans l'appli.
+// Les autres virements faits à la main et les achats par carte n'y sont pas ; la dépense habituelle par carte est donnée à part.
 import { sansAccent, r2, ajoutJours, joursEntre } from "./calcul.js";
 
+const CARTE = /bancontact|mastercard|\bvisa\b|retrait|carburant/;
 // Même jour le mois suivant (31 janvier -> 28 février)
 export function moisSuivant(d) {
   const a = +d.slice(0, 4), m = +d.slice(5, 7), j = +d.slice(8), fin = new Date(Date.UTC(a, m + 1, 0)).getUTCDate();
@@ -32,13 +34,23 @@ export function prevision(R, soldes, jours = 30) {
     if (incertain) { if (d <= fin) items.push({ compte: o.compte, nom: b.nom, detail: "loyer incertain, pas compté", montant: 0, espere: b.loyerActuel, date: d, genre: "loyer", incertain }); }
     else if (b.avance < b.loyerActuel * .9) ajoute({ compte: o.compte, nom: b.nom, detail: "loyer", montant: b.loyerActuel, derniere: o.date, genre: "loyer" });
   }
+  for (const x of R.cfg.versements_mensuels || []) {
+    if (!(x.montant > 0)) continue;
+    const jourDe = (m) => { const f = new Date(Date.UTC(+m.slice(0, 4), +m.slice(5, 7), 0)).getUTCDate(); return m + "-" + String(Math.min(x.jour || 1, f)).padStart(2, "0"); };
+    // déjà arrivé : un virement de cette personne, d'au moins 60 % du montant, autour de la date prévue
+    const recu = (d) => R.operations.some((o) => o.compte === x.compte && o.montant >= x.montant * .6 && o.texte.includes(sansAccent(x.cherche)) && joursEntre(d, o.date) >= -10 && joursEntre(d, o.date) <= 8);
+    for (let d = jourDe(ajoutJours(AUJ, -31).slice(0, 7)); d <= fin; d = jourDe(moisSuivant(d.slice(0, 7) + "-01").slice(0, 7))) {
+      const quand = d > AUJ ? d : joursEntre(d, AUJ) <= 7 ? ajoutJours(AUJ, 1) : null;
+      if (quand && !recu(d)) items.push({ compte: x.compte, nom: x.nom, detail: "versement du mois", montant: +x.montant, date: quand, genre: "versement" });
+    }
+  }
   const miens = new Set(R.operations.map((o) => o.compte).concat(R.cfg.comptes_internes || []).map((c) => String(c).slice(-4)));
   const noms = [].concat(R.cfg.bailleur?.noms || []).flatMap((n) => sansAccent(n).split(/\s+/)).filter((x) => x.length > 4);
   const interne = (o) => miens.has(o.cpte) || noms.some((n) => sansAccent(o.contrepartie).includes(n));
   // Entre comptes du ménage : seulement les ordres permanents (un virement fait à la main n'est jamais sûr)
   const permanents = ops.filter((o) => o.montant < 0 && /ordre permanent/.test(o.texte)), auto = (o) => (o.montant < 0 ? /ordre permanent/.test(o.texte) : permanents.some((x) => x.compte !== o.compte && Math.abs(x.montant + o.montant) < .01));
   const G = {};
-  for (const o of ops) if (!prises.has(o.id) && Math.abs(o.montant) >= 1 && (!interne(o) || auto(o)) && !/bancontact|mastercard|\bvisa\b|retrait|carburant/.test(o.texte)) (G[o.compte + (o.montant > 0 ? "+" : "-") + cleNom(o)] ||= []).push(o);
+  for (const o of ops) if (!prises.has(o.id) && !(o.montant > 0 && (R.cfg.versements_mensuels || []).some((x) => x.compte === o.compte && o.montant >= x.montant * .6 && o.texte.includes(sansAccent(x.cherche)))) && Math.abs(o.montant) >= 1 && (!interne(o) || auto(o)) && !CARTE.test(o.texte)) (G[o.compte + (o.montant > 0 ? "+" : "-") + cleNom(o)] ||= []).push(o);
   for (const L of Object.values(G)) {
     const paquets = [];
     for (const o of L.sort((a, b) => b.date.localeCompare(a.date))) {
@@ -57,7 +69,8 @@ export function prevision(R, soldes, jours = 30) {
     const L = items.filter((x) => x.compte === s.compte).sort((a, b) => a.date.localeCompare(b.date) || a.montant - b.montant);
     let v = s.solde, min = v, minDate = AUJ, manque = v < 0 ? AUJ : null; const courbe = [{ date: AUJ, v }];
     for (const x of L) { v = r2(v + x.montant); x.apres = v; courbe.push({ date: x.date, v }); if (v < min) { min = v; minDate = x.date; } if (v < 0 && !manque) manque = x.date; }
-    return { compte: s.compte, banque: s.banque, solde: s.solde, date: s.date, lignes: L, courbe, fin, min, minDate, manque, besoin: min < 0 ? Math.ceil(-min / 10) * 10 : 0,
+    const d90 = ajoutJours(AUJ, -90), carte = Math.round(R.operations.reduce((t, o) => t + (o.compte === s.compte && o.date > d90 && o.date <= AUJ && o.montant < 0 && CARTE.test(o.texte) ? -o.montant : 0), 0) / 30) * 10;
+    return { carte, compte: s.compte, banque: s.banque, solde: s.solde, date: s.date, lignes: L, courbe, fin, min, minDate, manque, besoin: min < 0 ? Math.ceil(-min / 10) * 10 : 0,
       entrees: r2(L.reduce((t, x) => t + Math.max(0, x.montant), 0)), sorties: r2(L.reduce((t, x) => t + Math.min(0, x.montant), 0)) };
   });
 }
