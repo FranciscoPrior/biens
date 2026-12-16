@@ -49,7 +49,7 @@ export function rapportBilan(B, bailleur) {
     ${T.travaux ? `<li>Travaux payés ce mois : ${eur(T.travaux)}.</li>` : ""}
     <li>Patrimoine : valeur ${eur(B.patrimoine.valeur)}, dettes ${eur(B.patrimoine.dettes)}, net <b>${eur(B.patrimoine.net)}</b>.</li>
     <li>Capacité d'achat : ${B.capacite.feu === "vert" ? `<b>feu vert</b>, jusqu'à ${eur(B.capacite.budget)}` : `en pause (${eur(B.capacite.budget)} aujourd'hui, ~${eur(B.capacite.apres)} quand les loyers prévus arrivent)`} · endettement ${pct(B.capacite.endettement)}.</li>
-    ${B.chantier ? `<li>Chantier ${h(B.chantier.nom)} : ${eur(B.chantier.paye)} payés sur ${eur(B.chantier.budget)} (reste ${eur(B.chantier.reste)}).</li>` : ""}
+    ${B.chantier ? `<li>Chantier ${h(B.chantier.nom)} : ${eur(B.chantier.paye)} payés sur ${eur(B.chantier.budget)} (${B.chantier.reste >= 0 ? `reste ${eur(B.chantier.reste)}` : `dépassé de ${eur(-B.chantier.reste)} avec ce qui est commandé`}).</li>` : ""}
     ${B.location ? `<li>Mise en location ${h(B.location.nom)} : ${B.location.faites}/${B.location.etapes} étapes${B.location.fin ? `, fin des travaux prévue le ${dateFr(B.location.fin)}` : ""}, ${B.location.candidats} ${B.location.candidats > 1 ? "candidats" : "candidat"}.</li>` : ""}
     ${B.chasseur ? `<li>Chasseur : ${B.chasseur.go} ${B.chasseur.go > 1 ? "biens" : "bien"} à 10 % ou plus, ${B.chasseur.surveiller} à surveiller${B.chasseur.meilleur ? ` (meilleur : ${h(B.chasseur.meilleur.ville)}, ${eur(B.chasseur.meilleur.prix)}, ${String(B.chasseur.meilleur.rendement).replace(".", ",")} %)` : ""}.</li>` : ""}
     <li>Réponses attendues : ${B.suivis}.</li>
