@@ -349,8 +349,9 @@ export function calculer(entrees, auj) {
     }
     for (const e of b.bail.echeances || []) {
       const j = joursEntre(AUJ, e.date);
-      if (j >= -2 && j <= A.jours_avant_echeance)
-        ajoute(`ech:${b.nom}:${e.date}:${e.libelle}`, j <= 1 ? "rouge" : "orange", `${b.nom} – ${dateFr(e.date)} : ${e.libelle}.`, e.date, b.nom);
+      // reste affichée (60 jours au plus) tant qu'elle n'est pas marquée faite
+      if (!e.fait && j >= -60 && j <= A.jours_avant_echeance)
+        ajoute(`ech:${b.nom}:${e.date}:${e.libelle}`, j <= 1 ? "rouge" : "orange", `${b.nom} – ${dateFr(e.date)}${j < 0 ? ` (en retard de ${-j} jour${j < -1 ? "s" : ""})` : ""} : ${e.libelle.replace(/\.$/, "")}.`, e.date, b.nom);
     }
     if (!b.bail.caution || !b.cautionVersee) {
       if (b.bail.caution && !b.cautionVersee) ajoute(`caution:${b.nom}`, "bleu", `${b.nom} : caution de ${eur(b.bail.caution)} pas retrouvée dans les comptes (versée ailleurs ?).`, null, b.nom);
@@ -387,10 +388,10 @@ export function calculer(entrees, auj) {
   for (const b of biens) if (b.ageExpertise > 3 * 365) ajoute(`expertise:${b.id}:${b.expertise.date}`, "bleu", `${b.nom} : la dernière expertise date de plus de 3 ans (${b.expertise.date}). La valeur retenue n'est peut-être plus juste.`);
   for (const s of cfg.suivis || []) if (s.statut === "attente" && s.relance && s.relance <= AUJ) ajoute(`suivi:${s.id}:${s.relance}`, "orange", `Pas encore de réponse de ${s.a} (${s.objet}) : relancer ou clôturer dans Société → Réponses attendues.`, s.relance);
   // Procédure en cours : une seule ligne avec les étapes à faire, qui reste tant qu'elles ne sont pas cochées, au lieu de plusieurs rappels sur la même chose
-  for (const p of (cfg.procedures || []).filter((x) => x.statut !== "terminée")) {
+  for (const p of cfg.procedures || []) {
     const b = baux.find((x) => x.nom === p.locataire && !x.termine); if (!b) continue;
     const et = p.etapes || [], fait = (id) => et.some((e) => e.id === id && e.fait);
-    const dues = et.filter((e) => !e.fait && !(e.id === "conge" && b.bail.conge_envoye)).map((e) => ({ ...e, d: dateEtape(e.quand, AUJ) })).filter((e) => e.d && joursEntre(AUJ, e.d) <= 1);
+    const dues = p.statut === "terminée" ? [] : et.filter((e) => !e.fait && !(e.id === "conge" && b.bail.conge_envoye)).map((e) => ({ ...e, d: dateEtape(e.quand, AUJ) })).filter((e) => e.d && joursEntre(AUJ, e.d) <= 1);
     const congeOk = !!b.bail.conge_envoye || fait("conge"), depotOk = fait("depot"), congeDu = dues.some((e) => e.id === "conge");
     const garder = (a) => {
       if (a.locataire !== p.locataire) return true;
