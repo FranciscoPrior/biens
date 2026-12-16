@@ -189,7 +189,7 @@ const zoneFichiers = (c) => `<input id="f_${c.id}" type="file" multiple accept="
 function brancherFichiers(id) {
   const champ = $("#f_" + id), vue = $("#v_" + id), titre = champ.parentElement.querySelector(".zone b"); let L = [];
   const montrer = () => {
-    const dt = new DataTransfer(); L.forEach((x) => dt.items.add(x.f)); champ.files = dt.files;
+    try { const dt = new DataTransfer(); L.forEach((x) => dt.items.add(x.f)); champ.files = dt.files; } catch { L = [...champ.files].map((f) => L.find((x) => x.f === f) || { f, url: "" }); } // vieux téléphone : seulement le dernier choix
     vue.innerHTML = L.map((x, i) => `<div>${x.url ? `<img src="${x.url}" alt="Page ${i + 1}">` : `<span><b>PDF</b>${h(x.f.name.slice(0, 22))}</span>`}<button type="button" aria-label="Retirer la page ${i + 1}" data-i="${i}">×</button></div>`).join("");
     vue.querySelectorAll("img").forEach((im) => (im.onerror = () => { const s = document.createElement("span"); s.textContent = "Aperçu impossible"; im.replaceWith(s); }));
     vue.querySelectorAll("button").forEach((b) => (b.onclick = () => { const [x] = L.splice(+b.dataset.i, 1); if (x.url) URL.revokeObjectURL(x.url); montrer(); }));
