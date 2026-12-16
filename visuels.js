@@ -30,6 +30,15 @@ export function bascule(L) {
   const neg = Math.max(0, ...L.map((x) => -x.v)), pos = Math.max(0, ...L.map((x) => x.v)), tot = neg + pos || 1, zero = 100 * neg / tot;
   return `<div class="hb">${L.map((x) => { const w = 100 * Math.abs(x.v) / tot; return `<div class="hb-l"><div class="ligne"><span>${h(x.nom)}</span><b>${h(x.texte)}</b></div><div class="hb-p nu"><i class="${x.neutre ? "neutre" : x.v >= 0 ? "vert" : "rouge"}" style="width:${Math.max(0.8, w).toFixed(1)}%;margin-left:${(x.v >= 0 ? zero : zero - w).toFixed(1)}%"></i><u style="left:${zero.toFixed(1)}%"></u></div></div>`; }).join("")}</div>`;
 }
+// Solde jour par jour, en escalier : bleu au-dessus de zéro, rouge en dessous. P : [{ x (0 à 1), v }]
+let nEsc = 0;
+export function escalier(P) {
+  const W = 300, H = 92, hi = Math.max(0, ...P.map((p) => p.v)), lo = Math.min(0, ...P.map((p) => p.v)), e = (hi - lo) || 1, y = (v) => 4 + (H - 8) * (hi - v) / e, z = y(0).toFixed(1), id = "esc" + ++nEsc;
+  let d = `M0 ${y(P[0].v).toFixed(1)}`; for (const p of P.slice(1)) d += `H${(W * p.x).toFixed(1)}V${y(p.v).toFixed(1)}`; d += `H${W}`;
+  const trace = (c, o) => `<path d="${d}V${z}H0Z" fill="${c}" opacity="${o}"/><path d="${d}" fill="none" stroke="${c}" stroke-width="2" vector-effect="non-scaling-stroke"/>`;
+  return `<svg class="escalier" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true"><defs><clipPath id="${id}h"><rect x="0" y="0" width="${W}" height="${z}"/></clipPath><clipPath id="${id}b"><rect x="0" y="${z}" width="${W}" height="${H}"/></clipPath></defs>
+  <g clip-path="url(#${id}h)">${trace("var(--bleu)", .22)}</g><g clip-path="url(#${id}b)">${trace("var(--rouge)", .25)}</g><line x1="0" x2="${W}" y1="${z}" y2="${z}" stroke="#5a6178" stroke-width="1" stroke-dasharray="3 3" vector-effect="non-scaling-stroke"/></svg>`;
+}
 // Anneau de progression (p de 0 à 1)
 export function anneau(p, { taille = 58, ton = "", centre = "" } = {}) {
   const v = Math.max(0, Math.min(1, p || 0)), C = 2 * Math.PI * 15;
