@@ -7,9 +7,10 @@ import { DepotGitHub, DepotLocal } from "./stockage.js";
 import { vueBureau, actionsBureau } from "./bureau.js";
 import { progression, echeancierCredits } from "./comptable.js";
 import { bloc, retenirBlocs } from "./ui.js";
-import { colonnes, barres, anneau, escalier, brancherVisuels, COUL_BIENS } from "./visuels.js";
+import { bascule, colonnes, barres, anneau, escalier, brancherVisuels, COUL_BIENS } from "./visuels.js";
 import { prevision } from "./prevision.js";
 import { budgetComptes } from "./budget.js";
+import { tenueProjet } from "./tenue.js";
 import { indexRecherche, chercher } from "./recherche.js";
 import { TYPES_DOC, typeDoc, preparerFichier, TAILLE_MAX } from "./documents.js";
 import { alertesGroupees, vueSociete, annonceTexte, PHOTOS, chambresARelouer, annonceChambre } from "./societe.js";
@@ -684,6 +685,17 @@ function illuBien(b, i) {
     : `<path d="M16 38 45 14l29 24" fill="none" stroke="${c}" stroke-width="3" stroke-linejoin="round"/><rect x="22" y="36" width="46" height="34" rx="3" fill="#1b2030" stroke="${c}" stroke-opacity=".5"/>${fen(30, 44)}${fen(51, 44)}<rect x="40" y="56" width="10" height="14" rx="1.5" fill="${c}"/>`;
   return `<svg class="illu-bien" viewBox="0 0 90 76" aria-hidden="true"><ellipse cx="45" cy="71" rx="34" ry="3" fill="rgba(0,0,0,.35)"/>${corps}</svg>`;
 }
+// Ce que les biens à louer laissent chaque mois : aujourd'hui, tout loué, puis quand les crédits passent à plein
+const signe = (v) => (v > 0 ? "+" : "") + eur(Math.round(v));
+function carteTenue(T) {
+  const f = T.etapes.at(-1), quand = (d) => (d ? `${nomMois(d.slice(0, 7))}` : "");
+  const verdict = f.reste < 0 ? `Non : à partir de ${quand(f.quand)}, il manquera ${eur(Math.round(-f.reste))} par mois.` : f.reste < T.moyen / 2 ? `Oui, mais de justesse à partir de ${quand(f.quand)}.` : "Oui, avec de la marge.";
+  return `<p style="margin:4px 0 10px"><b>${verdict}</b></p>
+  ${bascule(T.etapes.map((e) => ({ nom: e.nom + (e.quand ? " · " + quand(e.quand) : ""), v: e.reste, texte: signe(e.reste) })))}
+  <h4 style="margin:14px 0 6px">Si un loyer manque${f.quand ? " après " + quand(f.quand) : ""}</h4>
+  ${bascule(T.chocs.map((c) => ({ nom: c.nom, v: c.v, texte: signe(c.v) })))}
+  ${bloc("tenue-calcul", "Comment c’est calculé", "", `<dl class="detail"><dt>Loyers et charges reçus</dt><dd>${eur(Math.round(f.loyers))}</dd><dt>Crédits</dt><dd>− ${eur(Math.round(f.credits))}</dd><dt>Frais et précompte</dt><dd>− ${eur(Math.round(f.frais))}</dd><dt>Impôt sur les biens loués</dt><dd>− ${eur(Math.round(f.impot))}</dd><dt><b>Reste par mois</b></dt><dd><b>${signe(f.reste)}</b></dd></dl><p class="gris petit">${T.etapes.length > 1 ? `Montants pour « ${h(f.nom)} ». ` : ""}Par prudence : loyers et frais d'aujourd'hui, sans hausse. Impôt estimé, hors taxe communale. Travaux, toiture et maison familiale non compris.${T.retard ? ` « Aujourd'hui » ne compte pas le loyer en retard (${eur(Math.round(T.retard))}).` : ""}</p>`, { simple: true })}`;
+}
 // Ce qu'il restera à rembourser, année par année, et les dates où les mensualités changent
 function avenirCredits() {
   const E = echeancierCredits(S.res), J = progression(S.res).jalons; if (E.length < 3) return "";
@@ -739,7 +751,7 @@ function vueBiens() {
       <div class="boutons"><button class="btn petit" data-a="ajouterCredit" data-x="${i}">+ Crédit</button></div>`)}
     ${b.chambres.length || b.type?.toLowerCase().includes("coloc") ? bloc("chambres-" + b.id, "Chambres", `${b.chambres.filter((x) => x.bail).length} / ${b.chambres.length} louées`, `${b.chambres.map((x) => `<div class="rang"><span>${h(x.nom)}</span>${x.bail ? `<a href="#" data-a="voirLoc" data-x="${h(x.bail.nom)}">${h(x.bail.nom)}</a>` : '<span class="badge orange">libre</span>'}</div>`).join("")}<div class="boutons"><button class="btn petit" data-a="ajouterChambre" data-x="${i}">+ Chambre</button></div>`) : ""}
     ${bloc("travaux-" + b.id, "Travaux", b.totalTravaux ? eur(Math.round(b.totalTravaux)) : "aucun", `${travauxBien(b.id)}<div class="boutons"><button class="btn petit" data-a="ajouterTravaux" data-x="${b.id}">+ Travaux</button></div>`)}
-  </div>`; }).join("") + `</div><div class="carte groupe">${P.principalMois || P.leviers.length ? bloc("progression", "Faire progresser le patrimoine", P.principalMois ? `<span class="pos">+${eur(Math.round(P.principalMois))} / mois</span>` : "", cartePatrimoine()) : ""}${bloc("tes-credits", "Tous tes crédits", "reste " + eur(Math.round(cap)), resumeCredits())}</div>
+  </div>`; }).join("") + `</div><div class="carte groupe">${P.principalMois || P.leviers.length ? bloc("progression", "Faire progresser le patrimoine", P.principalMois ? `<span class="pos">+${eur(Math.round(P.principalMois))} / mois</span>` : "", cartePatrimoine()) : ""}${(() => { const T = tenueProjet(S.res); if (!T || T.etapes.length < 2) return ""; const f = T.etapes.at(-1); return bloc("tenue", "Le projet tient-il ?", `<span class="${f.reste >= 0 ? "pos" : "neg"}">${signe(f.reste)}/mois${f.quand ? " en " + f.quand.slice(0, 4) : ""}</span>`, carteTenue(T)); })()}${bloc("tes-credits", "Tous tes crédits", "reste " + eur(Math.round(cap)), resumeCredits())}</div>
   <div class="boutons"><button class="btn" data-a="ajouterBien">+ Ajouter un bien</button></div>`;
 }
 function blocChantier(c) {
