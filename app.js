@@ -179,9 +179,16 @@ function toast(t, annuler) {
   if (annuler) { const b = document.createElement("button"); b.textContent = "Annuler"; b.onclick = () => { el.style.display = "none"; annuler(); }; el.append(b); }
   toast.t = setTimeout(() => (el.style.display = "none"), annuler ? 7000 : 2600);
 }
-function fenetre(html) { if ($("#fond").style.display !== "flex" && history.state?.vue) history.pushState(history.state, ""); $("#fenetre").innerHTML = html; $("#fond").style.display = "flex"; $("#fenetre").scrollTop = 0; }
-function fermer() { $("#fond").style.display = "none"; }
-$("#fond").addEventListener("click", (e) => { if (e.target.id === "fond") fermer(); });
+// Une saisie commencée n'est jamais perdue par un geste à côté ou le bouton retour
+let saisie = false;
+const abandonner = () => !saisie || confirm("Abandonner ce que tu as encodé ?");
+// Montant tapé à la main : « 12,50 », « 1 234,56 » ou « 1.234,56 € » ; NaN si illisible
+const nombre = (t) => { let s = String(t).replace(/[\s\u202f\u00a0€]/g, ""); if (s.includes(",")) s = s.replace(/\./g, "").replace(",", "."); return /^[-−]?(\d+\.?\d*|\.\d+)$/.test(s) ? +s.replace("−", "-") : NaN; };
+const enSaisie = (v) => (v === "" || v == null ? "" : String(v).replace(".", ","));
+function fenetre(html) { saisie = false; if ($("#fond").style.display !== "flex" && history.state?.vue) history.pushState(history.state, ""); $("#fenetre").innerHTML = html; $("#fond").style.display = "flex"; $("#fenetre").scrollTop = 0; }
+function fermer() { saisie = false; $("#fond").style.display = "none"; }
+$("#fond").addEventListener("click", (e) => { if (e.target.id === "fond" && abandonner()) fermer(); });
+$("#fond").addEventListener("input", (e) => { e.target.classList.remove("err"); if (e.target.closest("#fForm")) saisie = true; });
 window.fermer = fermer;
 
 // Photos et PDF : une grande zone à toucher, puis les pages en miniatures. Chaque nouvelle photo s'ajoute aux autres.
@@ -216,7 +223,7 @@ function formulaire(titre, champs, surValider, extra = {}) {
     else if (c.type === "textarea") input = `<textarea id="f_${c.id}" rows="3">${h(v)}</textarea>`;
     else if (c.type === "case") return `<div class="case"><input type="checkbox" id="f_${c.id}"${v ? " checked" : ""}><label for="f_${c.id}" style="margin:0">${h(c.label)}</label></div>`;
     else if (c.type === "fichiers") return zoneFichiers(c);
-    else input = `<input id="f_${c.id}" type="${c.type || "text"}" ${c.type === "number" ? 'step="0.01" inputmode="decimal"' : ""} value="${h(v)}">`;
+    else input = `<input id="f_${c.id}" ${c.type === "number" ? `type="text" inputmode="decimal" autocomplete="off" value="${h(enSaisie(v))}"` : `type="${c.type || "text"}" value="${h(v)}"`}>`;
     return `<label for="f_${c.id}">${h(c.label)}${c.requis ? " *" : ""}</label>${input}${c.aide ? `<div class="gris petit">${h(c.aide)}</div>` : ""}`;
   };
   fenetre(`<form class="formulaire" id="fForm"><h2>${h(titre)}</h2>${parPaires(champs, ch)}
@@ -228,8 +235,9 @@ function formulaire(titre, champs, surValider, extra = {}) {
     for (const c of champs) {
       if (!c.id) continue;
       const el = $("#f_" + c.id);
-      v[c.id] = c.type === "case" ? el.checked : c.type === "number" ? (el.value === "" ? null : parseFloat(el.value.replace(",", "."))) : el.value.trim();
-      if (c.requis && (v[c.id] === "" || v[c.id] == null)) { el.focus(); toast(`« ${c.label} » est obligatoire`); return; }
+      v[c.id] = c.type === "case" ? el.checked : c.type === "number" ? (el.value.trim() === "" ? null : nombre(el.value)) : el.value.trim();
+      if (c.requis && (v[c.id] === "" || v[c.id] == null)) { el.classList.add("err"); el.focus(); toast(`« ${c.label} » est obligatoire`); return; }
+      if (Number.isNaN(v[c.id])) { el.classList.add("err"); el.focus(); toast(`« ${c.label} » : écris un nombre, par exemple 12,50`); return; }
     }
     if (surValider(v) !== false) fermer();
   };
@@ -259,7 +267,7 @@ function retenirEcran() {
   if (!avant) history.replaceState(e, ""); else if (!enRetour) { hauteurs[avant] = window.scrollY; history.pushState(e, ""); }
 }
 window.addEventListener("popstate", (ev) => {
-  const ouverte = $("#fond").style.display === "flex"; if (ouverte) return fermer();
+  const ouverte = $("#fond").style.display === "flex"; if (ouverte) { if (abandonner()) fermer(); else history.pushState(history.state, ""); return; }
   const e = ev.state; if (!e?.vue || !S.res) return;
   if (cleEcran(e) === cleEcran(ecran())) return history.back(); // étape laissée par une fenêtre déjà fermée
   enRetour = true; Object.assign(S, e); rendre(); enRetour = false; window.scrollTo(0, hauteurs[cleEcran(e)] || 0);
@@ -621,11 +629,11 @@ function vueDecompte() {
     ${postes.length ? barres(postes.sort((x, y) => y[1] - x[1]).map(([p, m]) => ({ nom: p, v: m, texte: eur(m) }))) + `<div class="ligne" style="margin-top:12px"><b>Total</b><b>${eur(r.totalFactures)}</b></div>` : `<p class="neg">Aucune facture récupérable sur cette période. Ajoute les factures (onglet Charges) ou une règle de reconnaissance.</p>`}
     <h3>Par locataire</h3>
     ${r.occupants.map((o, i) => `<div class="dec"><div class="ligne"><b>${h(o.nom)}</b><span id="dSolde${i}"></span></div><div class="gris petit">${dateFr(o.debut)} → ${dateFr(o.fin)} · ${o.jours} jours</div>
-      <dl class="detail"><dt>Sa part des charges</dt><dd>${eur(o.charges)}</dd><dt><label for="dProv${i}" style="margin:0">Provisions payées</label></dt><dd><input type="number" step="0.01" inputmode="decimal" class="montant" id="dProv${i}" value="${(d.provisions?.[o.nom] ?? o.provisions).toFixed(2)}"></dd></dl>
+      <dl class="detail"><dt>Sa part des charges</dt><dd>${eur(o.charges)}</dd><dt><label for="dProv${i}" style="margin:0">Provisions payées</label></dt><dd><input type="text" inputmode="decimal" autocomplete="off" class="montant" id="dProv${i}" value="${enSaisie((d.provisions?.[o.nom] ?? o.provisions).toFixed(2))}"></dd></dl>
       <div class="boutons"><button class="btn petit" data-d="lettre" data-i="${i}">Courrier</button><button class="btn petit" data-d="dette" data-i="${i}">Ajouter à ses sommes dues</button></div></div>`).join("")}
     <p class="gris petit">À ta charge (chambres vides) : ${eur(r.chargeProprietaire)}. Les provisions sont calculées depuis les baux (110 €/mois au prorata) : corrige-les si besoin avant le courrier.</p>
     <div class="actions"><button class="btn" onclick="fermer()">Fermer</button></div>`);
-  const majSoldes = () => r.occupants.forEach((o, i) => { const p = parseFloat($("#dProv" + i).value) || 0; const s = r2(o.charges - p); $("#dSolde" + i).innerHTML = `<span class="badge ${oublis.length ? "gris" : s > 0 ? "rouge" : "vert"}">${oublis.length ? "provisoire · " : ""}${s > 0 ? `doit ${eur(s)}` : s < 0 ? `à rembourser ${eur(-s)}` : "en ordre"}</span>`; (d.provisions = d.provisions || {})[o.nom] = p; });
+  const majSoldes = () => r.occupants.forEach((o, i) => { const p = nombre($("#dProv" + i).value) || 0; const s = r2(o.charges - p); $("#dSolde" + i).innerHTML = `<span class="badge ${oublis.length ? "gris" : s > 0 ? "rouge" : "vert"}">${oublis.length ? "provisoire · " : ""}${s > 0 ? `doit ${eur(s)}` : s < 0 ? `à rembourser ${eur(-s)}` : "en ordre"}</span>`; (d.provisions = d.provisions || {})[o.nom] = p; });
   majSoldes();
   r.occupants.forEach((o, i) => ($("#dProv" + i).oninput = majSoldes));
   const relancer = () => { S.decompte = { ...d, dd: $("#dDd").value, df: $("#dDf").value, mode: $("#dMode").value }; vueDecompte(); };
