@@ -1,4 +1,5 @@
 import { rapportBilan } from "./bilan.js";
+import { bloc } from "./ui.js";
 // Onglet « Bureau » : rapports à imprimer ou enregistrer en PDF, courriers, export pour le comptable,
 // et les blocs du chasseur et de l’archiviste (affichés dans leur fiche, onglet Société). Aucune donnée dans ce fichier : tout vient des données déchiffrées.
 import { impotsBiens } from "./comptable.js";
@@ -149,7 +150,7 @@ export function vueBureau(S) {
       <button class="btn" data-a="rapport" data-x="impots">Dossier impôts ${S.anBureau}</button>
       <button class="btn" data-a="exportCsv">Export Excel ${S.anBureau}</button>
     </div>
-    <p class="gris petit">Chaque rapport s'ouvre dans une nouvelle page : relis, corrige si besoin, puis « Imprimer / Enregistrer en PDF ». La situation du patrimoine est faite pour la banque ou le courtier ; l'export Excel pour le comptable ou la déclaration d'impôts.</p>
+    ${bloc("aide-rapports", "À quoi sert chaque rapport", "", `<p class="gris petit">Chaque rapport s'ouvre dans une nouvelle page : relis, corrige si besoin, puis « Imprimer / Enregistrer en PDF ». La situation du patrimoine est faite pour la banque ou le courtier ; l'export Excel pour le comptable ou la déclaration d'impôts.</p>`, { simple: true })}
   </div>
   <h2>Courriers</h2>
   <div class="carte">
@@ -211,20 +212,19 @@ const COULEUR = { GO: "vert", "À SURVEILLER": "orange", "À ESTIMER": "gris" };
 const TYPES = { APARTMENT: "Appartement", HOUSE: "Maison", APARTMENT_BLOCK: "Immeuble de rapport", MIXED_USE_BUILDING: "Immeuble mixte", FLAT_STUDIO: "Studio", DUPLEX: "Duplex", TRIPLEX: "Triplex", PENTHOUSE: "Penthouse", GROUND_FLOOR: "Rez-de-chaussée", TOWN_HOUSE: "Maison de ville", VILLA: "Villa", FARMHOUSE: "Ferme", MANSION: "Maison de maître", BUILDING: "Immeuble" };
 const pctB = (n) => (n == null ? "?" : String(n).replace(".", ",") + " %");
 function carteBien(b) {
-  return `<div class="carte"><div class="ligne"><h4>${h(commune(b.ville))} · ${h(TYPES[b.soustype] || TYPES[b.type] || b.soustype || "")}</h4><span class="badge ${COULEUR[b.verdict] || "gris"}">${h(b.verdict)} ${b.rendement != null ? pctB(b.rendement) : ""}</span></div>
+  return `<div class="carte"><div class="ligne"><h4>${h(commune(b.ville))} · ${h(TYPES[b.soustype] || TYPES[b.type] || b.soustype || "")}</h4><span class="badge ${COULEUR[b.verdict] || "gris"}">${h(b.verdict)} ${b.rendement != null ? (b.a_creer ? `${pctB(b.a_creer.rendement).replace(" %", "")} à ` : "") + pctB(b.rendement) : ""}</span></div>
     <div class="gris petit">${h(b.titre || "")}</div>
-    <div class="kpis" style="margin-top:8px">
-      <div><small>Prix demandé${b.mise_a_prix ? " (mise à prix)" : ""}</small><strong>${eur(b.prix)}</strong></div>
-      <div><small>Prix max à miser</small><strong>${b.prix_max ? eur(b.prix_max) : "?"}</strong></div>
-      <div><small>Loyer estimé / mois</small><strong>${b.loyer ? eur(b.loyer) : "?"}</strong></div>
-      <div><small>Travaux estimés</small><strong>${b.travaux != null ? eur(b.travaux) : "?"}</strong></div>
-      <div><small>Cash-flow / mois</small><strong class="${(b.cashflow || 0) >= 0 ? "pos" : "neg"}">${b.cashflow != null ? eur(b.cashflow) : "?"}</strong></div>
+    <div class="kpis trois" style="margin-top:10px">
+      <div><small>${b.mise_a_prix ? "Mise à prix" : "Prix"}</small><strong>${eur(b.prix)}</strong></div>
+      <div><small>Prix max</small><strong>${b.prix_max ? eur(b.prix_max) : "?"}</strong></div>
+      <div><small>Cash-flow / mois</small><strong class="${(b.cashflow || 0) >= 0 ? "pos" : "neg"}">${b.cashflow != null ? eur(b.a_creer ? b.a_creer.cashflow : b.cashflow) : "?"}</strong>${b.a_creer ? `<small>${eur(b.cashflow)} si les logements existent</small>` : ""}</div>
     </div>
+    ${bloc("bien-" + b.id, "Le détail", "", `<p class="petit" style="margin-top:0">Loyer estimé <b>${b.loyer ? eur(b.loyer) : "?"}</b> / mois · travaux estimés <b>${b.travaux != null ? eur(b.travaux) : "?"}</b>${b.a_creer ? ` (<b>${eur(b.a_creer.travaux)}</b> si les logements sont à créer)` : ""}</p>
     <p class="gris petit">${nb(b.km)} km de chez toi · ${b.surface ? b.surface + " m²" : "surface ?"}${b.chambres ? " · " + b.chambres + " ch." : ""} · PEB ${h(b.peb || "?")} · vu le ${dateFr(b.vu)}${b.hors_budget ? " · au-dessus des 300 000 € tout compris" : ""}${b.vente_publique ? " · vente publique" : ""}${b.fin_enchere || b.enchere?.fin ? " · fin de l'enchère le " + dateFr(String(b.fin_enchere || b.enchere.fin).slice(0, 10)) : ""}${b.score != null ? " · score " + b.score : ""}</p>
     ${(b.scenarios || []).length > 1 ? `<p class="petit"><b>Façons de louer :</b> ${b.scenarios.map((x) => `${x.cle === b.strategie ? "<b>✓ " : ""}${h(x.nom)} ${pctB(x.rendement)} (${eur(x.loyer)}/mois)${x.cle === b.strategie ? "</b>" : ""}`).join(" · ")}</p>` : ""}
     ${b.raison ? `<p class="petit"><b>Pourquoi :</b> ${h(b.raison)}</p>` : ""}
     ${(b.faits || []).length ? `<p class="petit"><b>Faits lus dans l'annonce :</b></p><ul class="petit">${b.faits.map((f) => `<li>${h(f)}</li>`).join("")}</ul>` : ""}
-    ${(b.suppositions || []).length ? `<p class="petit gris"><b>Suppositions (à vérifier) :</b></p><ul class="petit gris">${b.suppositions.map((f) => `<li>${h(f)}</li>`).join("")}</ul>` : ""}
+    ${(b.suppositions || []).length ? `<p class="petit gris"><b>Suppositions (à vérifier) :</b></p><ul class="petit gris">${b.suppositions.map((f) => `<li>${h(f)}</li>`).join("")}</ul>` : ""}`, { simple: true })}
     <div class="boutons">${(b.sources || [{ nom: b.source || "Immoweb", lien: b.lien }]).map((x) => `<a class="btn petit" href="${h(x.lien)}" target="_blank" rel="noopener">Voir sur ${h(x.nom || "le site")}</a>`).join(" ")}</div></div>`;
 }
 function cartePepite(b, cfg) {
@@ -239,11 +239,11 @@ export function blocChasseur(c, cfg) {
   const encore = (L) => (L || []).filter((b) => !enchereFinie(b)); // ventes publiques clôturées : on ne les montre plus
   c = { ...c, pepites: encore(c.pepites), go: encore(c.go), surveiller: encore(c.surveiller) };
   const liste = c.go.concat(c.surveiller);
-  return `<h2>Chasseur de biens</h2>
+  return `<h2>Ses annonces</h2>
   <div class="carte"><p style="margin:0">Passage du ${dateFr(c.date)} : ${nb(c.lus)} annonces lues sur ${(c.sources || []).length ? c.sources.map((x) => h(x.nom)).join(", ") : "Immoweb"}, ${c.nouveaux ? `${nb(c.nouveaux)} ${c.nouveaux > 1 ? "nouvelles" : "nouvelle"}` : "aucune nouvelle"} dans ta zone. <b>${(c.go || []).length}</b> à 10 % ou plus, ${(c.surveiller || []).length} à surveiller (sur les 45 derniers jours).</p>
   <p class="gris petit">Loyers et travaux sont des estimations automatiques (loyers des annonces à louer du coin, travaux selon le PEB). Avant toute offre, demande-moi l'analyse complète du bien.</p></div>
   ${(c.pepites || []).length ? `<h3>Pépites du jour${c.pepites.some((p) => p.urgent) ? ` <span class="badge rouge">${c.pepites.filter((p) => p.urgent).length} ${c.pepites.filter((p) => p.urgent).length > 1 ? "urgentes" : "urgente"}</span>` : ""}</h3><p class="gris petit">Dis à Thomas ce que tu en penses : « Intéressant » ou « Pas pour nous ». Il ajuste son score chaque matin (règles dans son rapport).</p><div class="grille">${[...c.pepites].sort((x, y) => (y.urgent ? 1 : 0) - (x.urgent ? 1 : 0)).map((p) => cartePepite(p, cfg)).join("")}</div>` : ""}
-  ${liste.length ? `<h3>À 10 % ou à surveiller</h3><div class="grille">${liste.map(carteBien).join("")}</div>` : ""}
-  ${(c.abandonnees || []).length ? `<details><summary>Sources non lues (et pourquoi)</summary><ul class="petit">${c.abandonnees.map((a) => `<li><b>${h(a.nom)}</b> : ${h(a.raison)}</li>`).join("")}</ul></details>` : ""}
-  ${(c.estimer || []).length ? `<details><summary>À estimer à la main (${c.estimer.length})</summary><div class="grille">${c.estimer.map(carteBien).join("")}</div></details>` : ""}`;
+  ${liste.length || (c.estimer || []).length || (c.abandonnees || []).length ? `<div class="carte groupe" style="margin-top:12px">` : ""}${liste.length ? bloc("surveiller", "À 10 % ou à surveiller", String(liste.length), `<div class="grille">${liste.map(carteBien).join("")}</div>`) : ""}
+  ${(c.abandonnees || []).length ? `${bloc("sources", "Sites non lus, et pourquoi", String(c.abandonnees.length), `<ul class="petit" style="margin-top:0">${c.abandonnees.map((a) => `<li><b>${h(a.nom)}</b> : ${h(a.raison)}</li>`).join("")}</ul>`)}` : ""}
+  ${(c.estimer || []).length ? `${bloc("estimer", "À estimer à la main", String(c.estimer.length), `<div class="grille">${c.estimer.map(carteBien).join("")}</div>`)}` : ""}${liste.length || (c.estimer || []).length || (c.abandonnees || []).length ? "</div>" : ""}`;
 }
