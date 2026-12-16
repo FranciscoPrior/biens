@@ -268,11 +268,14 @@ export function calculer(entrees, auj) {
     const totalCredits = credits.reduce((s, c) => s + c.mensuel, 0);
     const capital = credits.reduce((s, c) => s + (c.capital_restant || 0), 0);
     const principalMois = r2(credits.reduce((s, c) => s + (c.principalMois || 0), 0));
-    const charges = b.charges_mensuelles_estimees || 0;
     const loue = actifs.length > 0;
     const travaux = cfg.travaux.filter((t) => t.bien === b.id);
     const facturesTravaux = factures.filter((f) => f.bien === b.id && f.poste === "Travaux");
     const facturesBien12 = factures.filter((f) => f.bien === b.id && f.date.slice(0, 7) >= debut12 && f.date.slice(0, 7) < MOIS_COURANT);
+    // Frais du propriétaire : dès qu'un bien loué a 12 mois de factures relevées, on prend les frais réels (hors travaux) au lieu de l'estimation
+    const courants = factures.filter((f) => f.bien === b.id && f.poste !== "Travaux"), premiere = courants.map((f) => f.date.slice(0, 7)).sort()[0];
+    const chargesReelles = loue && premiere && premiere <= debut12 ? r2(facturesBien12.filter((f) => f.poste !== "Travaux").reduce((s, f) => s + f.montant, 0) / 12) : null;
+    const charges = chargesReelles ?? (b.charges_mensuelles_estimees || 0);
     // Chantier financé par un crédit travaux : budget, argent déjà versé par la banque, et ce qui a vraiment été payé.
     let chantier = null;
     if (b.chantier && b.chantier.budget) {
@@ -294,7 +297,7 @@ export function calculer(entrees, auj) {
     const base = coutTotal || valeur;
     return {
       ...b, valeur, valeurSource, ageExpertise, coutTotal, plusValue: coutTotal ? r2(valeur - coutTotal) : null, credits, principalMois, chambres, nbActifs: actifs.length, loyerAttendu, provisions, loyerHorsCharges: loyerAttendu - provisions, recu12: r2(recu12),
-      totalCredits: r2(totalCredits), capital, charges, loue,
+      totalCredits: r2(totalCredits), capital, charges, chargesReelles, loue,
       cashflow: r2((loue ? loyerAttendu : 0) - totalCredits - charges),
       rendementBrut: loue ? ((loyerAttendu - provisions) * 12) / base : b.loyer_prevu ? (b.loyer_prevu * 12) / base : null,
       rendementSurCout: !!coutTotal,
