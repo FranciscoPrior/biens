@@ -273,10 +273,11 @@ export function societe(S) {
     let t = r.texte.replace(/^Décidé le [^:]+:\s*/i, "").replace(/\s*\([^)]*\)/g, "").replace(/\s+([.,;])/g, "$1").trim();
     if (t.length > 220) { t = t.slice(0, 220); t = t.slice(0, t.lastIndexOf(" ")).replace(/[,;:]$/, "") + "…"; }
     return ` → ${j <= 0 ? "aujourd'hui" : j === 1 ? "demain" : "le " + dateFr(r.rappel)} : ${t}`; };
-  for (const a of R.alertes.filter((x) => x.niveau === "rouge")) { if (note.length >= 2) break; if (a.locataire && dejaLoc.has(a.locataire)) continue; if (a.locataire) dejaLoc.add(a.locataire); note.push(a.texte + (a.locataire ? action(a.locataire) : "")); }
+  const sujets = alertesGroupees(R.alertes, R);
+  for (const a of sujets.filter((x) => x.niveau === "rouge")) { if (note.length >= 2) break; if (a.locataire && dejaLoc.has(a.locataire)) continue; if (a.locataire) dejaLoc.add(a.locataire); note.push(a.texte + (a.locataire && !a.cle.startsWith("proc:") ? action(a.locataire) : "")); }
   const okAchat = Object.entries(avis).find(([, v]) => v.ok);
   if (okAchat) { const b = ch.go.find((x) => String(x.id) === okAchat[0]); note.push(`Achat possible : ${b.ville}, ${eur(b.prix)} (${String(b.rendement).replace(".", ",")} % estimé). Demande-moi l'analyse complète avant de visiter.`); }
-  for (const a of R.alertes.filter((x) => x.niveau === "orange")) { if (note.length >= 3) break; if (a.locataire && dejaLoc.has(a.locataire)) continue; note.push(a.texte); }
+  for (const a of sujets.filter((x) => x.niveau === "orange")) { if (note.length >= 3) break; if (a.locataire && dejaLoc.has(a.locataire)) continue; note.push(a.texte); }
   if (note.length < 3 && cap.feu !== "vert") note.push(`Capacité d'achat : en pause (${pl(cap.regles.filter((r) => !r.ok).length, "règle bloque", "règles bloquent")}). Le comptable surveille.`);
   return { cap, msgs, note: note.slice(0, 3).map(poli), avis };
 }
@@ -330,7 +331,7 @@ export function vueSociete(S) {
   const etatMsg = { nouveau: ["orange", "en attente"], lu: ["bleu", "en cours"], fait: ["vert", "fait"] };
   if (sous === "equipe" && S.agent) {
     const a = S.agent, mm = msgs.filter((x) => x.de === a || x.a === a), cc = consignes(a);
-    const extra = { location: R.biens.filter((b) => b.location && !b.loue).map(blocLocation).join("") + blocChambres(S), comptable: blocAbonnements(S), secretaire: blocSuivis(S) + blocProcedures(S), chasseur: blocChasseur(E.chasseur, S.cfg), archiviste: blocArchiviste(E.archiviste) }[a] || "";
+    const extra = { directeur: prioritesDuJour(note), location: R.biens.filter((b) => b.location && !b.loue).map(blocLocation).join("") + blocChambres(S), comptable: blocAbonnements(S), secretaire: blocSuivis(S) + blocProcedures(S), chasseur: blocChasseur(E.chasseur, S.cfg), archiviste: blocArchiviste(E.archiviste) }[a] || "";
     return seg + `<p><a href="#" data-a="voirAgent">← Équipe</a></p>
     <div class="carte fiche-agent">${personnage(a, travaille(a))}<div class="ligne"><div><b style="font-size:20px">${PERSOS[a].prenom}</b> <span class="gris">· ${NOMS[a]}</span></div><span class="badge ${travaille(a) ? "vert" : "gris"}">${travaille(a) ? "au travail" : "en pause"}</span></div><div class="gris petit">${etat[a]}</div>
     <p style="margin:12px 0 0">${DESCR[a]}</p><div class="boutons"><button class="btn principal" data-a="consigneAgent" data-x="${a}">Donner une consigne</button></div></div>
@@ -641,6 +642,21 @@ function momentJournee(d = new Date()) {
   if (hr < 14) return { cle: "jour", titre: (we ? "Week-end · " : "") + "Midi · on mange au bureau, ça continue", ouvert: true };
   if (hr < 19) return { cle: "jour", titre: (we ? "Week-end · " : "") + "Après-midi · l'équipe est au travail", ouvert: true };
   return { cle: "soir", titre: "Soirée · l'équipe continue", ouvert: true };
+}
+// Une alerte par sujet : partagé par l'accueil, les priorités de Marc et la note du matin
+export function alertesGroupees(A, res) {
+  // même personne, même jour : l'échéance du bail suffit, le rappel reste dans Bureau → Suivi
+  A = A.filter((a) => !(a.cle.startsWith("rappel:") && a.locataire && A.some((x) => x.cle.startsWith("ech:") && x.locataire === a.locataire && x.quand === a.quand)));
+  for (const p of A.filter((a) => a.cle.startsWith("proc:"))) {
+    const nom = p.cle.split(":")[1], imp = A.find((a) => a.cle.startsWith("impaye:" + nom + ":")), ech = A.find((a) => a.cle.startsWith("ech:" + nom + ":")), b = res.baux.find((x) => x.nom === nom);
+    if (!imp || !b) continue;
+    const m = p.texte.match(/ – (à faire )?(.+?) : ([\s\S]+)$/), quoi = (m ? m[3] : p.texte).replace(/\s*Déjà fait \?.*$/, ""), e = ech?.texte.match(/ – (\d{2}\/\d{2})\/\d{4}.*? : ([\s\S]+)$/);
+    const G = { ...p, texte: `${nom} · ${eur(Math.round(b.totalDu))} dus : ${m ? m[2].charAt(0).toUpperCase() + m[2].slice(1) + ", " : ""}${quoi}${e ? ` Le ${e[1]} : ${e[2].charAt(0).toLowerCase() + e[2].slice(1)}` : ""}` };
+    A = A.filter((a) => a !== imp && a !== ech).map((a) => (a === p ? G : a));
+  }
+  const doc = A.filter((a) => /^archiv:.*:\d+$/.test(a.cle)); if (doc.length < 2) return A;
+  const court = doc.map((a) => a.texte.split(/ \(| notée |\. /)[0].replace(/\.$/, "")), G = { cle: "archiv", niveau: "orange", texte: `${doc.length} points à régler dans tes dossiers : ${court.join(" ; ")}.` };
+  return A.filter((a) => a === doc[0] || !(doc.includes(a) || /^archiv:.*:bleu$/.test(a.cle))).map((a) => (a === doc[0] ? G : a));
 }
 function prioritesDuJour(note) {
   if (!note.length) return `<div class="prio calme"><span class="pastille-av" style="background:${PERSOS.directeur.habit}">M</span><div><b>Marc</b><div class="petit">Rien d'urgent aujourd'hui, la société tourne.</div></div></div>`;
