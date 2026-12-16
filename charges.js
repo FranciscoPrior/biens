@@ -35,7 +35,11 @@ export function bilanCharges(res) {
     const reelTotal = r2(reel + viaTiers.reduce((a, v) => a + v.recuperable, 0));
     const verifies = new Set(res.cfg.postes.filter((p) => p.verifie).map((p) => p.nom));
     const aVerifier = Object.entries(autres).filter(([poste, t]) => t >= 200 && !verifies.has(poste)).map(([poste, total]) => ({ poste, total }));
-    out.push({ bien, dd, df: AUJ, reel: reelTotal, reelFactures: reel, viaTiers, provisions, ecart: r2(provisions - reelTotal), couverture: reelTotal ? Math.round((provisions / reelTotal) * 100) : null, aVerifier });
+    // Frais annoncés par un fournisseur pour l'année à venir (cfg.frais_prevus) : remplacent le poste des 12 derniers mois pour conseiller la bonne provision
+    const prevus = (res.cfg.frais_prevus || []).filter((x) => x.bien === bien.id && x.annuel > 0 && (!x.jusquau || x.jusquau >= AUJ));
+    const reelPrevu = r2(prevus.reduce((s, x) => s - (d.postes?.[x.poste] || 0) + x.annuel, reelTotal)), nb = Math.max(1, bien.chambres.length);
+    const conseil = Math.ceil(Math.max(reelTotal, reelPrevu) / 12 / nb / 5) * 5;
+    out.push({ bien, prevus, reelPrevu, conseil, dd, df: AUJ, reel: reelTotal, reelFactures: reel, viaTiers, provisions, ecart: r2(provisions - reelTotal), couverture: reelTotal ? Math.round((provisions / reelTotal) * 100) : null, aVerifier });
   }
   return out;
 }
