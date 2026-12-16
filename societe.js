@@ -58,8 +58,14 @@ export function societe(S) {
       const limite = ajoutJours(AUJ, jFin + 9);
       const prog = (E.operations || []).filter((o) => o.date > AUJ && o.date <= limite && +o.montant < 0 && !(mot(o.contrepartie).length && mot(o.contrepartie).every((m) => nous.includes(m)))
         && !cles.some((k) => `${o.contrepartie} ${o.communication}`.toLowerCase().includes(k))).map((o) => ({ q: o.contrepartie || "paiement", m: -o.montant, d: o.date })).sort((x, y) => x.d.localeCompare(y.d));
-      const totP = prog.reduce((t, x) => t + x.m, 0), marge = apres1er - cred - totP;
-      const dep = `${eur(Math.round(cred))} de crédits${totP ? ` et ${eur(Math.round(totP))} de paiements déjà programmés (${prog.map((x) => `${x.q} ${eur(x.m)} le ${dateFr(x.d).slice(0, 5)}`).join(", ")})` : ""}`;
+      const totP = prog.reduce((t, x) => t + x.m, 0);
+      // Petites sommes connues mais pas encore payées : factures mensuelles en retard et rappels qui portent un montant (a_payer)
+      const petits = [
+        ...(S.cfg.factures_mensuelles || []).filter((x) => +x.montant && (R.alertes || []).some((a) => String(a.cle || "").startsWith(`facture-${x.id}-`))).map((x) => ({ q: x.nom, m: +x.montant })),
+        ...(S.cfg.evenements || []).filter((e) => !e.fait && +e.a_payer && (!e.rappel || e.rappel <= limite)).map((e) => ({ q: e.a_payer_nom || "rappel", m: +e.a_payer }))
+      ];
+      const totQ = petits.reduce((t, x) => t + x.m, 0), marge = apres1er - cred - totP - totQ;
+      const dep = `${eur(Math.round(cred))} de crédits${totP ? ` et ${eur(Math.round(totP))} de paiements déjà programmés (${prog.map((x) => `${x.q} ${eur(x.m)} le ${dateFr(x.d).slice(0, 5)}`).join(", ")})` : ""}${totQ ? `, plus ${eur(Math.round(totQ))} encore à payer (${petits.map((x) => `${x.q} ${eur(x.m)}`).join(", ")})` : ""}`;
       const avoir = `${eur(Math.round(cour - reste))} sur les comptes + ${eur(sur)} de loyers sûrs${douteux ? ` (sans les ${eur(douteux)} d’un locataire en retard)` : ""}`;
       const deja = reste ? `il reste ${eur(Math.round(reste))} de crédits à prélever ce mois-ci, couverts` : "les crédits de ce mois sont payés";
       if (marge < 0) dit("comptable", "directeur", `Trésorerie : ${deja}. Début du mois prochain : ${avoir}, pour ${dep}. Sans compter les salaires, il manquerait environ ${eur(Math.round(-marge))} : garder cette somme sur les comptes quand les salaires arrivent${epa ? ", sinon la prendre sur l'épargne" : ""}.`, "orange");
@@ -221,7 +227,7 @@ export function societe(S) {
   if (ch && ch.date) {
     const go = (ch.go || []).slice(0, 3);
     const nbSrc = (ch.sources || []).length;
-    if (!go.length) dit("chasseur", "directeur", `Passage du ${dateFr(ch.date)} : ${ch.lus} annonces lues${nbSrc > 1 ? ` sur ${nbSrc} sources` : ""}, rien à 10 % ou plus pour l'instant.`);
+    if (!go.length) dit("chasseur", "directeur", `Passage du ${dateFr(ch.date)} : ${ch.lus} annonces lues${nbSrc > 1 ? ` sur ${nbSrc} sources` : ""}, rien de sûr à 10 % ou plus pour l'instant${(ch.pepites || []).some((p) => !enchereFinie(p)) ? ", mais des pistes à vérifier" : ""}.`);
     const pannes = (ch.sources || []).filter((x) => x.erreur);
     // message_panne (rapport du chasseur) : texte du jour, ou null = panne déjà signalée, on se tait ; absent = ancien format
     const anciennes = pannes.filter((x) => x.message_panne === undefined), textesPanne = pannes.filter((x) => x.message_panne).map((x) => x.message_panne);
