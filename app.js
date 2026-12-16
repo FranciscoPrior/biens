@@ -585,7 +585,8 @@ function blocChantier(c) {
   return `<h3>Chantier</h3><div class="kpis">
     <div><small>Budget travaux</small><strong>${eur(c.budget)}</strong></div>
     <div><small>Déjà payé</small><strong>${eur(c.paye)}</strong></div>
-    <div><small>Reste du budget</small><strong class="${c.resteBudget >= 0 ? "pos" : "neg"}">${eur(c.resteBudget)}</strong></div>
+    ${c.engage ? `<div><small>Commandé, à payer</small><strong>${eur(c.engage)}</strong></div>` : ""}
+    <div><small>${c.resteBudget >= 0 ? "Reste du budget" : "Budget dépassé de"}</small><strong class="${c.resteBudget >= 0 ? "pos" : "neg"}">${eur(Math.abs(c.resteBudget))}</strong></div>
     <div><small>Versé par la banque</small><strong>${eur(c.preleve)}</strong></div>
     <div><small>Encore à prélever</small><strong>${eur(c.resteAPrelever)}</strong></div>
   </div>
