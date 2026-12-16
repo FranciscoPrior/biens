@@ -18,6 +18,10 @@ const CLE = { config: "biens.config", code: "biens.code", cache: "biens.etat", c
 const LOCAL = ["localhost", "127.0.0.1"].includes(location.hostname);
 const S = { vue: "accueil", fiche: null, filtreCharges: null, decompte: null };
 
+const ATTENTE = $("#contenu").innerHTML; // écran d'attente dessiné dans index.html
+const faitsIci = []; // modifications de cette ouverture de l'appli
+let chargement = null, dernierChargement = 0;
+
 // ---------- Démarrage ----------
 if ("serviceWorker" in navigator && !LOCAL) navigator.serviceWorker.register("sw.js").catch(() => {});
 lireConfigDepuisLien();
@@ -40,9 +44,12 @@ async function demarrer() {
   if (!S.depot) return ecranConfiguration();
   S.code = localStorage.getItem(CLE.code) || sessionStorage.getItem(CLE.code);
   if (!S.code) return ecranCode();
-  try { await charger(); }
+  $("#contenu").innerHTML = ATTENTE;
+  const vite = await charger(true, true).catch(() => false);
+  try { await charger(vite); }
   catch (e) {
-    if (/Code incorrect/.test(e.message)) { localStorage.removeItem(CLE.code); sessionStorage.removeItem(CLE.code); S.code = null; return ecranCode("Code incorrect."); }
+    if (/Code incorrect/.test(e.message)) { localStorage.removeItem(CLE.code); sessionStorage.removeItem(CLE.code); S.code = null; $("#onglets").hidden = true; $("#bReglages").hidden = true; S.res = null; return ecranCode("Code incorrect."); }
+    if (vite) return toast(e.message);
     $("#contenu").innerHTML = `<div class="carte"><h3>Impossible de charger les données</h3><p>${h(e.message)}</p><button class="btn principal" onclick="location.reload()">Réessayer</button></div>`;
   }
 }
@@ -66,16 +73,24 @@ function ecranCode(erreur) {
 }
 
 // ---------- Chargement des données ----------
-async function charger(silencieux) {
+// copie = true : ouvre tout de suite la dernière copie de l'appareil, avant même d'interroger le réseau
+function charger(silencieux, copie) {
+  if (chargement) return chargement;
+  chargement = chargerDonnees(silencieux, copie).finally(() => { chargement = null; S.enMaj = false; if (S.res) etatSynchro(); });
+  return chargement;
+}
+async function chargerDonnees(silencieux, copie) {
   if (!silencieux) etat("Chargement…");
-  let texte = null, horsLigne = false;
-  try { texte = await S.depot.lire("etat.enc"); if (texte) localStorage.setItem(CLE.cache, texte); }
-  catch { texte = localStorage.getItem(CLE.cache); horsLigne = true; }
-  if (!texte) throw new Error("Aucune donnée trouvée : le PC n'a pas encore envoyé de copie.");
-  S.base = await dechiffrer(texte, S.code);
+  if (S.res) { S.enMaj = true; etatSynchro(); }
+  let texte = null, horsLigne = !!copie, refus = false;
+  if (copie) { texte = localStorage.getItem(CLE.cache); if (!texte) return false; }
+  else try { texte = await S.depot.lire("etat.enc"); if (texte) localStorage.setItem(CLE.cache, texte); }
+  catch (e) { texte = localStorage.getItem(CLE.cache); horsLigne = true; refus = /GitHub 401/.test(e.message); }
+  if (!texte) throw new Error(refus ? "L'accès de cet appareil a expiré : il faut un nouveau lien de configuration." : horsLigne ? "Pas de connexion internet, et aucune copie sur cet appareil." : "Aucune donnée trouvée : le PC n'a pas encore envoyé de copie.");
+  const base = await dechiffrer(texte, S.code);
   // Changements pas encore appliqués par le PC (faits ici ou sur un autre appareil)
   let enCours = [];
-  const dejaFaits = new Set(S.base.cfg._appliques || []);
+  const dejaFaits = new Set(base.cfg._appliques || []);
   const cache = JSON.parse(localStorage.getItem(CLE.changements) || "{}");
   if (!horsLigne) {
     try {
@@ -89,19 +104,29 @@ async function charger(silencieux) {
         try { enCours.push({ nom: n, ...(await dechiffrer(t, S.code)) }); } catch {}
       }
       localStorage.setItem(CLE.changements, JSON.stringify(nouveauCache));
-    } catch { horsLigne = true; }
+    } catch { horsLigne = true; enCours = []; }
   }
   if (horsLigne) for (const [n, t] of Object.entries(cache)) if (!dejaFaits.has(n)) try { enCours.push({ nom: n, ...(await dechiffrer(t, S.code)) }); } catch {}
   for (const a of JSON.parse(localStorage.getItem(CLE.attente) || "[]")) enCours.push({ nom: a.nom, ...a.clair });
+  // Modifications faites pendant ce chargement : elles ne sont pas encore dans la liste reçue
+  for (const c of faitsIci) if (Date.now() - c.quand < 3600000 && !dejaFaits.has(c.nom) && !enCours.some((x) => x.nom === c.nom)) enCours.push({ nom: c.nom, ...c.clair });
   enCours.sort((a, b) => a.nom.localeCompare(b.nom));
-  S.enCours = enCours;
-  S.cfg = structuredClone(S.base.cfg);
-  for (const c of enCours) for (const x of c.changements || []) appliquerChangement(S.cfg, x);
-  S.horsLigne = horsLigne;
-  recalculer();
+  const empreinte = [base.genere, horsLigne && !copie, refus, aujourdhui(), ...enCours.map((c) => c.nom)].join("|"), pareil = S.res && S.empreinte === empreinte;
+  S.horsLigne = horsLigne && !copie; S.refus = refus;
+  if (!copie) dernierChargement = Date.now();
+  if (!pareil) {
+    S.empreinte = empreinte; S.base = base; S.enCours = enCours;
+    S.cfg = structuredClone(base.cfg);
+    for (const c of enCours) for (const x of c.changements || []) appliquerChangement(S.cfg, x);
+    recalculer();
+  }
   $("#onglets").hidden = false; $("#bReglages").hidden = false;
   if (!horsLigne) envoyerAttente();
+  return true;
 }
+// Retour sur l'appli après quelques minutes, ou réseau revenu : les chiffres se mettent à jour tout seuls
+const rafraichir = () => { if (S.res && !document.hidden && $("#fond").style.display !== "flex") charger(true).catch(() => {}); };
+document.addEventListener("visibilitychange", () => { if (Date.now() - dernierChargement > 300000) rafraichir(); });
 
 function recalculer() {
   S.res = calculer({ ...S.base, cfg: structuredClone(S.cfg) });
@@ -114,7 +139,7 @@ function etatSynchro() {
   const g = S.base?.genere;
   const n = S.enCours?.length || 0;
   const heure = g ? new Date(g).toLocaleTimeString("fr-BE", { hour: "2-digit", minute: "2-digit" }) : "–", duJour = g && dateFr(new Date(g).toISOString().slice(0, 10)) === dateFr(aujourdhui());
-  etat(`${S.horsLigne ? "Hors ligne" : "À jour"} · ${duJour ? heure : g ? dateFr(g.slice(0, 10)).slice(0, 5) : "–"}` + (n ? `<br>${n} à envoyer au PC` : ""));
+  etat(`<i class="${S.enMaj ? "maj" : S.horsLigne ? "non" : ""}"></i>${S.enMaj ? "Mise à jour" : S.refus ? "Accès expiré" : S.horsLigne ? "Hors ligne" : "À jour"} · ${duJour ? heure : g ? dateFr(g.slice(0, 10)).slice(0, 5) : "–"}` + (n ? `<br>${n} à envoyer au PC` : ""));
 }
 
 // ---------- Modifications ----------
@@ -124,7 +149,7 @@ async function modifier(changements, resume, annuler) {
   for (const c of changements) appliquerChangement(S.cfg, c);
   const clair = { changements, resume, date: new Date().toISOString(), appareil: navigator.userAgent.slice(0, 60) };
   const nom = `changements/${new Date().toISOString().replace(/[:.]/g, "-")}-${nouvelId()}.enc`;
-  S.enCours.push({ nom, ...clair });
+  S.enCours.push({ nom, ...clair }); faitsIci.push({ nom, clair, quand: Date.now() }); S.empreinte = "";
   recalculer();
   try {
     const t = await chiffrer(clair, S.code);
@@ -145,7 +170,7 @@ async function envoyerAttente() {
   localStorage.setItem(CLE.attente, JSON.stringify(reste));
   if (reste.length < att.length) toast("Modifications en attente envoyées ✓");
 }
-window.addEventListener("online", () => S.res && envoyerAttente());
+window.addEventListener("online", () => { if (S.res) envoyerAttente().then(rafraichir); });
 
 // ---------- Fenêtres et formulaires ----------
 function toast(t, annuler) {
@@ -382,11 +407,11 @@ function reglageNotifs() {
     : notifsActives() ? `<p>Activées sur cet appareil. Le PC t'envoie les nouvelles alertes entre 7 h et 22 h, quand il est allumé.</p><div class="boutons"><button class="btn" data-a="couperNotifs">Arrêter sur cet appareil</button></div>`
     : Notification.permission === "denied" ? `<p class="gris">${h(aideNotifs())}</p>`
     : `<p class="gris">Loyer en retard, échéance, étape urgente : le PC te prévient entre 7 h et 22 h.</p>${aideNotifs() ? `<p class="neg petit">${h(aideNotifs())}</p>` : ""}<div class="boutons"><button class="btn principal" data-a="activerNotifs">Activer sur cet appareil</button></div>`;
-  return `<div class="carte"><h3 style="margin-top:0">Notifications</h3>${corps}</div>`;
+  return bloc("reg-notifs", "Notifications", !notifsPossibles() ? "indisponibles" : notifsActives() ? "activées" : Notification.permission === "denied" ? "bloquées" : "à activer", corps);
 }
 function vueAccueil() {
   const R = S.res, t = R.total;
-  return `${S.horsLigne ? `<div class="carte" style="border-color:var(--orange);color:var(--orange)">Pas de connexion : tu vois la dernière copie enregistrée sur ce GSM.</div>` : ""}
+  return `${S.horsLigne ? `<div class="avis" style="margin-top:0">${S.refus ? `<b>L'accès de cet appareil a expiré</b><br>Tu vois la dernière copie. Il faut un nouveau lien de configuration.` : `<b>Pas de connexion</b><br>Tu vois les chiffres du ${new Date(S.base.genere).toLocaleString("fr-BE", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}. Ce que tu modifies partira au retour du réseau.`}</div>` : ""}
   ${heroAccueil(R, t)}
   ${raccourcis()}
   <div class="duo"><section>
@@ -710,17 +735,15 @@ function vueSuivi() {
 // ---------- Réglages ----------
 function vueReglages() {
   const b = S.cfg.bailleur, a = S.cfg.alertes;
-  return `<div class="carte"><h3 style="margin-top:0">Bailleur (en-tête des courriers)</h3>
-    <dl><dt>Noms</dt><dd>${h(b.noms)}</dd><dt>Adresse</dt><dd>${h(b.adresse.join(", "))}</dd><dt>Téléphone</dt><dd>${h(b.telephone)}</dd><dt>E-mail</dt><dd>${h(b.email)}</dd><dt>Compte des loyers</dt><dd>${h(b.compte_loyers)}</dd></dl>
-    <button class="btn" data-a="modifierBailleur">Modifier</button></div>
-  <div class="carte"><h3 style="margin-top:0">Alertes</h3>
-    <dl><dt>E-mail</dt><dd>${h(a.email)}</dd><dt>Loyer en retard après le</dt><dd>${a.jour_limite_loyer} du mois</dd><dt>Fin de bail signalée</dt><dd>${a.jours_avant_fin_bail} jours avant</dd><dt>Échéances / rappels</dt><dd>${a.jours_avant_echeance} jours avant</dd></dl>
-    <button class="btn" data-a="modifierAlertes">Modifier</button></div>
+  const ligne = (n, v) => `<dt>${n}</dt><dd>${h(v)}</dd>`;
+  return `<div class="carte groupe">
+  ${bloc("reg-bailleur", "Bailleur", "en-tête des courriers", `<dl class="detail">${ligne("Noms", b.noms)}${ligne("Adresse", b.adresse.join(", "))}${ligne("Téléphone", b.telephone)}${ligne("E-mail", b.email)}${ligne("Compte des loyers", b.compte_loyers)}</dl><div class="boutons"><button class="btn" data-a="modifierBailleur">Modifier</button></div>`)}
+  ${bloc("reg-alertes", "Alertes", "loyer en retard après le " + a.jour_limite_loyer, `<dl class="detail">${ligne("Envoyées à", a.email)}${ligne("Loyer en retard après le", a.jour_limite_loyer + " du mois")}${ligne("Fin de bail signalée", a.jours_avant_fin_bail + " jours avant")}${ligne("Échéances et rappels", a.jours_avant_echeance + " jours avant")}</dl><div class="boutons"><button class="btn" data-a="modifierAlertes">Modifier</button></div>`)}
   ${reglageNotifs()}
-  <div class="carte"><h3 style="margin-top:0">Cet appareil</h3>
-    <p class="gris">Données chiffrées, ouvertes avec ton code. ${localStorage.getItem(CLE.code) ? "Le code est retenu sur cet appareil." : "Le code est demandé à chaque ouverture."}</p>
-    <div class="boutons"><button class="btn" data-a="recharger">Actualiser</button><button class="btn" data-a="oublierCode">Ne plus retenir le code</button><button class="btn danger" data-a="oublierAppareil">Déconnecter cet appareil</button></div></div>
-  <p class="gris petit">Les chiffres bancaires viennent du PC (lecture seule, aucun paiement possible). Tes modifications sont appliquées par le PC à son prochain allumage ou dans les 30 minutes s'il est allumé.</p>`;
+  ${bloc("reg-appareil", "Cet appareil", localStorage.getItem(CLE.code) ? "code retenu" : "code demandé", `<p class="gris">Tes données sont chiffrées et s'ouvrent avec ton code. ${localStorage.getItem(CLE.code) ? "Il est retenu sur cet appareil." : "Il est demandé à chaque ouverture."}</p><div class="boutons">${localStorage.getItem(CLE.code) ? `<button class="btn" data-a="oublierCode">Ne plus retenir le code</button>` : ""}<button class="btn danger" data-a="oublierAppareil">Déconnecter cet appareil</button></div>`)}
+  </div>
+  <div class="boutons"><button class="btn" data-a="recharger">Actualiser les données</button></div>
+  <p class="gris petit">Les chiffres viennent du PC, en lecture seule : aucun paiement n'est possible ici. Tes modifications y arrivent dans les 30 minutes quand il est allumé.</p>`;
 }
 
 // ---------- Actions ----------
