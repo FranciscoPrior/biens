@@ -134,7 +134,12 @@ export function societe(S) {
     const suite = (p.etapes || []).find((e) => !e.fait), b = S.res.baux.find((x) => x.nom === p.locataire);
     const jA = p.audience ? joursEntre(AUJ, p.audience) : null;
     if (jA != null && jA >= 0 && jA <= 7) dit("secretaire", "directeur", `Audience ${p.type} pour ${p.locataire} le ${dateFr(p.audience)} : imprimer le décompte à jour (${eur((b?.arriere || 0) + (b?.dettesDues || 0))}) et emporter les originaux des pièces.`, "rouge");
-    else if (suite) { const memeJour = suite.quand ? (p.etapes || []).filter((e) => !e.fait && e.quand === suite.quand) : [suite];
+    else if (b && b.totalDu <= 0 && !(p.etapes || []).some((e) => e.id === "depot" && e.fait)) {
+      const cg = !b.bail.conge_envoye && (p.etapes || []).some((e) => e.id === "conge" && !e.fait);
+      dit("secretaire", "directeur", `${p.locataire} a tout payé : plus besoin de déposer la requête.${cg ? " Le congé, lui, reste à envoyer en recommandé si tu ne veux pas le garder : sans congé, son bail devient un bail de 9 ans." : ""} Ensuite, passe la procédure à « terminée » (Dossiers → Régler).`, cg ? "rouge" : "orange");
+    }
+    else if (suite) { if (b && p.montant && b.totalDu < p.montant - 0.5 && !(p.etapes || []).some((e) => e.id === "depot" && e.fait)) dit("secretaire", "directeur", `${p.locataire} a payé une partie : il doit encore ${eur(b.totalDu)} au lieu de ${eur(p.montant)}. Corriger le montant dans la requête avant de la déposer.`, "orange");
+      const memeJour = suite.quand ? (p.etapes || []).filter((e) => !e.fait && e.quand === suite.quand) : [suite];
       const dS = dateEtape(suite.quand, AUJ), tard = dS ? joursEntre(dS, AUJ) : 0;
       dit("secretaire", "directeur", `Procédure ${p.locataire} : ${memeJour.length > 1 ? `${tard > 0 ? `en retard de ${pl(tard, "jour")} (prévu le ${suite.quand}), rien n'est coché` : `à faire le ${suite.quand}`} : ${memeJour.map((e, i) => `${i + 1}) ${e.libelle.split(" (")[0]}`).join(" ; ")}` : `prochaine étape « ${suite.libelle} »${suite.quand ? " (" + suite.quand + (tard > 0 ? `, en retard de ${pl(tard, "jour")}` : "") + ")" : ""}`}.${tard > 0 ? " Si c'est déjà fait, coche les étapes dans Dossiers." : ""}${b?.arriere ? ` Dû aujourd'hui : ${eur(b.arriere + (b.dettesDues || 0))}.` : ""}`, tard > 0 ? "rouge" : p.statut === "en attente" ? "" : "orange"); }
   }
@@ -155,7 +160,7 @@ export function societe(S) {
     if (j <= 60) dit("location", "directeur", `${c.nom} ${c.libre ? "est libre" : `se libère le ${dateFr(c.libreLe)}`} : il faut publier l'annonce maintenant (${eur(c.loyer)} + charges). Le texte est prêt dans Société → Chambres à relouer.`, "orange");
     else if (j <= 120) dit("location", "directeur", `${c.nom} se libère le ${dateFr(c.libreLe)}. Je publierai l'annonce vers le ${dateFr(new Date(Date.parse(c.libreLe) - 60 * 864e5).toISOString().slice(0, 10))}, à ${eur(c.loyer)} + charges${conseilCh[c.nom.split(" – ")[0]] ? ` (Claire conseille ${eur(conseilCh[c.nom.split(" – ")[0]])} de provision pour couvrir les frais réels : à toi de décider)` : ""}.`);
   }
-  const dejaDits = new Set(R.baux.filter((x) => !x.termine && x.totalDu > 0).map((x) => x.nom)), autresProches = proches.filter((e) => !dejaDits.has(e.locataire));
+  const dejaDits = new Set(R.baux.filter((x) => !x.termine && x.totalDu > 0).map((x) => x.nom)), enProc = new Set((S.cfg.procedures || []).filter((p) => p.statut !== "terminée").map((p) => p.locataire)), autresProches = proches.filter((e) => !dejaDits.has(e.locataire) && !enProc.has(e.locataire));
   const rapRetard = autresProches.filter((e) => e.rappel < AUJ), rapSem = autresProches.filter((e) => e.rappel >= AUJ), court = (e) => `${dateFr(e.rappel).slice(0, 5)} ${e.locataire ? e.locataire + " – " : ""}${String(e.texte || e.type || "note").split(/ : |\. /)[0].slice(0, 60)}`;
   if (rapSem.length) dit("secretaire", "directeur", `${pl(rapSem.length, "rappel")} cette semaine : ${rapSem.map(court).join(" ; ")}.`);
   if (rapRetard.length) dit("secretaire", "directeur", `${pl(rapRetard.length, "rappel")} en retard, à faire ou à clôturer : ${rapRetard.slice(0, 4).map(court).join(" ; ")}${rapRetard.length > 4 ? ` ; et ${rapRetard.length - 4} de plus` : ""}.`, "orange");
