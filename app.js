@@ -650,7 +650,7 @@ window.ouvrirDecompteAppli = (nom) => { const bien = bienDeChambre(S.cfg.baux[no
 
 function champsBail(bl = {}, nouveau = false, chambre) {
   return [
-    ...(nouveau ? [{ id: "nom", label: "Prénom et nom", requis: true }] : [{ id: "nom", label: "Prénom et nom", valeur: S.fiche, aide: "Changer le nom ici renomme le locataire partout." }]),
+    ...(nouveau ? [{ id: "nom", label: "Prénom et nom", requis: true, valeur: bl.nom }] : [{ id: "nom", label: "Prénom et nom", valeur: S.fiche, aide: "Changer le nom ici renomme le locataire partout." }]),
     { id: "chambre", label: "Chambre ou logement", type: "select", options: toutesChambres(), valeur: bl.chambre || chambre },
     { id: "civilite", label: "Civilité", type: "select", options: ["Monsieur", "Madame"], valeur: bl.civilite || "Monsieur" },
     { id: "nom_courrier", label: "Nom sur les courriers", valeur: bl.nom_courrier, aide: "Ex. Jean DUPONT" },
@@ -660,9 +660,9 @@ function champsBail(bl = {}, nouveau = false, chambre) {
     ...(nouveau ? [] : [{ id: "conge_envoye", label: "Congé envoyé par toi le", type: "date", valeur: bl.conge_envoye, aide: "Date du recommandé. Vide = pas de congé : le bail continue après sa date de fin." },
       { id: "conge_locataire", label: "Congé reçu du locataire le", type: "date", valeur: bl.conge_locataire, aide: "S'il t'annonce son départ. Vérifie aussi la date de fin du bail." }]),
     ...(nouveau ? [
-      { id: "loyer_base", label: "Loyer (hors charges)", type: "number", requis: true },
+      { id: "loyer_base", label: "Loyer (hors charges)", type: "number", requis: true, valeur: bl.loyer_base },
       { id: "supplement", label: "Supplément (balcon…)", type: "number", valeur: 0 },
-      { id: "provision_charges", label: "Provision de charges", type: "number", valeur: 110 },
+      { id: "provision_charges", label: "Provision de charges", type: "number", valeur: bl.provision_charges ?? 110 },
     ] : [{ id: "provision_charges", label: "Provision de charges (pour les décomptes)", type: "number", valeur: bl.provision_charges }]),
     { id: "caution", label: "Caution", type: "number", valeur: bl.caution },
     { id: "telephone", label: "Téléphone", type: "tel", valeur: bl.telephone },
@@ -682,8 +682,9 @@ const ACTIONS = {
   oublierCode: () => { localStorage.removeItem(CLE.code); toast("Le code sera demandé à la prochaine ouverture."); rendre(); },
   oublierAppareil: () => { if (confirm("Effacer la configuration et les données de cet appareil ?")) { Object.values(CLE).forEach((k) => localStorage.removeItem(k)); sessionStorage.clear(); location.reload(); } },
 
-  nouveauLoc: (chambre) => formulaire("Nouveau locataire", champsBail({}, true, chambre), (v) => {
+  nouveauLoc: (chambre, _el, deja = {}) => formulaire("Nouveau locataire", champsBail(deja, true, chambre), (v) => {
     if (S.cfg.baux[v.nom]) { toast("Ce nom existe déjà."); return false; }
+    if (!v.cherche && String(v.nom).trim().split(/\s+/).length < 2) { toast("Écris le prénom et le nom : ils servent à reconnaître ses virements."); return false; }
     const total = r2((v.loyer_base || 0) + (v.supplement || 0) + (v.provision_charges || 0));
     const bail = { chambre: v.chambre, civilite: v.civilite, nom_courrier: v.nom_courrier || v.nom, debut: v.debut, fin: v.fin || null, date_signature: v.date_signature || null,
       loyer_base: v.loyer_base, supplement: v.supplement || 0, provision_charges: v.provision_charges || 0, caution: v.caution, telephone: v.telephone, email: v.email,
@@ -1018,6 +1019,10 @@ const champsCandidat = (c = {}) => [
   { id: "visite", label: "Visite le", type: "date", valeur: c.visite }, { id: "loyer_propose", label: "Loyer proposé (si différent)", type: "number", valeur: c.loyer_propose }, { id: "statut", label: "Statut", type: "select", options: ["Nouveau", "Pressenti", "Visite prévue", "Dossier reçu", "Retenu", "Refusé"], valeur: c.statut || "Nouveau" },
   { id: "note", label: "Note", type: "textarea", valeur: c.note },
 ];
+// Candidat retenu -> formulaire du bail déjà rempli (rien n'est enregistré avant « Enregistrer »)
+const bailDepuisCandidat = (c, loyer, charges, debut) => ({ nom: c.nom, telephone: c.telephone, email: c.email, loyer_base: +c.loyer_propose || loyer || undefined, provision_charges: charges, caution: 2 * (+c.loyer_propose || loyer || 0) || undefined, debut });
+ACTIONS.creerBail = (x) => { const [id, j] = x.split(":"), b = S.cfg.biens[indexBien(id)], L = b.location; ACTIONS.nouveauLoc(b.nom, null, bailDepuisCandidat(L.candidats[+j], +L.loyer_vise, L.provision_charges ?? b.charges_mensuelles_estimees)); };
+ACTIONS.creerBailCh = (x) => { const [k, j] = x.split(":"), c = chambreRel(k); if (c) ACTIONS.nouveauLoc(c.cle, null, bailDepuisCandidat(c.R.candidats[+j], c.loyer, c.charges, c.libre ? undefined : c.libreLe)); };
 ACTIONS.ajouterCandidat = (id) => { const i = indexBien(id); formulaire("Nouveau candidat", champsCandidat(), (v) => { if (!Array.isArray(S.cfg.biens[i].location.candidats)) S.cfg.biens[i].location.candidats = []; modifier([{ action: "ajouter", chemin: ["biens", i, "location", "candidats"], valeur: { id: nouvelId(), date: aujourdhui(), ...v } }], "Candidat locataire"); }); };
 ACTIONS.modifierCandidat = (x) => { const [id, j] = x.split(":"); const i = indexBien(id); const c = S.cfg.biens[i].location.candidats[+j];
   formulaire("Candidat", champsCandidat(c), (v) => modifier([{ action: "definir", chemin: ["biens", i, "location", "candidats", +j], valeur: { ...c, ...v } }], "Candidat locataire")); };
