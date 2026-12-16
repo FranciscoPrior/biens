@@ -219,7 +219,9 @@ const pastille = { paye: "✓", partiel: "½", impaye: "✗", attendu: "…" };
 const grilleMois = (b, n = 12) => `<div class="mois">${b.mois.slice(-n).map((m) => `<span class="m ${m.statut}" title="${nomMois(m.mois)} : ${eur(m.recu)} sur ${eur(m.du)}"><b>${["janv","févr","mars","avr","mai","juin","juil","août","sept","oct","nov","déc"][+m.mois.slice(5) - 1]}</b>${pastille[m.statut]}</span>`).join("")}</div>`;
 const etatBail = (b) => b.termine ? `<span class="badge gris">Parti</span>` : b.totalDu > 0 ? `<span class="badge rouge">${eur(b.totalDu)} dû</span>` : `<span class="badge vert">À jour</span>`;
 const nomBien = (id) => S.cfg.biens.find((b) => b.id === id)?.nom || id;
-const toutesChambres = () => S.cfg.biens.flatMap((b) => (b.chambres || []).map((c) => [c.cle, `${b.nom} – ${c.nom}`]));
+// Un bien sans chambres mais à louer (appartement, maison) est proposé en entier : sa « chambre » unique porte le nom du bien
+const logementEntier = (b) => !(b.chambres || []).length && !!b.loyer_prevu;
+const toutesChambres = () => S.cfg.biens.flatMap((b) => logementEntier(b) ? [[b.nom, `${b.nom} (logement entier)`]] : (b.chambres || []).map((c) => [c.cle, c.cle === b.nom ? b.nom : `${b.nom} – ${c.nom}`]));
 const bienDeChambre = (cle) => S.cfg.biens.find((b) => (b.chambres || []).some((c) => c.cle === cle));
 
 // ---------- Accueil ----------
@@ -637,7 +639,7 @@ window.ouvrirDecompteAppli = (nom) => { const bien = bienDeChambre(S.cfg.baux[no
 function champsBail(bl = {}, nouveau = false, chambre) {
   return [
     ...(nouveau ? [{ id: "nom", label: "Prénom et nom", requis: true }] : [{ id: "nom", label: "Prénom et nom", valeur: S.fiche, aide: "Changer le nom ici renomme le locataire partout." }]),
-    { id: "chambre", label: "Chambre", type: "select", options: toutesChambres(), valeur: bl.chambre || chambre },
+    { id: "chambre", label: "Chambre ou logement", type: "select", options: toutesChambres(), valeur: bl.chambre || chambre },
     { id: "civilite", label: "Civilité", type: "select", options: ["Monsieur", "Madame"], valeur: bl.civilite || "Monsieur" },
     { id: "nom_courrier", label: "Nom sur les courriers", valeur: bl.nom_courrier, aide: "Ex. Jean DUPONT" },
     { id: "debut", label: "Début du bail", type: "date", valeur: bl.debut, requis: true },
@@ -676,7 +678,10 @@ const ACTIONS = {
       cherche: v.cherche || sansAccent(v.nom), statut: v.statut, fin_a_confirmer: v.fin_a_confirmer || undefined,
       chambre_courrier: (bienDeChambre(v.chambre)?.chambres || []).find((c) => c.cle === v.chambre)?.nom,
       loyers: [{ depuis: v.debut.slice(0, 7), montant: total }], dettes_extra: [], echeances: [] };
-    modifier([{ action: "definir", chemin: ["baux", v.nom], valeur: bail }], `Nouveau locataire ${v.nom}`);
+    const iE = S.cfg.biens.findIndex((b) => logementEntier(b) && b.nom === v.chambre), bE = S.cfg.biens[iE], nomE = bE ? bE.nom.split(" – ")[1] || "Logement" : null;
+    if (bE) bail.chambre_courrier = nomE.toLowerCase();
+    modifier([...(bE ? [{ action: "definir", chemin: ["biens", iE, "chambres"], valeur: [{ nom: nomE, cle: bE.nom }] }, { action: "definir", chemin: ["biens", iE, "type"], valeur: String(bE.type || nomE).replace(/ en rénovation.*$/i, "") }] : []),
+      { action: "definir", chemin: ["baux", v.nom], valeur: bail }], `Nouveau locataire ${v.nom}`);
     aller("locataires", v.nom);
   }),
   modifierLoc: () => {
