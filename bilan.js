@@ -42,6 +42,7 @@ export function rapportBilan(B, bailleur) {
   const tab = (tete, lignes, total) => `<table style="width:100%;border-collapse:collapse;font-size:10pt;margin:6px 0 14px"><tr>${tete.map((x, i) => `<th style="padding:3px 6px;border-bottom:1px solid #333;${i ? "text-align:right" : "text-align:left"}">${h(x)}</th>`).join("")}</tr>${lignes.map((l) => ligne(l)).join("")}${total ? ligne(total, true) : ""}</table>`;
   const T = B.total;
   return `<h1 style="font-size:16pt">Bilan de ${nomMois(B.mois)}</h1><p>${h(bailleur || "")}</p>
+  <div class="cles">${[["Résultat", T.resultat, true], ["Loyers reçus", T.loyers], ["Impayés", B.impayes], ["Patrimoine net", B.patrimoine.net]].map(([t, v, c]) => `<div><small>${t}</small><b class="${c ? (v >= 0 ? "pos" : "neg") : ""}">${eur(Math.round(v))}</b></div>`).join("")}</div>
   <h2 style="font-size:13pt">L'essentiel</h2>
   <ul>
     <li>Résultat des biens loués : <b>${eur(T.resultat)}</b> (loyers reçus ${eur(T.loyers)} sur ${eur(T.attendu)} attendus, dépenses ${eur(T.factures)}, crédits ${eur(T.credits)}).</li>
