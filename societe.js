@@ -7,6 +7,7 @@ import { bilanCharges, controlePrecompte } from "./charges.js";
 import { blocChasseur, blocArchiviste } from "./bureau.js";
 import { barres, jauge } from "./visuels.js";
 import { tenueProjet } from "./tenue.js";
+import { oeilPatrimoine } from "./strategie.js";
 import { bloc } from "./ui.js";
 
 const h = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -19,6 +20,16 @@ const ICO = {
   chasseur: '<circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/>',
 };
 const NOMS = { directeur: "Directeur", comptable: "Comptable", secretaire: "Secrétaire", archiviste: "Archiviste", chasseur: "Chasseur", location: "Agent de location", patron: "toi" };
+// L'objectif commun : chaque agent y a sa part
+const PART = {
+  directeur: "Refuse ce qui ne respecte pas la règle et pousse ce qui fait rentrer du cash plus vite.",
+  comptable: "Vérifie que chaque achat laisse du cash, résiste à un imprévu et laisse la banque suivre sur le suivant.",
+  secretaire: "Récupère vite ce qui est dû : un retard de loyer, c'est de l'argent en moins pour rebondir.",
+  archiviste: "Garde des dossiers complets : la banque et le notaire vont plus vite quand tout est prêt.",
+  chasseur: "Écarte les biens qui font joli et garde ceux qui passent les quatre questions.",
+  location: "Remplit vite, au bon loyer : un mois vide mange le cash de l'achat suivant.",
+};
+const blocRegle = (S) => { const b = oeilPatrimoine({ prix: 1, travaux: 0, loyer: 1 }, S.cfg.regle_achat); return bloc("regle-achat", "Notre règle d'achat", "4 questions", `<p style="margin:0 0 4px"><b>On n'achète que ce qui permet d'acheter le suivant.</b></p><div class="menu-l sans">${b.questions.map((x, i) => `<div class="fixe"><b>${i + 1}. ${x.q}<small>${x.but.charAt(0).toUpperCase() + x.but.slice(1)}</small></b></div>`).join("")}</div><p class="gris petit">Un seul « non », ou une réponse inconnue, et l'équipe ne propose pas l'achat à ce prix. Ce sont des estimations, à vérifier sur place.</p>`); };
 const icone = (a) => `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${ICO[a]}</svg>`;
 // Peaufinage du texte : « 474,00 € » → « 474 € » (les centimes restent quand il y en a)
 const poli = (t) => String(t).replace(/(\d),00(?=\s*€)/g, "$1");
@@ -231,6 +242,9 @@ export function societe(S) {
     const go = (ch.go || []).slice(0, 3);
     const nbSrc = (ch.sources || []).length;
     if (!go.length) dit("chasseur", "directeur", `Passage du ${dateFr(ch.date)} : ${ch.lus} annonces lues${nbSrc > 1 ? ` sur ${nbSrc} sources` : ""}, rien de sûr à 10 % ou plus pour l'instant${(ch.pepites || []).some((p) => !enchereFinie(p)) ? ", mais des pistes à vérifier" : ""}.`);
+    // Le bien le plus proche de la règle commune, et ce qui lui manque
+    const vus = [...new Map([...(ch.go || []), ...(ch.surveiller || []), ...(ch.pepites || [])].filter((b) => !enchereFinie(b)).map((b) => [String(b.id), b])).values()].map((b) => ({ b, o: oeilPatrimoine(b, S.cfg.regle_achat) })).filter((x) => x.o).sort((x, y) => y.o.oui - x.o.oui || y.o.cash - x.o.cash);
+    if (vus.length && !vus[0].o.valide) { const { b, o } = vus[0]; dit("chasseur", "directeur", `Aucun bien ne passe nos quatre questions. Le plus proche : ${b.ville} à ${eur(b.prix)}, ${o.oui} sur 4. Il lui manque : ${[...o.non, ...o.inconnu].map((x) => x.q.toLowerCase() + (x.ok == null ? " (valeur à estimer)" : "")).join(", ")}.`); }
     const pannes = (ch.sources || []).filter((x) => x.erreur);
     // message_panne (rapport du chasseur) : texte du jour, ou null = panne déjà signalée, on se tait ; absent = ancien format
     const anciennes = pannes.filter((x) => x.message_panne === undefined), textesPanne = pannes.filter((x) => x.message_panne).map((x) => x.message_panne);
@@ -249,7 +263,7 @@ export function societe(S) {
     // Le chasseur présente les biens à 10 % ; le comptable répond une fois pour tous ceux qu'on ne peut pas suivre (raisons communes), et en détail pour les autres.
     const refus = [];
     for (const b of go) {
-      const v = avisAchat(cap, b); avis[b.id] = v;
+      const v = avisAchat(cap, b, S.cfg.regle_achat); avis[b.id] = v;
       if (v.ok) {
         dit("chasseur", "comptable", `${b.ville} : ${b.titre || "bien"} à ${eur(b.prix)}, rendement estimé ${String(b.rendement).replace(".", ",")} %, budget tout compris ~${eur(v.budget)}. On peut se positionner ?`);
         dit("comptable", "chasseur", `Oui, c'est dans nos moyens${v.cfNouveau != null ? ` (cash-flow estimé ${eur(v.cfNouveau)}/mois)` : ""}. Je préviens le directeur.`, "vert");
@@ -334,7 +348,7 @@ export function vueSociete(S) {
     const extra = { directeur: prioritesDuJour(note), location: R.biens.filter((b) => b.location && !b.loue).map(blocLocation).join("") + blocChambres(S), comptable: blocAbonnements(S), secretaire: blocSuivis(S) + blocProcedures(S), chasseur: blocChasseur(E.chasseur, S.cfg), archiviste: blocArchiviste(E.archiviste) }[a] || "";
     return seg + `<p><a href="#" data-a="voirAgent">← Équipe</a></p>
     <div class="carte fiche-agent">${personnage(a, travaille(a))}<div class="ligne"><div><b style="font-size:20px">${PERSOS[a].prenom}</b> <span class="gris">· ${NOMS[a]}</span></div><span class="badge ${travaille(a) ? "vert" : "gris"}">${travaille(a) ? "au travail" : "en pause"}</span></div><div class="gris petit">${etat[a]}</div>
-    <p style="margin:12px 0 0">${DESCR[a]}</p><div class="boutons"><button class="btn principal" data-a="consigneAgent" data-x="${a}">Donner une consigne</button></div></div>
+    <p style="margin:12px 0 0">${DESCR[a]}</p><p class="gris petit" style="margin:8px 0 0"><b>Sa part dans l'objectif :</b> ${PART[a]}</p><div class="boutons"><button class="btn principal" data-a="consigneAgent" data-x="${a}">Donner une consigne</button></div></div>
     ${(bulletin(S)[a] || []).length ? `<h2>Son bulletin</h2><div class="equipe">${bulletin(S)[a].map(([l, v, ok]) => `${(() => { const q = String(v).match(/^(\d+)\/(\d+)/); return q ? `<div class="agent" style="display:block"><div class="ligne"><span>${h(l)}</span><b>${q[1]} sur ${q[2]}</b></div><div class="hb-p" style="margin-top:8px"><i class="${ok ? "vert" : "orange"}" style="width:${Math.max(1, 100 * q[1] / (+q[2] || 1)).toFixed(1)}%"></i></div></div>` : `<div class="agent"><div class="qui"><span>${h(l)}</span></div><span class="badge ${ok ? "vert" : "orange"}">${h(v)}</span></div>`; })()}`).join("")}</div>` : ""}
     ${extra}
     <div class="carte groupe">${bloc("dit-" + a, "Ce que dit " + PERSOS[a].prenom, pl(mm.length, "message"), mm.length ? `<div class="fil">${mm.map((x) => `<div class="evt ${x.niveau || ""}"><div><div class="petit gris">${PERSOS[x.de]?.prenom || NOMS[x.de] || x.de} → ${PERSOS[x.a]?.prenom || NOMS[x.a] || x.a}</div><div>${h(x.texte)}</div></div></div>`).join("")}</div>` : `<p class="gris petit">Rien à signaler aujourd'hui.</p>`)}${bloc("consignes-" + a, "Tes consignes", cc.length ? String(cc.length) : "aucune", cc.length ? `<div class="equipe">${cc.map((m) => { const [c, t] = etatMsg[m.statut] || etatMsg.nouveau; return `<div class="agent"><div class="qui"><span>${h(m.texte)}</span><span class="gris petit">${h(m.date)}${m.reponse ? " · " + h(m.reponse) : ""}</span></div><span class="badge ${c}">${t}</span></div>`; }).join("")}</div>` : `<p class="gris petit">Aucune consigne pour l'instant.</p>`)}</div>`;
@@ -343,7 +357,7 @@ export function vueSociete(S) {
     const ligneMsg = (x) => { const p = PERSOS[x.de]; return `<div class="evt ${x.niveau || ""}"><span class="pastille-av" style="background:${p ? p.habit : "#8b91a1"}">${p ? p.prenom[0] : "•"}</span><div><div class="petit gris">${p ? p.prenom : NOMS[x.de] || x.de} → ${PERSOS[x.a]?.prenom || NOMS[x.a] || x.a}</div><div>${h(x.texte)}</div></div></div>`; };
     const nbMsg = (S.cfg.messages_directeur || []).length;
     return seg + prioritesDuJour(note) + `<div class="boutons" style="margin:0 0 12px"><button class="btn principal" data-a="ecrireDirecteur">Écrire à Marc</button></div>` + bureauVivant(S, msgs, etat, travaille) + `<p class="gris petit" style="text-align:center">Touche un employé pour voir son travail et lui donner une consigne.</p>
-    <div class="carte groupe">${bloc("tes-messages", "Tes messages", nbMsg ? String(nbMsg) : "", filDirecteur(S))}${bloc("echanges", "Ce que l’équipe se dit", pl(msgs.length, "message"), `<div class="fil">${msgs.map(ligneMsg).join("") || `<p class="gris">Calme plat.</p>`}</div>`)}${bloc("journal", "Journal des jours passés", "", blocJournal(S))}</div>
+    <div class="carte groupe">${blocRegle(S)}${bloc("tes-messages", "Tes messages", nbMsg ? String(nbMsg) : "", filDirecteur(S))}${bloc("echanges", "Ce que l’équipe se dit", pl(msgs.length, "message"), `<div class="fil">${msgs.map(ligneMsg).join("") || `<p class="gris">Calme plat.</p>`}</div>`)}${bloc("journal", "Journal des jours passés", "", blocJournal(S))}</div>
     <p class="gris petit">Les agents ne contactent personne et ne paient rien : tout ce qui sort passe par toi.</p>`;
   }
   if (sous === "dossiers") {
