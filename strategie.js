@@ -9,6 +9,14 @@ const BAREME = [[30, 28], [40, 21.85], [50, 20.05], [60, 18.9], [70, 18.1], [80,
 export const tauxFrais = (b, prix = b.prix) => (b.vente_publique ? (BAREME.find(([max]) => prix <= max * 1000)?.[1] ?? 12.95) / 100 : .15);
 export const coutAchat = (b, prix = b.prix) => prix * (1 + tauxFrais(b, prix)); // prix + frais, sans les travaux
 
+// Revenu cadastral (RC) : il décide du précompte (environ 1,2 × le RC par an, constaté sur les biens actuels) et de l'impôt (RC × 2,3 × 1,4, taxé vers 47 %).
+// Les 25 % de frais et 12 % d'impôt couvrent un RC normal ; seul ce qui dépasse est retiré, par mois. RC inconnu = rien de plus.
+export function surplusRc(b, loyer = b.loyer, P = REGLE) {
+  if (!b.rc || !loyer) return { avant: 0, impot: 0, total: 0 };
+  const precompte = b.rc * 1.2 / 12, impots = b.rc * 2.3 * 1.4 * .47 / 12;
+  return { avant: Math.max(0, precompte - .075 * loyer), impot: Math.max(0, impots - P.part_impot * loyer), total: Math.round(precompte + impots) };
+}
+
 // Le prix d'achat le plus haut (au millier) qui passe la règle, et la valeur après travaux qu'il faut alors faire confirmer.
 // Valeur connue : le prix tient compte des quatre questions. Valeur inconnue : des trois premières seulement.
 export function prixRegle(b, reglages = {}) {
@@ -25,9 +33,9 @@ export function prixRegle(b, reglages = {}) {
 export function oeilPatrimoine(b, reglages = {}) {
   const P = { ...REGLE, ...reglages }, travaux = b.a_creer?.travaux ?? b.travaux, budget = b.a_creer && b.prix ? coutAchat(b) + travaux : b.budget || (b.prix && travaux != null ? coutAchat(b) + travaux : null);
   if (!b.loyer || !budget || b.surface_douteuse) return null;
-  const rendement = Math.floor(12000 * b.loyer / budget) / 10, cash = Math.round(b.loyer * (1 - P.part_frais) - mens(budget, P));
-  const net = Math.round(b.loyer * (1 - P.part_frais - P.part_impot) - mens(budget, P)); // après impôt : c'est lui qui doit atteindre le seuil (décision du 17/12/2026)
-  const choc = Math.round(b.loyer * (1 - P.choc_loyer) * (1 - P.part_frais) - mens(budget + P.choc_travaux * (travaux || 0), P));
+  const rendement = Math.floor(12000 * b.loyer / budget) / 10, rc = surplusRc(b, b.loyer, P), cash = Math.round(b.loyer * (1 - P.part_frais) - rc.avant - mens(budget, P));
+  const net = Math.round(b.loyer * (1 - P.part_frais - P.part_impot) - rc.avant - rc.impot - mens(budget, P)); // après impôt : c'est lui qui doit atteindre le seuil (décision du 17/12/2026)
+  const choc = Math.round(b.loyer * (1 - P.choc_loyer) * (1 - P.part_frais) - rc.avant - mens(budget + P.choc_travaux * (travaux || 0), P));
   const garantie = b.valeur_apres ? Math.round(b.valeur_apres * P.ltv - budget) : null; // ce que la banque accepterait encore de prêter sur ce bien
   const questions = [
     { cle: "rentable", q: "Rentable", ok: rendement >= P.rendement, v: rendement.toFixed(1).replace(".", ",") + " % brut", but: `au moins ${P.rendement} % tout compris` },
