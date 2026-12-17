@@ -157,12 +157,12 @@ export function societe(S) {
   for (const c of bilanCharges(S.res)) {
     const nomB = c.bien.nom.split(" – ")[0], autres = c.aVerifier.map((x) => `« ${x.poste} » (${eur(x.total)})`).join(" et ");
     const tiers = c.viaTiers.map((v) => `dont ${eur(Math.round(v.recuperable))} payés via « ${v.poste} » (part mazout, eau et communs du dernier décompte ; l'assurance reste à ta charge)`).join(", ");
-    if (tiers && c.couverture != null && c.couverture >= 90 && c.couverture <= 120)
+    if (tiers && c.couverture != null && !c.tropBas && c.couverture <= 120)
       dit("comptable", "directeur", `${nomB}, charges sur 12 mois : ${eur(c.provisions)} de provisions dues pour environ ${eur(Math.round(c.reel))} de frais récupérables, ${tiers}. Couverture : ${c.couverture} %, les provisions suffisent.${autres ? ` À vérifier : ${autres}.` : ""} Au décompte, encoder poste par poste le décompte annuel réel reçu pour cette provision.`);
-    else if (c.couverture != null && (c.couverture > 120 || c.couverture < 90)) {
+    else if (c.couverture != null && (c.couverture > 120 || c.tropBas)) {
       const nb = Math.max(1, (c.bien.chambres || []).length), conseil = c.conseil;
       dit("comptable", "directeur", `${nomB}, charges sur 12 mois : ${eur(c.provisions)} de provisions dues pour environ ${eur(Math.round(c.reel))} de frais récupérables${tiers ? ", " + tiers : ""}. Couverture : ${c.couverture} %. ` +
-        (c.couverture < 90 ? `Les provisions ne couvrent pas les frais : au décompte, il faudra réclamer environ ${eur(Math.round(-c.ecart))} au total (≈ ${eur(Math.round(-c.ecart / nb))} par chambre sur un an). Pour les prochains baux, une provision d'environ ${eur(conseil)} par chambre couvrirait les frais${c.prevus.length && c.reelPrevu > c.reel ? ` (en comptant ${c.prevus.map((x) => `${x.poste.toLowerCase()} : ${eur(x.annuel)} par an annoncés par ${x.source}`).join(", ")}, soit environ ${eur(Math.round(c.reelPrevu))} de frais pour l'année à venir)` : ""}.`
+        (c.tropBas ? `${c.couverture < 90 ? `Les provisions ne couvrent pas les frais : au décompte, il faudra réclamer environ ${eur(Math.round(-c.ecart))} au total (≈ ${eur(Math.round(-c.ecart / nb))} par chambre sur un an).` : "Cela suffit à peu près pour l'année passée, pas pour celle qui vient."} Pour les prochains baux, une provision d'environ ${eur(conseil)} par chambre couvrirait les frais${c.prevus.length && c.reelPrevu > c.reel ? ` (en comptant ${c.prevus.map((x) => `${x.poste.toLowerCase()} : ${eur(x.annuel)} par an annoncés par ${x.source}`).join(", ")}, soit environ ${eur(Math.round(c.reelPrevu))} de frais pour l'année à venir)` : ""}.`
           : `Les provisions dépassent les frais : prévoir un remboursement d'environ ${eur(Math.round(c.ecart))} au décompte, ou une provision d'environ ${eur(conseil)} par chambre pour les prochains baux.`) +
         (autres ? ` À vérifier : ${autres} (déjà refacturé au décompte précédent ?).` : "") + (tiers ? " Au décompte, encoder poste par poste le décompte annuel réel reçu pour cette provision." : ""), "orange");
     }
@@ -266,9 +266,10 @@ export function societe(S) {
     const go = (ch.go || []).slice(0, 3);
     const nbSrc = (ch.sources || []).length;
     if (!go.length) dit("chasseur", "directeur", `Passage du ${dateFr(ch.date)} : ${ch.lus} annonces lues${nbSrc > 1 ? ` sur ${nbSrc} sources` : ""}, rien de sûr à 10 % ou plus pour l'instant${(ch.pepites || []).some((p) => !enchereFinie(p)) ? ", mais des pistes à vérifier" : ""}.`);
-    // Le bien le plus proche de la règle commune, et ce qui lui manque
-    const vus = [...new Map([...(ch.go || []), ...(ch.surveiller || []), ...(ch.pepites || [])].filter((b) => !enchereFinie(b)).map((b) => [String(b.id), b])).values()].map((b) => ({ b, o: oeilPatrimoine(b, S.cfg.regle_achat) })).filter((x) => x.o).sort((x, y) => y.o.oui - x.o.oui || y.o.net - x.o.net);
-    if (vus.length && !vus[0].o.valide) { const { b, o } = vus[0]; dit("chasseur", "directeur", `Aucun bien ne passe nos quatre questions. Le plus proche : ${b.ville} à ${eur(b.prix)}, ${o.oui} sur 4. Il lui manque : ${[...o.non, ...o.inconnu].map((x) => x.q.toLowerCase() + (x.ok == null ? " (valeur à estimer)" : "")).join(", ")}.${(() => { const p = prixRegle(b, S.cfg.regle_achat); return !p?.prix ? "" : b.prix > p.prix ? ` Il passerait à ${eur(p.prix)} au plus.` : o.inconnu.length ? ` Il faut qu'il vaille au moins ${eur(p.valeurAuPrix)} après travaux.` : ""; })()}`); }
+    // Le bien le plus proche de la règle commune parmi ceux qu'on peut payer, et ce qui lui manque
+    const aPortee = capacite(R, E)?.maintenant?.budget || 0, toutCompris = (b) => b.a_creer?.budget || b.budget || b.prix;
+    const vus = [...new Map([...(ch.go || []), ...(ch.surveiller || []), ...(ch.pepites || [])].filter((b) => !enchereFinie(b) && !b.sous_option && (!aPortee || toutCompris(b) <= aPortee)).map((b) => [String(b.id), b])).values()].map((b) => ({ b, o: oeilPatrimoine(b, S.cfg.regle_achat) })).filter((x) => x.o).sort((x, y) => y.o.oui - x.o.oui || y.o.net - x.o.net);
+    if (vus.length && !vus[0].o.valide) { const { b, o } = vus[0]; dit("chasseur", "directeur", `Aucun bien ${aPortee ? `à notre portée (${eur(aPortee)} tout compris) ` : ""}ne passe nos quatre questions. Le plus proche : ${b.ville} à ${eur(b.prix)}, ${o.oui} sur 4. Il lui manque : ${[...o.non, ...o.inconnu].map((x) => x.q.toLowerCase() + (x.ok == null ? " (valeur à estimer)" : "")).join(", ")}.${(() => { const p = prixRegle(b, S.cfg.regle_achat); return !p?.prix ? "" : b.prix > p.prix ? ` Il passerait à ${eur(p.prix)} au plus.` : o.inconnu.length ? ` Il faut qu'il vaille au moins ${eur(p.valeurAuPrix)} après travaux.` : ""; })()}`); }
     const pannes = (ch.sources || []).filter((x) => x.erreur);
     // message_panne (rapport du chasseur) : texte du jour, ou null = panne déjà signalée, on se tait ; absent = ancien format
     const anciennes = pannes.filter((x) => x.message_panne === undefined), textesPanne = pannes.filter((x) => x.message_panne).map((x) => x.message_panne);
@@ -276,8 +277,10 @@ export function societe(S) {
     if (textesPanne.length) dit("chasseur", "directeur", textesPanne.join(" "), "orange");
     const moyens = capacite(R, E)?.maintenant?.budget, pepites = (ch.pepites || []).filter((p) => !enchereFinie(p)).map((p) => ({ ...p, urgent: urgentPour(p, moyens) }));
     for (const p of [...pepites].sort((x, y) => (y.urgent ? 1 : 0) - (x.urgent ? 1 : 0)).slice(0, 6)) {
+      const pr = prixRegle(p, S.cfg.regle_achat), trop = moyens > 0 && toutCompris(p) > moyens, hors = !!pr && p.prix > pr.prix;
+      const regle = `${hors ? (pr.prix ? ` Notre règle : ${eur(pr.prix)} au plus.` : " Ne passe pas notre règle, même moins cher.") : ""}${trop ? ` Trop cher pour nous aujourd'hui : environ ${eur(toutCompris(p))} tout compris.` : ""}`;
       const fin = p.fin_enchere ? ` Fin de l'enchère : ${dateFr(p.fin_enchere.slice(0, 10))}${p.fin_enchere.length > 10 ? " à " + p.fin_enchere.slice(11, 16) : ""}.` : "";
-      dit("chasseur", "directeur", `${p.urgent ? "URGENT – " : ""}Pépite (score ${p.score}) : ${p.raison} Source : ${[...new Set((p.sources || [{ nom: p.source }]).map((x) => x.nom))].join(" + ")}.${fin}${(() => { const act = Math.max(p.enchere_actuelle || 0, p.prix || 0); return /dépassée/.test(p.raison || "") ? "" : p.prix_max && act > p.prix_max ? ` Déjà au-dessus du prix qui donne 10 % (${eur(act)}${p.enchere_actuelle ? " en enchère" : ""} pour ${eur(p.prix_max)}) : hors de nos critères à ce prix.` : p.enchere_actuelle ? ` Enchère actuelle : ${eur(p.enchere_actuelle)}.` : ""; })()}`, p.urgent ? "rouge" : "vert");
+      dit("chasseur", "directeur", `${p.urgent ? "URGENT – " : ""}Pépite (score ${p.score}) : ${p.raison} Source : ${[...new Set((p.sources || [{ nom: p.source }]).map((x) => x.nom))].join(" + ")}.${fin}${regle}${(() => { const act = Math.max(p.enchere_actuelle || 0, p.prix || 0); return /dépassée/.test(p.raison || "") ? "" : p.prix_max && act > p.prix_max ? ` Déjà au-dessus du prix qui donne 10 % (${eur(act)}${p.enchere_actuelle ? " en enchère" : ""} pour ${eur(p.prix_max)}) : hors de nos critères à ce prix.` : p.enchere_actuelle ? ` Enchère actuelle : ${eur(p.enchere_actuelle)}.` : ""; })()}`, p.urgent ? "rouge" : hors || trop ? "" : "vert");
     }
     if (pepites.length) dit("directeur", "chasseur", `Bien noté. Les faits viennent des annonces, le reste est ton estimation : on vérifie sur place avant toute offre.`);
     const baisses = [...(ch.go || []), ...(ch.surveiller || [])].filter((b) => b.baisse);
@@ -530,7 +533,7 @@ const AVANCE_ANNONCE = 76;
 export function chambresARelouer(S) {
   const R = S.res, AUJ = R.AUJ, jMax = Math.max(S.cfg.alertes?.jours_avant_fin_bail || 120, 136), out = [];
   // Provisions trop basses pour les frais réels : la prochaine location part avec la provision conseillée par le comptable
-  const conseilCharges = Object.fromEntries(bilanCharges(R).filter((x) => x.couverture != null && x.couverture < 90).map((x) => [x.bien.id, x.conseil]));
+  const conseilCharges = Object.fromEntries(bilanCharges(R).filter((x) => x.couverture != null && x.tropBas).map((x) => [x.bien.id, x.conseil]));
   for (const b of R.biens) for (const ch of b.chambres || []) {
     const baux = R.baux.filter((x) => x.bail.chambre === ch.cle && !x.termine);
     const suivant = baux.some((x) => x.bail.debut > AUJ);
