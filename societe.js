@@ -219,7 +219,7 @@ export function societe(S) {
     if (inc.length) dit("archiviste", "secretaire", `Dossiers de locataires incomplets : ${inc.map((d) => `${d.nom} ${d.total - d.manque}/${d.total}`).join(", ")}. Il manque surtout les attestations d’assurance incendie des locataires : lettre « Demande de documents » prête dans chaque fiche.`, inc.some((d) => d.total - d.manque <= 1) ? "orange" : "");
   }
   if (ar && ar.date) {
-    for (const t of ar.urgents || []) dit("archiviste", "secretaire", t, "orange");
+    for (const t of pointsGroupes(ar.urgents || [])) dit("archiviste", "secretaire", t, "orange");
     if (!ar.urgents?.length) dit("archiviste", "directeur", `Contrôle du ${dateFr(ar.date)} : ${ar.fichiers} fichiers, rien d'urgent${ar.bleu ? `, ${ar.bleu} petits points de rangement` : ""}.`);
   }
 
@@ -514,6 +514,16 @@ function blocCandidats(b) {
     <div><b>${h(c.nom)}</b> <span class="badge ${n.niveau}">${n.ratio ? n.ratio.toFixed(1).replace(".", ",") + " × le loyer" : "revenus ?"}</span><div class="gris petit">${h(c.statut || "Nouveau")}${c.visite ? " · visite le " + dateFr(c.visite) : ""}${c.dossier_complet ? " · dossier complet" : " · dossier incomplet"}${c.garant ? " · garant" : ""}</div></div>
     <span style="white-space:nowrap">${/Retenu|Pressenti/.test(c.statut || "") && !(b.chambres || []).some((x) => x.reserve || x.bail) ? `<button class="btn petit" data-a="creerBail" data-x="${b.id}:${c.j}">Créer son bail</button> ` : ""}<button class="btn petit" data-a="modifierCandidat" data-x="${b.id}:${c.j}">✎</button></span></div>`; }).join("")}
   ${bloc("aide-candidats", "Ce qu’on peut demander", "", `<p class="gris petit">Revenus nets du ménage comparés au loyer + charges (garant compté à moitié). On ne demande que ce que la loi permet : identité, composition de ménage, montant des revenus, preuve de paiement des loyers précédents.</p>`, { simple: true })}`;
+}
+
+// Paul : un message par sujet, avec tous les locataires concernés, au lieu d'un message par locataire
+export function pointsGroupes(L) {
+  const etats = [], gar = [], reste = [];
+  for (const t of L) { const i = t.indexOf(" : "), nom = t.slice(0, i), m = t.match(/garantie de (.+?€)/);
+    if (/État des lieux d’entrée introuvable/.test(t)) etats.push({ nom, t }); else if (i > 0 && m) gar.push({ nom, montant: m[1], t }); else reste.push(t); }
+  if (etats.length > 1) { const rep = etats[0].t.match(/Repère utile : (.*)$/); reste.push(`État des lieux d’entrée introuvable pour ${etats.map((x) => x.nom).join(" et ")}.${rep && etats.every((x) => x.t.includes(rep[0])) ? " " + rep[0] : ""}`); } else reste.push(...etats.map((x) => x.t));
+  if (gar.length > 1) reste.push(`${gar.length} garanties locatives sont gardées sur ton compte : ${gar.map((x) => `${x.nom} ${x.montant}`).join(", ")}. La loi wallonne (décret du 15/03/2018, art. 62) demande un compte bloqué au nom du locataire ; en attendant, elles doivent lui rapporter des intérêts.${gar.some((x) => /demander au juge/.test(x.t)) ? ` Pour ${gar.find((x) => /demander au juge/.test(x.t)).nom} : demander au juge de l'imputer sur la dette, pas besoin d'ouvrir un compte.` : ""} Pour les autres : voir avec ta banque.`); else reste.push(...gar.map((x) => x.t));
+  return reste;
 }
 
 // Loyer plancher : à partir de quand le bien se paie tout seul
