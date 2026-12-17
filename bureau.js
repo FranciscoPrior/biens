@@ -1,4 +1,4 @@
-import { flou, sousMiseAPrix, oeilPatrimoine, prixRegle, urgentPour } from "./strategie.js";
+import { repli, flou, sousMiseAPrix, oeilPatrimoine, prixRegle, urgentPour } from "./strategie.js";
 import { rapportBilan } from "./bilan.js";
 import { bascule } from "./visuels.js";
 import { bloc } from "./ui.js";
@@ -240,7 +240,7 @@ function carteBien(b, regle, moyens) {
       <div><small>Prix max</small><strong>${vague ? "?" : pr ? (pr.prix && !sousMiseAPrix(b, pr.prix) ? eur(pr.prix) : "aucun") : b.prix_max ? eur(b.prix_max) : "?"}</strong></div>
       <div><small>Cash après impôt</small><strong class="${vague ? "" : (o?.net || 0) >= 0 ? "pos" : "neg"}">${o && !vague ? eur(o.net) : "?"}</strong></div>
     </div>
-    ${vague ? "" : quatreQuestions(b, regle)}${conseil ? `<p class="petit" style="margin:4px 0 8px"><b>${conseil}</b></p>` : ""}${(b.alertes || []).map((x) => `<p class="petit" style="margin:4px 0 8px;color:var(--orange)">${h(x.texte)}</p>`).join("")}
+    ${vague ? "" : quatreQuestions(b, regle)}${conseil ? `<p class="petit" style="margin:4px 0 8px"><b>${conseil}</b></p>` : ""}${(() => { const r = repli(b); return r && r.cashflow < 0 ? `<p class="petit" style="margin:4px 0 8px;color:var(--orange)">Si la colocation ne prend pas : louée à une famille (${eur(r.loyer)}), il manquerait environ ${eur(-r.cashflow)} par mois.</p>` : ""; })()}${(b.alertes || []).map((x) => `<p class="petit" style="margin:4px 0 8px;color:var(--orange)">${h(x.texte)}</p>`).join("")}
     ${bloc("bien-" + b.id, "Le détail", "", `<p class="petit" style="margin-top:0">Loyer estimé <b>${b.loyer ? eur(b.loyer) : "?"}</b> / mois · travaux estimés <b>${b.travaux != null ? eur(b.travaux) : "?"}</b>${b.a_creer ? ` (<b>${eur(b.a_creer.travaux)}</b> si les logements sont à créer)` : ""}</p>
     <p class="gris petit">${nb(b.km)} km de chez toi · ${b.surface ? b.surface + " m²" : "surface ?"}${b.chambres ? " · " + b.chambres + " ch." : ""} · PEB ${h(b.peb || "?")} · vu le ${dateFr(b.vu)}${b.hors_budget && !b.budget ? " · au-dessus des 300 000 € tout compris" : ""}${b.vente_publique ? " · vente publique" : ""}${b.fin_enchere || b.enchere?.fin ? " · fin de l'enchère le " + dateFr(String(b.fin_enchere || b.enchere.fin).slice(0, 10)) : ""}${b.score != null ? " · score " + b.score : ""}</p>
     ${(b.scenarios || []).length > 1 ? `<p class="petit"><b>Façons de louer :</b> ${b.scenarios.map((x) => `${x.cle === b.strategie ? "<b>✓ " : ""}${h(x.nom)} ${pctB(x.rendement)} (${eur(x.loyer)}/mois)${x.cle === b.strategie ? "</b>" : ""}`).join(" · ")}</p>` : ""}
