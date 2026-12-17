@@ -1,7 +1,7 @@
 // La règle commune de l'équipe : on n'achète que ce qui permet d'acheter le suivant.
 // Quatre questions posées à chaque bien, les mêmes pour tous les agents (Thomas, Claire, le directeur et l'appli).
 // Aucune donnée personnelle ici. Ce sont des estimations, pas un conseil d'investissement.
-export const REGLE = { rendement: 10, cashflow_min: 100, choc_travaux: .2, choc_loyer: .1, ltv: .8, taux: .036, duree_ans: 25, part_frais: .25 };
+export const REGLE = { rendement: 10, cashflow_min: 100, choc_travaux: .2, choc_loyer: .1, ltv: .8, taux: .036, duree_ans: 25, part_frais: .25, part_impot: .12 }; // part_impot : impôt sur le bien loué, en part du loyer (estimé sur les biens actuels) ; affiché, sans changer les quatre questions
 const mens = (c, P) => { const t = P.taux / 12, n = P.duree_ans * 12; return c * t / (1 - (1 + t) ** -n); };
 
 // Le prix d'achat le plus haut (au millier) qui passe la règle, et la valeur après travaux qu'il faut alors faire confirmer.
@@ -29,5 +29,5 @@ export function oeilPatrimoine(b, reglages = {}) {
     { cle: "rebondir", q: "Permet de rebondir", ok: garantie == null ? null : garantie >= 0, marge: garantie, but: "après travaux, le bien vaut assez pour que la banque suive sur le suivant (dette à 80 % de la valeur au plus)" },
   ];
   const oui = questions.filter((x) => x.ok).length, non = questions.filter((x) => x.ok === false);
-  return { questions, oui, non, inconnu: questions.filter((x) => x.ok == null), cash, choc, garantie, valide: oui === questions.length };
+  return { questions, oui, non, inconnu: questions.filter((x) => x.ok == null), cash, net: Math.round(cash - b.loyer * P.part_impot), choc, garantie, valide: oui === questions.length };
 }
