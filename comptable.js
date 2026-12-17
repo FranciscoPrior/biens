@@ -44,7 +44,9 @@ export function capacite(res, entrees) {
   // Épargne : comptes d'épargne (dernier solde connu) moins une réserve de N mois de mensualités
   const soldes = entrees.soldes || [];
   const epargne = r2(soldes.filter((x) => x.type === "ESTIME").reduce((s, x) => s + x.solde, 0));
-  const reserve = r2(mensualites * P.reserve_mois);
+  // Garanties des locataires reçues sur vos comptes (pas sur un compte bloqué) : cet argent est à rendre, il s'ajoute à la réserve
+  const garanties = r2(res.baux.filter((b) => !b.bail.archive && b.bail.caution_rendue == null && /vers[ée]/i.test(b.bail.caution_note || "") && !/bloqu/i.test(b.bail.caution_note)).reduce((s, b) => s + (+b.bail.caution || 0), 0));
+  const reserve = r2(mensualites * P.reserve_mois + garanties);
   const epargneDispo = Math.max(0, r2(epargne - reserve));
 
   const a = mensualite(1, P);                     // mensualité pour 1 € emprunté
@@ -70,7 +72,7 @@ export function capacite(res, entrees) {
     { ok: maintenant.budget > 0, texte: maintenant.budget > 0 ? `Capacité d'achat : ${maintenant.budget.toLocaleString("fr-BE")} € tout compris.` : "Plus de capacité d'emprunt pour l'instant." },
   ];
   const feu = regles.every((r) => r.ok) ? "vert" : "rouge";
-  return { P, revenus, parPersonne, moisVus, loyers, loyersPrevus, mensualites, dettes, valeur, epargne, reserve, epargneDispo, tauxActuel, maintenant, apres, regles, feu, credits };
+  return { P, revenus, parPersonne, moisVus, loyers, loyersPrevus, mensualites, dettes, valeur, epargne, reserve, garanties, epargneDispo, tauxActuel, maintenant, apres, regles, feu, credits };
 }
 
 // Avis du comptable sur un bien repéré par le chasseur
