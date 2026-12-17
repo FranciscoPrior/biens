@@ -66,7 +66,7 @@ export function capacite(res, entrees) {
   const regles = [
     { ok: !chantiers.length, texte: chantiers.length ? `Chantier en cours sans loyer : ${chantiers.map((b) => b.nom).join(", ")}.` : "Aucun chantier en cours sans loyer." },
     { ok: res.total.arriere <= loyersMois, texte: res.total.arriere <= loyersMois ? "Arriérés de loyer sous un mois de loyers." : `Arriérés de loyer (${eur(Math.round(res.total.arriere))}) au-dessus d'un mois de loyers.` },
-    { ok: cfBiens >= 0, texte: cfBiens >= 0 ? "Cash-flow des biens positif." : `Cash-flow des biens négatif (${eur(Math.round(cfBiens))}/mois).` },
+    { ok: cfBiens >= 0, texte: cfBiens >= 0 ? "Cash-flow des biens positif." : `Cash-flow des biens négatif (${eur(Math.round(cfBiens))}/mois${T?.retard ? ", sans le loyer en retard" : ""}).` },
     { ok: maintenant.budget > 0, texte: maintenant.budget > 0 ? `Capacité d'achat : ${maintenant.budget.toLocaleString("fr-BE")} € tout compris.` : "Plus de capacité d'emprunt pour l'instant." },
   ];
   const feu = regles.every((r) => r.ok) ? "vert" : "rouge";
