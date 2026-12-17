@@ -7,7 +7,7 @@ import { bilanCharges, controlePrecompte } from "./charges.js";
 import { blocChasseur, blocArchiviste } from "./bureau.js";
 import { barres, jauge } from "./visuels.js";
 import { tenueProjet } from "./tenue.js";
-import { plancher, oeilPatrimoine, prixRegle, urgentPour } from "./strategie.js";
+import { sousMiseAPrix, oeilPatrimoine, prixRegle, urgentPour } from "./strategie.js";
 import { prochainAchat, epargneAVenir } from "./budget.js";
 import { bloc } from "./ui.js";
 
@@ -269,7 +269,7 @@ export function societe(S) {
     // Le bien le plus proche de la règle commune parmi ceux qu'on peut payer, et ce qui lui manque
     const aPortee = capacite(R, E)?.maintenant?.budget || 0, toutCompris = (b) => b.a_creer?.budget || b.budget || b.prix;
     const vus = [...new Map([...(ch.go || []), ...(ch.surveiller || []), ...(ch.pepites || [])].filter((b) => !enchereFinie(b) && !b.sous_option && (!aPortee || toutCompris(b) <= aPortee)).map((b) => [String(b.id), b])).values()].map((b) => ({ b, o: oeilPatrimoine(b, S.cfg.regle_achat) })).filter((x) => x.o).sort((x, y) => y.o.oui - x.o.oui || y.o.net - x.o.net);
-    if (vus.length && !vus[0].o.valide) { const { b, o } = vus[0]; dit("chasseur", "directeur", `Aucun bien ${aPortee ? `à notre portée (${eur(aPortee)} tout compris) ` : ""}ne passe nos quatre questions. Le plus proche : ${b.ville} à ${eur(b.prix)}, ${o.oui} sur 4. Il lui manque : ${[...o.non, ...o.inconnu].map((x) => x.q.toLowerCase() + (x.ok == null ? " (valeur à estimer)" : "")).join(", ")}.${(() => { const p = prixRegle(b, S.cfg.regle_achat); return !p?.prix ? "" : plancher(b, p.prix) ? ` Offre minimum : ${eur(b.prix)}, donc on n'enchérit pas. À revoir seulement si personne n'offre et que le notaire baisse le prix de départ à ${eur(p.prix)} ou moins.` : b.prix > p.prix ? ` Il passerait à ${eur(p.prix)} au plus.` : o.inconnu.length ? ` Il faut qu'il vaille au moins ${eur(p.valeurAuPrix)} après travaux.` : ""; })()}`); }
+    if (vus.length && !vus[0].o.valide) { const { b, o } = vus[0]; dit("chasseur", "directeur", `Aucun bien ${aPortee ? `à notre portée (${eur(aPortee)} tout compris) ` : ""}ne passe nos quatre questions. Le plus proche : ${b.ville} à ${eur(b.prix)}, ${o.oui} sur 4. Il lui manque : ${[...o.non, ...o.inconnu].map((x) => x.q.toLowerCase() + (x.ok == null ? " (valeur à estimer)" : "")).join(", ")}.${(() => { const p = prixRegle(b, S.cfg.regle_achat); return !p?.prix ? "" : sousMiseAPrix(b, p.prix) ? ` Offre minimum : ${eur(b.prix)}, donc on n'enchérit pas. À revoir seulement si personne n'offre et que le notaire baisse le prix de départ à ${eur(p.prix)} ou moins.` : b.prix > p.prix ? ` Il passerait à ${eur(p.prix)} au plus.` : o.inconnu.length ? ` Il faut qu'il vaille au moins ${eur(p.valeurAuPrix)} après travaux.` : ""; })()}`); }
     const pannes = (ch.sources || []).filter((x) => x.erreur);
     // message_panne (rapport du chasseur) : texte du jour, ou null = panne déjà signalée, on se tait ; absent = ancien format
     const anciennes = pannes.filter((x) => x.message_panne === undefined), textesPanne = pannes.filter((x) => x.message_panne).map((x) => x.message_panne);
@@ -278,7 +278,7 @@ export function societe(S) {
     const moyens = capacite(R, E)?.maintenant?.budget, pepites = (ch.pepites || []).filter((p) => !enchereFinie(p)).map((p) => ({ ...p, urgent: urgentPour(p, moyens) }));
     for (const p of [...pepites].sort((x, y) => (y.urgent ? 1 : 0) - (x.urgent ? 1 : 0)).slice(0, 6)) {
       const pr = prixRegle(p, S.cfg.regle_achat), trop = moyens > 0 && toutCompris(p) > moyens, hors = !!pr && p.prix > pr.prix;
-      const regle = `${hors ? (pr.prix && plancher(p, pr.prix) ? ` Offre minimum : ${eur(p.prix)}, trop cher pour notre règle : on n'enchérit pas, sauf si le notaire baisse le prix de départ.` : pr.prix ? ` Notre règle : ${eur(pr.prix)} au plus.` : " Ne passe pas notre règle, même moins cher.") : ""}${trop ? ` Trop cher pour nous aujourd'hui : environ ${eur(toutCompris(p))} tout compris.` : ""}`;
+      const regle = `${hors ? (pr.prix && sousMiseAPrix(p, pr.prix) ? ` Offre minimum : ${eur(p.prix)}, trop cher pour notre règle : on n'enchérit pas, sauf si le notaire baisse le prix de départ.` : pr.prix ? ` Notre règle : ${eur(pr.prix)} au plus.` : " Ne passe pas notre règle, même moins cher.") : ""}${trop ? ` Trop cher pour nous aujourd'hui : environ ${eur(toutCompris(p))} tout compris.` : ""}`;
       const fin = p.fin_enchere ? ` Fin de l'enchère : ${dateFr(p.fin_enchere.slice(0, 10))}${p.fin_enchere.length > 10 ? " à " + p.fin_enchere.slice(11, 16) : ""}.` : "";
       dit("chasseur", "directeur", `${p.urgent ? "URGENT – " : ""}Pépite (score ${p.score}) : ${p.raison} Source : ${[...new Set((p.sources || [{ nom: p.source }]).map((x) => x.nom))].join(" + ")}.${fin}${regle}${(() => { const act = Math.max(p.enchere_actuelle || 0, p.prix || 0); return /dépassée/.test(p.raison || "") ? "" : p.prix_max && act > p.prix_max ? ` Déjà au-dessus du prix qui donne 10 % (${eur(act)}${p.enchere_actuelle ? " en enchère" : ""} pour ${eur(p.prix_max)}) : hors de nos critères à ce prix.` : p.enchere_actuelle ? ` Enchère actuelle : ${eur(p.enchere_actuelle)}.` : ""; })()}`, p.urgent ? "rouge" : hors || trop ? "" : "vert");
     }
