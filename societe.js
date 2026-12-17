@@ -1,7 +1,7 @@
 // Onglet « Société » : le directeur, les employés (agents) et ce qu'ils se disent.
 // Les échanges sont produits chaque fois à partir des données (règles), pas inventés.
 // Aucune donnée dans ce fichier.
-import { perime, paiementRecu, prolongation, eur, dateFr, joursEntre, nomMois, ajoutJours, dateEtape, enchereFinie } from "./calcul.js";
+import { inutile, paiementRecu, prolongation, eur, dateFr, joursEntre, nomMois, ajoutJours, dateEtape, enchereFinie } from "./calcul.js";
 import { impotsBiens, capacite, avisAchat, abonnements, progression, depensesAVenir } from "./comptable.js";
 import { bilanCharges, controlePrecompte } from "./charges.js";
 import { blocChasseur, blocArchiviste } from "./bureau.js";
@@ -134,7 +134,7 @@ export function societe(S) {
   }
 
   // --- Secrétaire ---
-  const rappels = (S.cfg.evenements || []).filter((e) => e.rappel && !e.fait && !perime(e, AUJ) && !(/requête/i.test(e.texte || "") && R.baux.some((b) => b.nom === e.locataire && !b.termine && b.totalDu <= 0))).sort((a, b) => a.rappel.localeCompare(b.rappel)); // plus de requête à déposer quand tout est payé
+  const rappels = (S.cfg.evenements || []).filter((e) => e.rappel && !e.fait && !inutile(e, S.cfg, R.baux, AUJ)).sort((a, b) => a.rappel.localeCompare(b.rappel)); // plus de requête à déposer quand tout est payé
   for (const b of R.baux.filter((x) => !x.termine && x.totalDu > 0)) {
     const r = rappels.find((e) => e.locataire === b.nom);
     const jr = r ? joursEntre(AUJ, r.rappel) : null, quandR = r ? (jr < 0 ? `le ${dateFr(r.rappel)} (en retard)` : jr === 0 ? "aujourd'hui" : jr === 1 ? `demain (${dateFr(r.rappel)})` : `le ${dateFr(r.rappel)}`) : "";
