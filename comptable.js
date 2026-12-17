@@ -5,7 +5,7 @@
 //  2. Garantie : toutes les dettes ≤ Y % de la valeur de tous les biens (y compris le futur bien).
 // Puis budget tout compris = emprunt possible + épargne disponible (au-delà d'une réserve de sécurité).
 import { tenueProjet } from "./tenue.js";
-import { oeilPatrimoine } from "./strategie.js";
+import { oeilPatrimoine, coutAchat } from "./strategie.js";
 import { r2, ajoutMois, eur, dateFr, ajoutJours } from "./calcul.js";
 import { bilanCharges } from "./charges.js";
 
@@ -81,7 +81,7 @@ export function avisAchat(cap, bien, regle) {
   if (oeil?.non.length) raisons.push(`Ne passe pas notre règle d'achat (${oeil.non.map((x) => x.q.toLowerCase()).join(", ")}).`);
   else if (oeil?.inconnu.length) raisons.push("Valeur après travaux à faire estimer avant de décider.");
   for (const r of cap.regles.slice(0, 3)) if (!r.ok) raisons.push(r.texte);
-  const budget = bien.budget || (bien.prix ? Math.round(bien.prix * (1 + cap.P.frais_achat) + (bien.travaux || 0)) : null);
+  const budget = bien.budget || (bien.prix ? Math.round(coutAchat(bien) + (bien.travaux || 0)) : null);
   if (budget && budget > cap.maintenant.budget) raisons.push(`Budget tout compris d'environ ${budget.toLocaleString("fr-BE")} € au-dessus de la capacité (${cap.maintenant.budget.toLocaleString("fr-BE")} €).`);
   const cfNouveau = bien.loyer && budget ? Math.round(bien.loyer * (1 - cap.P.part_frais_loyer) - mensualite(Math.max(0, budget - cap.epargneDispo), cap.P)) : null;
   return { ok: !raisons.length, raisons, budget, cfNouveau };
