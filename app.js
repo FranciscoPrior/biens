@@ -1,7 +1,7 @@
 // Application « Biens » : locataires, loyers, charges, biens et crédits.
 // Les données arrivent chiffrées depuis le PC (GitHub privé), sont déchiffrées ici avec le code secret,
 // et chaque modification est renvoyée chiffrée ; le PC l'applique à son prochain allumage (ou toutes les 30 min).
-import { inutile, prolongation, calculer, decompte, appliquerChangement, eur, dateFr, nomMois, MOIS, ajoutJours, ajoutMois, joursEntre, aujourdhui, nouvelId, sansAccent, r2, regleCorrespond } from "./calcul.js";
+import { paiementRecu, inutile, prolongation, calculer, decompte, appliquerChangement, eur, dateFr, nomMois, MOIS, ajoutJours, ajoutMois, joursEntre, aujourdhui, nouvelId, sansAccent, r2, regleCorrespond } from "./calcul.js";
 import { chiffrer, dechiffrer } from "./crypto.js";
 import { DepotGitHub, DepotLocal } from "./stockage.js";
 import { vueBureau, actionsBureau } from "./bureau.js";
@@ -335,7 +335,7 @@ function agenda(R) {
     for (const ec of bl.echeances || []) if (!ec.fait && !(enProc && ec.date <= ajoutJours(R.AUJ, 1)) && ec.date <= fin && (ec.date >= R.AUJ || (ec.date >= ajoutJours(R.AUJ, -60) && !(S.cfg.procedures || []).some((p) => p.locataire === b.nom)))) L.push({ d: ec.date, t: ec.libelle, k: "Échéance", x: b.nom }); }
   for (const p of S.cfg.procedures || []) if (p.statut !== "terminée" && p.audience >= R.AUJ && p.audience <= fin) L.push({ d: p.audience, t: "Audience au juge de paix", k: "Audience", x: p.locataire });
   for (const p of (S.cfg.procedures || []).filter((x) => x.statut !== "terminée")) for (const e of p.etapes || []) if (/^\d{4}-\d{2}-\d{2}/.test(e.quand || "") && e.quand >= R.AUJ && e.quand <= fin) L.push({ d: e.quand.slice(0, 10), t: e.libelle, k: p.type || "Procédure", x: p.locataire });
-  const attente = (S.cfg.suivis || []).map((x, i) => ({ ...x, i })).filter((x) => x.statut === "attente");
+  const attente = (S.cfg.suivis || []).map((x, i) => ({ ...x, i })).filter((x) => x.statut === "attente" && !paiementRecu(x, R.baux, S.cfg));
   const motsCles = (t) => sansAccent(String(t || "")).toLowerCase().match(/assurance|attestation|incendie|peb|conformite|contrat/g) || [];
   for (const e of S.base?.archiviste?.echeances || []) { if (e.fin > fin) continue;
     const mc = motsCles(e.quoi), sv = attente.find((x) => motsCles(x.objet).some((m) => mc.includes(m)) && (!e.bien || sansAccent(String(x.a + " " + x.objet)).toLowerCase().includes(sansAccent(e.bien.split(" ").pop()).toLowerCase()) || /syndic/i.test(x.a)));
