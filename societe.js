@@ -522,7 +522,7 @@ export function plancher(b) {
   return { mens: Math.round(mens), seuil: Math.round(mens), regle25: Math.round(mens / 0.75) };
 }
 function blocPlancher(b) {
-  const p = plancher(b), L = b.location, cout = b.coutTotal;
+  const p = plancher(b), L = b.location, cout = b.coutPrevu || b.coutTotal;
   const ligne = (r) => `<tr><td>${eur(r)}</td><td class="n">${cout ? ((r * 12 / cout) * 100).toFixed(1).replace(".", ",") + " %" : "–"}</td><td class="n ${r - p.mens >= 0 ? "pos" : "neg"}">${eur(r - p.mens)}</td><td class="n ${r * 0.75 - p.mens >= 0 ? "pos" : "neg"}">${eur(Math.round(r * 0.75 - p.mens))}</td></tr>`;
   const loyers = [...new Set([L.loyer_vise + 100, L.loyer_vise, L.loyer_vise - 50, L.loyer_vise - 100, p.regle25].map((x) => Math.round(x / 10) * 10))].sort((a, b2) => b2 - a);
   return bloc("plancher-" + b.id, "Quel loyer reste rentable ?", `à partir de ${eur(p.regle25)}`, `<div class="tableau"><table><tr><th>Loyer</th><th class="n">Rendement sur le coût</th><th class="n">Après crédits</th><th class="n">Après crédits et 25 % de frais</th></tr>${loyers.map(ligne).join("")}</table></div>
