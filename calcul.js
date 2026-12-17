@@ -4,7 +4,10 @@
 
 // ---------- Outils ----------
 // Une réponse attendue « Paiement de… » n'a plus lieu d'être quand le locataire ne doit plus rien
-export const paiementRecu = (s, baux) => /^paiement/i.test(s.objet || "") && baux.some((b) => b.nom === s.a && !b.termine && b.totalDu <= 0);
+// (ou quand une procédure est déjà ouverte : c'est elle qui donne la suite, inutile de le redire)
+export const paiementRecu = (s, baux, cfg) => /^paiement/i.test(s.objet || "") && (baux.some((b) => b.nom === s.a && !b.termine && b.totalDu <= 0) || (cfg?.procedures || []).some((p) => p.locataire === s.a && p.statut !== "terminée"));
+// Un rappel qui n'a plus de sens après une date (ex. fin d'une enchère)
+export const perime = (e, AUJ) => !!e.expire && e.expire < AUJ;
 export const sansAccent = (s) => String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 export const nombre = (s) => parseFloat(String(s || "0").replace(/\s/g, "").replace(",", ".")) || 0;
 export const r2 = (n) => Math.round(n * 100) / 100;
@@ -413,7 +416,7 @@ export function calculer(entrees, auj) {
     }
   }
   for (const e of cfg.evenements) {
-    if (!e.rappel) continue;
+    if (!e.rappel || perime(e, AUJ)) continue;
     const j = joursEntre(AUJ, e.rappel);
     if (!e.fait && j <= A.jours_avant_echeance)
       ajoute(`rappel:${e.id}`, j <= 1 ? "orange" : "bleu", `Rappel ${dateFr(e.rappel)}${e.locataire ? ` (${e.locataire})` : ""} : ${e.texte}`, e.rappel, e.locataire);
@@ -441,7 +444,7 @@ export function calculer(entrees, auj) {
   for (const [banque, d] of Object.entries(entrees.accesBanque || {}))
     if (joursEntre(AUJ, d) <= A.jours_avant_fin_acces_banque) ajoute(`acces:${banque}:${d}`, "orange", `L'accès bancaire ${banque} expire le ${dateFr(d)} : relancer la liaison (itsme).`, d);
   for (const b of biens) if (b.ageExpertise > 3 * 365) ajoute(`expertise:${b.id}:${b.expertise.date}`, "bleu", `${b.nom} : la dernière expertise date de plus de 3 ans (${b.expertise.date}). La valeur retenue n'est peut-être plus juste.`);
-  for (const s of cfg.suivis || []) if (s.statut === "attente" && s.relance && s.relance <= AUJ && !paiementRecu(s, baux)) ajoute(`suivi:${s.id}:${s.relance}`, "orange", `Pas encore de réponse de ${s.a} (${s.objet}) : relancer ou clôturer dans Société → Réponses attendues.`, s.relance);
+  for (const s of cfg.suivis || []) if (s.statut === "attente" && s.relance && s.relance <= AUJ && !paiementRecu(s, baux, cfg)) ajoute(`suivi:${s.id}:${s.relance}`, "orange", `Pas encore de réponse de ${s.a} (${s.objet}) : relancer ou clôturer dans Société → Réponses attendues.`, s.relance);
   // Procédure en cours : une seule ligne avec les étapes à faire, qui reste tant qu'elles ne sont pas cochées, au lieu de plusieurs rappels sur la même chose
   for (const p of cfg.procedures || []) {
     const b = baux.find((x) => x.nom === p.locataire); if (!b) continue;
