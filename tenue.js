@@ -1,12 +1,15 @@
 // Le projet tient-il ? Ce que les biens à louer laissent chaque mois, impôt compris, à trois moments :
 //   aujourd'hui (locataires qui paient seulement), tout loué, puis quand les crédits en différé passent à leur mensualité pleine.
 // Calcul prudent : loyers et frais d'aujourd'hui, sans hausse. Aucune donnée dans ce fichier.
-import { ajoutJours, r2 } from "./calcul.js";
+import { ajoutJours, ajoutMois, r2 } from "./calcul.js";
 import { impotsBiens } from "./comptable.js";
 import { bilanCharges } from "./charges.js";
 
 // Loyers en retard de plus d'un mois dans un bien : on ne compte pas dessus
 export const loyerAbsent = (R, b) => { const cles = new Set((b.chambres || []).map((c) => c.cle)); return r2(R.baux.filter((x) => !x.termine && cles.has(x.bail.chambre) && x.totalDu > (x.loyerActuel || 0)).reduce((t, x) => t + (x.loyerActuel || 0), 0)); };
+
+// Frais du propriétaire qui commencent une fois le bien loué (location.frais_loue : { quoi, mensuel, des }), au mois donné
+export const fraisLoue = (b, mois) => r2((b.location?.frais_loue || []).filter((x) => !x.des || !mois || x.des.slice(0, 7) <= mois).reduce((t, x) => t + (+x.mensuel || 0), 0));
 
 export function tenueProjet(R) {
   const L = R.biens.filter((b) => !/principale/i.test(b.type || "")), loues = L.filter((b) => b.loue), prep = L.filter((b) => !b.loue && b.loyer_prevu);
@@ -22,12 +25,12 @@ export function tenueProjet(R) {
   const credits = som(L, (b) => b.totalCredits), differes = L.flatMap((b) => b.credits).filter((c) => c.enDiffere && c.mensualite_pleine > (c.mensualite || 0));
   const pleins = credits + som(differes, (c) => c.mensualite_pleine - (c.mensualite || 0)), finDiff = differes.map((c) => c.interets_seuls_jusquau).sort().pop();
   const retard = r2(som(enPlace.filter((b) => b.totalDu > (b.loyerActuel || 0)), (b) => b.loyerActuel)), actuel = som(loues, (b) => b.loyerAttendu);
-  const futurs = prep.map((b) => ({ nom: b.nom.split(" – ")[0].replace(/^\S+ (?=\S+ \d)/, ""), frais: b.charges || 0, loyer: (+b.location?.loyer_vise || +b.loyer_prevu) + (+b.location?.provision_charges || 0), des: b.location?.fin_travaux_prevue ? ajoutJours(b.location.fin_travaux_prevue, 7 * (+b.location.semaines_avant || 0)) : "" }));
+  const futurs = prep.map((b) => ({ nom: b.nom.split(" – ")[0].replace(/^\S+ (?=\S+ \d)/, ""), frais: b.charges || 0, plus: (mois) => fraisLoue(b, mois), loyer: (+b.location?.loyer_vise || +b.loyer_prevu) + (+b.location?.provision_charges || 0), des: b.location?.fin_travaux_prevue ? ajoutJours(b.location.fin_travaux_prevue, 7 * (+b.location.semaines_avant || 0)) : "" }));
   const tout = actuel + som(futurs, (x) => x.loyer), nb = som(loues, (b) => b.nbActifs), moyen = nb ? actuel / nb : 0;
-  const E = (cle, nom, quand, loyers, cr) => ({ cle, nom, quand, loyers: r2(loyers), credits: r2(cr), frais, impot, reste: r2(loyers - cr - frais - impot) });
+  const plus = (mois) => som(futurs, (x) => x.plus(mois)), E = (cle, nom, quand, loyers, cr, sup = 0) => ({ cle, nom, quand, loyers: r2(loyers), credits: r2(cr), frais: r2(frais + sup), impot, reste: r2(loyers - cr - frais - sup - impot) });
   const etapes = [E("now", "Aujourd'hui", "", actuel - retard, credits)];
-  if (futurs.length) etapes.push(E("loue", "Tout est loué", futurs.map((x) => x.des).sort().pop() || "", tout, credits));
-  if (differes.length) etapes.push(E("plein", "Crédits à plein", finDiff, tout, pleins));
+  if (futurs.length) etapes.push(E("loue", "Tout est loué", futurs.map((x) => x.des).sort().pop() || "", tout, credits, plus((futurs.map((x) => x.des).sort().pop() || "").slice(0, 7))));
+  if (differes.length) etapes.push(E("plein", "Crédits à plein", finDiff, tout, pleins, plus((finDiff || "").slice(0, 7))));
   const fin = etapes.at(-1), chocs = [{ nom: "Une chambre vide", v: r2(fin.reste - moyen) }, ...futurs.map((x) => ({ nom: `${x.nom} vide`, v: r2(fin.reste - x.loyer) }))];
   // Ce qui peut s'ajouter au fil des changements de locataires, sans toucher aux baux en cours
   const pistes = [], indice = som(enPlace, (b) => Math.max(0, b.relocation?.gain || 0));
@@ -35,7 +38,7 @@ export function tenueProjet(R) {
   if (indice >= 1) pistes.push({ nom: "Loyers remis à l'indice", v: r2(indice) });
   if (prov >= 1) pistes.push({ nom: "Provisions au niveau des vraies charges", v: r2(prov) });
   const loue = etapes.find((e) => e.cle === "loue"), nbMois = loue?.quand && fin.cle === "plein" ? Math.max(0, Math.round((Date.parse(fin.quand) - Date.parse(loue.quand)) / 2629800000)) : 0;
-  const avecPistes = r2(fin.reste + som(pistes, (x) => x.v)), reserve = loue?.reste > 0 ? Math.round(nbMois * loue.reste) : 0, partFrais = tout ? (frais + impot - som(loues, (b) => b.provisions) - som(prep, (b) => +b.location?.provision_charges || 0)) / (tout - som(loues, (b) => b.provisions) - som(prep, (b) => +b.location?.provision_charges || 0)) : null;
+  const avecPistes = r2(fin.reste + som(pistes, (x) => x.v)), reserve = Math.max(0, Math.round(Array.from({ length: nbMois }, (_, i) => loue.reste + plus(loue.quand.slice(0, 7)) - plus(ajoutMois(loue.quand.slice(0, 7), i))).reduce((t, x) => t + x, 0))), partFrais = tout ? (fin.frais + impot - som(loues, (b) => b.provisions) - som(prep, (b) => +b.location?.provision_charges || 0)) / (tout - som(loues, (b) => b.provisions) - som(prep, (b) => +b.location?.provision_charges || 0)) : null;
   const avantImpot = r2(etapes[0].reste + impot); // ce que les biens à louer laissent ou coûtent aujourd'hui, chaque mois
   return { avantImpot, impot, pistes, avecPistes, nbMois, reserve, partFrais, etapes, retard, futurs, chocs, moyen: r2(moyen), pire: Math.min(...etapes.slice(etapes.length > 1 ? 1 : 0).map((e) => e.reste)), moisVides: moyen > 0 ? Math.max(0, r2(12 * fin.reste / moyen)) : 0 };
 }
