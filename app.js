@@ -639,11 +639,13 @@ function vueDecompte() {
   const postes = Object.entries(r.postes);
   // Frais récupérables payés par acompte à quelqu'un d'autre : sans son décompte annuel, le solde serait trop bas
   const oublis = S.cfg.postes.filter((p) => p.repartition_annuelle?.bien === d.bien).flatMap((p) => Object.entries(p.repartition_annuelle).filter(([k, v]) => typeof v === "number" && !(r.postes[k] > 0))), manque = oublis.reduce((t, [, v]) => t + v, 0) * r.joursPeriode / 365;
+  const cleP = `${dateFr(d.dd)} – ${dateFr(d.df)}`, deja = r.occupants.filter((o) => (S.cfg.baux[o.nom]?.dettes_extra || []).some((x) => String(x.libelle || "").includes(cleP)));
   fenetre(`<h2>Décompte ${h(r.bien.nom.split(" – ")[0])}</h2>
     <div class="formulaire"><div class="deux"><div><label>Du</label><input type="date" id="dDd" value="${d.dd}"></div><div><label>Au</label><input type="date" id="dDf" value="${d.df}"></div></div>
     <label>Répartition</label><select id="dMode"><option value="proprietaire"${d.mode === "proprietaire" ? " selected" : ""}>Par chambre, au prorata des jours (chambre vide = à ma charge)</option><option value="occupants"${d.mode === "occupants" ? " selected" : ""}>Entre les occupants, au prorata des jours</option></select></div>
     ${oublis.length ? `<div class="avis"><b>Décompte incomplet</b><br>Il manque : ${h(oublis.map(([k]) => k.toLowerCase()).join(", "))}, environ ${eur(Math.round(manque))} pour la période d'après le dernier décompte reçu. Encode ces factures avant d'envoyer un courrier, sinon les soldes sont trop bas.</div>` : ""}
-    <h3>Frais du logement</h3><p class="gris petit" style="margin-top:-4px">${r.joursPeriode} jours, ${r.nbChambres} chambres</p>
+    ${deja.length ? `<div class="avis"><b>Période déjà réclamée</b><br>${h(deja.map((o) => o.nom).join(", "))} : le décompte de cette période est déjà dans ses sommes dues.</div>` : ""}
+    <h3>Frais du logement</h3><p class="gris petit" style="margin-top:-4px">${r.joursPeriode} jours, ${r.nbChambres} chambres. Montants pris dans les paiements : compare-les avec les factures annuelles avant d'envoyer.</p>
     ${postes.length ? barres(postes.sort((x, y) => y[1] - x[1]).map(([p, m]) => ({ nom: p, v: m, texte: eur(m) }))) + `<div class="ligne" style="margin-top:12px"><b>Total</b><b>${eur(r.totalFactures)}</b></div>` : `<p class="neg">Aucune facture récupérable sur cette période. Ajoute les factures (onglet Charges) ou une règle de reconnaissance.</p>`}
     <h3>Par locataire</h3>
     ${r.occupants.map((o, i) => `<div class="dec"><div class="ligne"><b>${h(o.nom)}</b><span id="dSolde${i}"></span></div><div class="gris petit">${dateFr(o.debut)} → ${dateFr(o.fin)} · ${o.jours} jours</div>
@@ -657,6 +659,7 @@ function vueDecompte() {
   const relancer = () => { S.decompte = { ...d, dd: $("#dDd").value, df: $("#dDf").value, mode: $("#dMode").value }; vueDecompte(); };
   $("#dDd").onchange = relancer; $("#dDf").onchange = relancer; $("#dMode").onchange = relancer;
   $("#fenetre").querySelectorAll("[data-d]").forEach((b) => (b.onclick = () => {
+    if (oublis.length) return alert(`Décompte incomplet : il manque ${oublis.map(([k]) => k.toLowerCase()).join(", ")} (environ ${eur(Math.round(manque))}). Encode d'abord ces montants (onglet Charges → ajouter une facture), sinon le solde serait faux.`);
     const o = r.occupants[+b.dataset.i]; const prov = d.provisions[o.nom] ?? o.provisions; const solde = r2(o.charges - prov);
     if (b.dataset.d === "lettre") {
       const L = { ...window.D.locataires[o.nom] };
@@ -664,6 +667,7 @@ function vueDecompte() {
       window.Courriers.ouvrir("Décompte de charges – " + o.nom, window.Courriers.lettreDecompte(L, { dd: d.dd, df: d.df, postes: o.postes, provisions: prov, lim, mode: d.mode }));
       noterEvenement(o.nom, "Courrier", `Décompte de charges ${dateFr(d.dd)} – ${dateFr(d.df)} préparé (solde ${eur(solde)})`);
     } else {
+      if (deja.includes(o)) { toast("Déjà réclamé pour cette période."); return; }
       if (solde <= 0) { toast("Pas de solde à réclamer (remboursement à faire)."); return; }
       const liste = [...(S.cfg.baux[o.nom].dettes_extra || []), { libelle: `Régularisation charges ${dateFr(d.dd)} – ${dateFr(d.df)}`, montant: solde, echeance: ajoutJours(S.res.AUJ, 14) }];
       modifier([{ action: "definir", chemin: ["baux", o.nom, "dettes_extra"], valeur: liste }], `Régul. charges ${o.nom} ${eur(solde)}`);
