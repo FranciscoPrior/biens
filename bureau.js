@@ -262,7 +262,7 @@ export function blocChasseur(c, cfg, moyens) {
   const encore = (L) => (L || []).filter((b) => !enchereFinie(b)); // ventes publiques clôturées : on ne les montre plus
   c = { ...c, pepites: encore(c.pepites).map((p) => ({ ...p, urgent: urgentPour(p, moyens) })), go: encore(c.go), surveiller: encore(c.surveiller) };
   // Les plus proches de la règle d'abord ; les autres tiennent sur une ligne, à toucher pour ouvrir
-  const vus = new Set(c.pepites.map((p) => String(p.id))), avecOeil = c.go.concat(c.surveiller).filter((b) => !vus.has(String(b.id))).map((b) => ({ b, o: oeilPatrimoine(b, cfg?.regle_achat) })).sort((x, y) => (y.o?.oui ?? -1) - (x.o?.oui ?? -1) || (y.o?.net ?? -1e9) - (x.o?.net ?? -1e9));
+  const vus = new Set(c.pepites.map((p) => String(p.id))), avecOeil = c.go.concat(c.surveiller).filter((b) => !vus.has(String(b.id))).map((b) => ({ b, o: oeilPatrimoine(b, cfg?.regle_achat) })).sort((x, y) => (x.b.alertes || []).some((a) => a.bloque) - (y.b.alertes || []).some((a) => a.bloque) || (y.o?.oui ?? -1) - (x.o?.oui ?? -1) || (y.o?.net ?? -1e9) - (x.o?.net ?? -1e9));
   const liste = avecOeil.map((x) => x.b), premiers = liste.slice(0, 5), suite = avecOeil.slice(5), carte = (b) => carteBien(b, cfg?.regle_achat, moyens);
   return `<h2>Ses annonces</h2>
   <div class="carte"><div class="trio tete"><div><strong>${nb(c.nouveaux || 0)}</strong><small>${c.nouveaux > 1 ? "nouvelles" : "nouvelle"} dans ta zone</small></div><div><strong class="${c.go.length ? "pos" : ""}">${c.go.length}</strong><small>passent la règle</small></div><div><strong>${c.surveiller.length}</strong><small>à surveiller</small></div></div>
