@@ -30,7 +30,7 @@ const PART = {
   chasseur: "Écarte les biens qui font joli et garde ceux qui passent les quatre questions.",
   location: "Remplit vite, au bon loyer : un mois vide mange le cash de l'achat suivant.",
 };
-const blocRegle = (S) => { const b = oeilPatrimoine({ prix: 1, travaux: 0, loyer: 1 }, S.cfg.regle_achat); return bloc("regle-achat", "Notre règle d'achat", "4 questions", `<p style="margin:0 0 4px"><b>On n'achète que ce qui permet d'acheter le suivant.</b></p><div class="menu-l sans">${b.questions.map((x, i) => `<div class="fixe"><b>${i + 1}. ${x.q}<small>${x.but.charAt(0).toUpperCase() + x.but.slice(1)}</small></b></div>`).join("")}</div><p class="gris petit">Un seul « non », ou une réponse inconnue, et l'équipe ne propose pas l'achat à ce prix. Ce sont des estimations, à vérifier sur place.</p>`); };
+const blocRegle = (S) => { const b = oeilPatrimoine({ prix: 1, travaux: 0, loyer: 1 }, S.cfg.regle_achat); return bloc("regle-achat", "Notre règle d'achat", "4 questions", `<p style="margin:0 0 4px"><b>On n'achète que ce qui permet d'acheter le suivant.</b></p><div class="menu-l sans">${b.questions.map((x, i) => `<div class="fixe"><b>${i + 1}. ${x.q}<small>${x.but.charAt(0).toUpperCase() + x.but.slice(1)}</small></b></div>`).join("")}</div><p class="gris petit">Un seul « non », ou une réponse inconnue, et l'équipe ne propose pas l'achat à ce prix. Le cash est compté avant impôt : retire encore environ 12 % du loyer. Ce sont des estimations, à vérifier sur place.</p>`); };
 // Ce qui débloque le prochain achat, avec les dates
 function blocProchainAchat(S, cap) {
   const P = prochainAchat(S.res, S.base.soldes || [], cap); if (!P) return "";
