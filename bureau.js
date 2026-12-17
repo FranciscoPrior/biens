@@ -1,4 +1,4 @@
-import { plancher, oeilPatrimoine, prixRegle, urgentPour } from "./strategie.js";
+import { sousMiseAPrix, oeilPatrimoine, prixRegle, urgentPour } from "./strategie.js";
 import { rapportBilan } from "./bilan.js";
 import { bascule } from "./visuels.js";
 import { bloc } from "./ui.js";
@@ -237,7 +237,7 @@ function carteBien(b, regle, moyens) {
     <div class="gris petit">${b.km != null ? `à ${nb(Math.round(b.km))} km · ` : ""}${h(b.titre || "")}</div>${b.hors_budget && b.budget ? `<div class="petit" style="color:var(--orange)">${eur(b.budget)} tout compris, au-dessus des 300 000 € de la banque</div>` : moyens && tout > moyens ? `<div class="petit" style="color:var(--orange)">${eur(tout)} tout compris, au-dessus de ta capacité actuelle (${eur(moyens)})</div>` : ""}
     <div class="kpis trois" style="margin-top:10px">
       <div><small>${b.mise_a_prix ? "Mise à prix" : "Prix"}</small><strong>${eur(b.prix)}</strong></div>
-      <div><small>Prix max</small><strong>${pr ? (pr.prix && !plancher(b, pr.prix) ? eur(pr.prix) : "aucun") : b.prix_max ? eur(b.prix_max) : "?"}</strong></div>
+      <div><small>Prix max</small><strong>${pr ? (pr.prix && !sousMiseAPrix(b, pr.prix) ? eur(pr.prix) : "aucun") : b.prix_max ? eur(b.prix_max) : "?"}</strong></div>
       <div><small>Cash après impôt</small><strong class="${(o?.net || 0) >= 0 ? "pos" : "neg"}">${o ? eur(o.net) : "?"}</strong></div>
     </div>
     ${quatreQuestions(b, regle)}${conseil ? `<p class="petit" style="margin:4px 0 8px"><b>${conseil}</b></p>` : ""}${(b.alertes || []).map((x) => `<p class="petit" style="margin:4px 0 8px;color:var(--orange)">${h(x.texte)}</p>`).join("")}
