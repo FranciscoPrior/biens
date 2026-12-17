@@ -4,13 +4,14 @@ const b64 = (u8) => { let s = ""; for (let i = 0; i < u8.length; i += 0x8000) s 
 
 export class DepotGitHub {
   constructor({ proprietaire, depot, jeton }) { this.base = `https://api.github.com/repos/${proprietaire}/${depot}/contents/`; this.jeton = jeton; this.shas = {}; }
-  async appel(chemin, options = {}, accept = "application/vnd.github+json") {
+  async appel(chemin, options = {}, accept = "application/vnd.github+json", essai = 1) {
     const r = await fetch(this.base + chemin.split("/").map(encodeURIComponent).join("/") + (options.method ? "" : `?t=${Date.now()}`), {
       ...options, cache: "no-store",
       headers: { Accept: accept, Authorization: `Bearer ${this.jeton}`, "X-GitHub-Api-Version": "2022-11-28", ...(options.body ? { "Content-Type": "application/json" } : {}) },
     });
     if (r.status === 404) return null;
-    if (!r.ok) throw new Error(`GitHub ${r.status} : ${(await r.text()).slice(0, 200)}`);
+    if (r.status >= 500 && essai < 3) { await new Promise((ok) => setTimeout(ok, 1500 * essai)); return this.appel(chemin, options, accept, essai + 1); } // souci passager de GitHub : on réessaie
+    if (!r.ok) throw new Error(`GitHub ${r.status} (${options.method || "lecture"} ${chemin || "liste"}) : ${(await r.text()).slice(0, 200)}`);
     return r;
   }
   async lister(dossier) {
