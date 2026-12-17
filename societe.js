@@ -7,7 +7,7 @@ import { bilanCharges, controlePrecompte } from "./charges.js";
 import { blocChasseur, blocArchiviste } from "./bureau.js";
 import { barres, jauge } from "./visuels.js";
 import { tenueProjet } from "./tenue.js";
-import { sousMiseAPrix, oeilPatrimoine, prixRegle, urgentPour } from "./strategie.js";
+import { repli, flou, sousMiseAPrix, oeilPatrimoine, prixRegle, urgentPour } from "./strategie.js";
 import { prochainAchat, epargneAVenir } from "./budget.js";
 import { bloc } from "./ui.js";
 
@@ -270,6 +270,10 @@ export function societe(S) {
     const aPortee = capacite(R, E)?.maintenant?.budget || 0, toutCompris = (b) => b.a_creer?.budget || b.budget || b.prix;
     const vus = [...new Map([...(ch.go || []), ...(ch.surveiller || []), ...(ch.pepites || [])].filter((b) => !enchereFinie(b) && !b.sous_option && (!aPortee || toutCompris(b) <= aPortee)).map((b) => [String(b.id), b])).values()].map((b) => ({ b, o: oeilPatrimoine(b, S.cfg.regle_achat) })).filter((x) => x.o).sort((x, y) => y.o.oui - x.o.oui || y.o.net - x.o.net);
     if (vus.length && !vus[0].o.valide) { const { b, o } = vus[0]; dit("chasseur", "directeur", `Aucun bien ${aPortee ? `à notre portée (${eur(aPortee)} tout compris) ` : ""}ne passe nos quatre questions. Le plus proche : ${b.ville} à ${eur(b.prix)}, ${o.oui} sur 4. Il lui manque : ${[...o.non, ...o.inconnu].map((x) => x.q.toLowerCase() + (x.ok == null ? " (valeur à estimer)" : "")).join(", ")}.${(() => { const p = prixRegle(b, S.cfg.regle_achat); return !p?.prix ? "" : sousMiseAPrix(b, p.prix) ? ` Offre minimum : ${eur(b.prix)}, donc on n'enchérit pas. À revoir seulement si personne n'offre et que le notaire baisse le prix de départ à ${eur(p.prix)} ou moins.` : b.prix > p.prix ? ` Il passerait à ${eur(p.prix)} au plus.` : o.inconnu.length ? ` Il faut qu'il vaille au moins ${eur(p.valeurAuPrix)} après travaux.` : ""; })()}`); }
+    // Pour plus tard : avec la capacité attendue une fois les loyers prévus arrivés, un bien qui passe avec 10 % de négociation au plus
+    const bientot = capacite(R, E)?.apres?.budget || 0;
+    if (bientot > aPortee) { const x = [...new Map([...(ch.surveiller || []), ...(ch.pepites || [])].map((b) => [String(b.id), b])).values()].filter((b) => !enchereFinie(b) && !b.sous_option && !flou(b) && !(b.alertes || []).some((a) => a.bloque) && toutCompris(b) > aPortee && toutCompris(b) <= bientot).map((b) => ({ b, p: prixRegle(b, S.cfg.regle_achat) })).filter(({ b, p }) => p?.prix && !sousMiseAPrix(b, p.prix) && p.prix >= .9 * b.prix).sort((x, y) => x.b.prix / x.p.prix - y.b.prix / y.p.prix)[0];
+      if (x) { const r = repli(x.b); dit("chasseur", "directeur", `Pour plus tard, quand les loyers prévus arriveront : ${x.b.ville}, ${eur(x.b.prix)}${x.b.prix > x.p.prix ? `, passerait notre règle à ${eur(x.p.prix)}` : ", passe notre règle"}. Environ ${eur(toutCompris(x.b))} tout compris.${r && r.cashflow < 0 ? ` Risque : si la colocation ne prend pas, il manquerait environ ${eur(-r.cashflow)} par mois.` : ""}`); } }
     const pannes = (ch.sources || []).filter((x) => x.erreur);
     // message_panne (rapport du chasseur) : texte du jour, ou null = panne déjà signalée, on se tait ; absent = ancien format
     const anciennes = pannes.filter((x) => x.message_panne === undefined), textesPanne = pannes.filter((x) => x.message_panne).map((x) => x.message_panne);
