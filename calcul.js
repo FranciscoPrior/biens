@@ -296,6 +296,9 @@ export function calculer(entrees, auj) {
       const aReclamer = [...travaux.filter((t) => t.statut === "Payé" && !/cash|sans facture/i.test(t.note || "")), ...facturesTravaux].filter((t) => (t.date || "") > dernier).map((t) => ({ libelle: t.libelle, montant: +t.montant || 0, date: t.date, avant: ajoutJours(t.date, 30 * (b.chantier.factures_mois || 3)) }));
       const etapesPrix = r2((b.location?.etapes || []).filter((e) => e.groupe === "Travaux" && !e.fait).reduce((s2, e) => s2 + (+e.cout || 0), 0));
       const prelevable = r2(Math.max(0, Math.min(b.chantier.budget - preleve, engage + etapesPrix + aReclamer.reduce((s2, t) => s2 + t.montant, 0))));
+      // La part jamais prélevée est annulée : la mensualité pleine se calcule sur ce qui sera vraiment emprunté
+      const cT = credits.find((c) => c.enDiffere && c.mensualite_pleine && +c.montant_initial === +b.chantier.budget), emprunte = r2(preleve + prelevable);
+      if (cT && emprunte < b.chantier.budget) { cT.mensualite_pleine = r2(cT.mensualite_pleine * emprunte / b.chantier.budget); cT.tirage_prevu = emprunte; }
       chantier = { ...b.chantier, aReclamer, prelevable, versements: versements.map((o) => ({ date: o.date, montant: o.montant })), preleve, resteAPrelever: r2(b.chantier.budget - preleve), paye, cash, engage, resteBudget: r2(b.chantier.budget - paye - engage) };
     }
     // Valeur : dernière expertise (valeur actuelle tant que le chantier n'est pas loué, puis valeur après travaux), sinon ton estimation.
