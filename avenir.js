@@ -9,7 +9,7 @@ export function avenirPatrimoine(R, { parAn = 0, hausse = .02, ans = 60 } = {}) 
   const quand = (b) => b.proprietaire_depuis || (b.achat?.annee ? b.achat.annee + "-06-01" : ""), dates = R.biens.map(quand).filter(Boolean).sort();
   const pas = dates.length > 1 ? (Date.parse(dates.at(-1)) - Date.parse(dates[0])) / 31557600000 / (dates.length - 1) : 0; // années entre deux achats, jusqu'ici
   const loues = R.biens.filter((b) => b.coutTotal && apres(b) && !/principale/i.test(b.type || "")).sort((a, b) => quand(b).localeCompare(quand(a))), modele = loues[0];
-  const val = modele ? apres(modele) : 0, part = modele ? Math.min(1, modele.coutTotal / val) : 1, P = { taux: .036, duree_ans: 25, ...(R.cfg.capacite || {}) }, t = P.taux > 1 ? P.taux / 100 : P.taux, r = t / 12, n = 12 * P.duree_ans;
+  const val = modele ? apres(modele) : 0, part = modele ? Math.min(1, (modele.coutPrevu || modele.coutTotal) / val) : 1, P = { taux: .036, duree_ans: 25, ...(R.cfg.capacite || {}) }, t = P.taux > 1 ? P.taux / 100 : P.taux, r = t / 12, n = 12 * P.duree_ans;
   const V0 = R.biens.reduce((s, b) => s + apres(b), 0), A = [], L = [{ an: an0, valeur: R.total.valeur, net: R.total.valeur - R.total.capital, achats: 0 }]; let faits = 0;
   for (let i = 1; i <= ans; i++) {
     const f = (1 + hausse) ** i, voulu = parAn && i >= 2 ? Math.floor((i - 2) * parAn + 1e-9) + Math.max(1, Math.round(parAn)) : 0; // premier achat dans deux ans
