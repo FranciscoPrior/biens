@@ -228,7 +228,7 @@ const pctB = (n) => (n == null ? "?" : String(n).replace(".", ",") + " %");
 function quatreQuestions(b, regle) {
   const o = oeilPatrimoine(b, regle); if (!o) return b.rendement != null ? `<p class="petit gris">Rendement estimé ${pctB(b.rendement)}.</p>` : "";
   const rep = (x) => x.v || (x.n != null ? `${x.n > 0 ? "+" : ""}${eur(x.n)} / mois` : x.marge != null ? (x.marge >= 0 ? "la banque peut suivre" : `il manque ${eur(-x.marge)} de garantie`) : "valeur à faire estimer");
-  return `<ul class="regles" title="Notre règle d'achat">${o.questions.map((x) => `<li class="${x.ok ? "oui" : x.ok === false ? "non" : "nsp"}"><b>${x.q}</b> : ${rep(x)}</li>`).join("")}</ul><p class="gris petit" style="margin:0 0 8px">Après impôt : environ <b class="${o.net >= 0 ? "" : "neg"}">${o.net > 0 ? "+" : ""}${eur(o.net)} / mois</b></p>`;
+  return `<ul class="regles" title="Notre règle d'achat">${o.questions.map((x) => `<li class="${x.ok ? "oui" : x.ok === false ? "non" : "nsp"}"><b>${x.q}</b> : ${rep(x)}</li>`).join("")}</ul><p class="gris petit" style="margin:0 0 8px">Avant impôt : environ ${o.cash > 0 ? "+" : ""}${eur(o.cash)} / mois</p>`;
 }
 function carteBien(b, regle) {
   const pr = prixRegle(b, regle), conseil = !pr ? "" : !pr.prix ? "Même à un prix très bas, les travaux empêchent de passer la règle." : b.prix > pr.prix ? `${b.vente_publique || b.mise_a_prix ? `Limite : ${eur(pr.prix)}, déjà sous la mise à prix` : `À négocier : ${eur(b.prix - pr.prix)} de moins`}${b.valeur_apres ? "" : `, et une valeur après travaux d'au moins ${eur(pr.valeur)}`}.` : b.valeur_apres ? "" : `À faire confirmer : une valeur après travaux d'au moins ${eur(pr.valeurAuPrix)}.`;
