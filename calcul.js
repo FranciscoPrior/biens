@@ -8,6 +8,9 @@
 export const paiementRecu = (s, baux, cfg) => /^paiement/i.test(s.objet || "") && (baux.some((b) => b.nom === s.a && !b.termine && b.totalDu <= 0) || (cfg?.procedures || []).some((p) => p.locataire === s.a && p.statut !== "terminée"));
 // Un rappel qui n'a plus de sens après une date (ex. fin d'une enchère)
 export const perime = (e, AUJ) => !!e.expire && e.expire < AUJ;
+// Un rappel devenu inutile : date passée, requête déjà déposée, ou plus rien à réclamer
+export const inutile = (e, cfg, baux, AUJ) => perime(e, AUJ) || (!!e.locataire && /d[ée]poser la requête/i.test(e.texte || "") && (baux.some((b) => b.nom === e.locataire && !b.termine && b.totalDu <= 0)
+  || (cfg.procedures || []).some((p) => p.locataire === e.locataire && (p.etapes || []).some((x) => x.id === "depot" && x.fait))));
 export const sansAccent = (s) => String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 export const nombre = (s) => parseFloat(String(s || "0").replace(/\s/g, "").replace(",", ".")) || 0;
 export const r2 = (n) => Math.round(n * 100) / 100;
@@ -416,7 +419,7 @@ export function calculer(entrees, auj) {
     }
   }
   for (const e of cfg.evenements) {
-    if (!e.rappel || perime(e, AUJ)) continue;
+    if (!e.rappel || inutile(e, cfg, baux, AUJ)) continue;
     const j = joursEntre(AUJ, e.rappel);
     if (!e.fait && j <= A.jours_avant_echeance)
       ajoute(`rappel:${e.id}`, j <= 1 ? "orange" : "bleu", `Rappel ${dateFr(e.rappel)}${e.locataire ? ` (${e.locataire})` : ""} : ${e.texte}`, e.rappel, e.locataire);
