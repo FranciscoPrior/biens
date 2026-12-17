@@ -53,15 +53,17 @@ function rapportAnnuel(S, an) {
       ["Loyers reçus (provisions de charges comprises)", A.tLoyers],
       ...(A.tRegul ? [["Régularisations de charges reçues", A.tRegul]] : []),
       ...Object.entries(A.postes).sort().map(([p, m]) => [`Dépense : ${p}`, -m]),
-      ...A.credits.map((c) => [`Crédit : ${c.nom}`, -c.total]),
+      ...A.credits.map((c) => [`Crédit : ${c.nom}`, 0 - c.total]),
     ], ["Résultat de l'année (avant impôts)", A.resultat]);
+    const reno = r2(somme((S.cfg.travaux || []).filter((x) => x.bien === b.id && x.statut === "Payé" && String(x.date || "").startsWith(String(an)))));
+    if (reno) html += `<p style="color:#667;font-size:9pt">Rénovation payée en ${an} et pas comptée ci-dessus : ${eur(reno)} (crédit travaux ou vos économies ; détail dans Biens). Elle augmente le coût du bien, ce n'est pas une dépense courante.</p>`;
     if (A.tLoyers || A.tFact || A.tCred)
       html += tableau(["Mois", "Rentrées", "Dépenses", "Crédits", "Solde"],
-        A.mois.filter((m) => m.loyers || m.factures || m.credits).map((m) => [nomMois(m.m), m.loyers, -m.factures, -m.credits, r2(m.loyers - m.factures - m.credits)]));
+        A.mois.filter((m) => m.loyers || m.factures || m.credits).map((m) => [nomMois(m.m), m.loyers, 0 - m.factures, 0 - m.credits, r2(m.loyers - m.factures - m.credits)]));
   }
   const locatifs = resume.filter((r, i) => !/principale/i.test(S.res.biens[i].type || ""));
   const t = locatifs.reduce((s, r) => s.map((x, i) => (i ? r2(x + r[i]) : x)), ["Total des biens à louer", 0, 0, 0, 0]);
-  html = html.replace("</p>", `</p>${cles([["Loyers reçus", t[1]], ["Dépenses", t[2]], ["Crédits", t[3]], ["Résultat", t[4], true]])}<p style="color:#667;font-size:8.5pt">Biens à louer, sans la résidence principale.</p><h2 style="font-size:13pt">Résumé</h2>${tableau(["Bien", "Rentrées", "Dépenses", "Crédits", "Résultat"], resume.map((r) => [r[0], r[1], -r[2], -r[3], r[4]]), [t[0], t[1], -t[2], -t[3], t[4]])}`);
+  html = html.replace("</p>", `</p>${cles([["Loyers reçus", t[1]], ["Dépenses", t[2]], ["Crédits", t[3]], ["Résultat", t[4], true]])}<p style="color:#667;font-size:8.5pt">Biens à louer, sans la résidence principale.</p><h2 style="font-size:13pt">Résumé</h2>${tableau(["Bien", "Rentrées", "Dépenses", "Crédits", "Résultat"], resume.map((r) => [r[0], r[1], 0 - r[2], 0 - r[3], r[4]]), [t[0], t[1], 0 - t[2], 0 - t[3], t[4]])}`);
   return html + pied(S);
 }
 
