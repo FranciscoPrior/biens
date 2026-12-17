@@ -67,7 +67,7 @@ export function comptesEnsemble(R, soldes, n = 12) {
 }
 
 // L'épargne tient-elle ? Mois par mois : les versements prévus moins les besoins, et les gros paiements connus.
-// Prudent : le loyer en retard ne revient qu'un mois après la fin du bail, et le crédit travaux encore disponible arrive à la fin du chantier (la banque verse sur factures), avec ses intérêts ensuite.
+// Prudent : le loyer en retard ne revient qu'un mois après la fin du bail, et le crédit travaux encore disponible arrive à la fin du chantier (la banque verse sur factures : seuls les travaux facturés comptent, pas tout le solde du crédit), avec ses intérêts ensuite.
 // Précompte et décomptes annuels : déjà dans la moyenne des besoins.
 export function epargneAVenir(R, soldes, { nbMois = 6, decalage = 0, credit = true } = {}) {
   const epargne = r2(soldes.filter((s) => s.type === "ESTIME").reduce((t, s) => t + s.solde, 0)), E = comptesEnsemble(R, soldes), T = tenueProjet(R), mois = R.AUJ.slice(0, 7);
@@ -80,8 +80,8 @@ export function epargneAVenir(R, soldes, { nbMois = 6, decalage = 0, credit = tr
     if (e.cout > 0) { const q = e.prevu || b.location.fin_travaux_prevue || premier + "-01"; gros.push({ montant: +e.cout, quand: q.slice(0, 7) < premier ? premier + "-01" : q, quoi: nom }); }
     else if (e.cout == null && !(R.cfg.travaux || []).some((t) => t.bien === b.id && t.statut !== "Payé" && sansAccent([t.libelle, t.nom, t.poste].filter(Boolean).join(" ")).includes(mot))) sansPrix.push({ cle: b.id + ":" + j, nom });
   });
-  const aRecevoir = credit ? R.biens.filter((b) => b.chantier?.resteAPrelever > 0).map((b) => { const fin = ajoutMois((b.location?.fin_travaux_prevue || "").slice(0, 7) || premier, decalage), c = (b.credits || []).find((x) => x.montant_initial > x.capital_restant + 1 && x.taux);
-    return { bien: b.nom.split(" – ")[0], montant: b.chantier.resteAPrelever, mois: fin < premier ? premier : fin, interets: c ? r2(b.chantier.resteAPrelever * c.taux / 1200) : 0 }; }) : [];
+  const aRecevoir = credit ? R.biens.filter((b) => b.chantier?.prelevable > 0).map((b) => { const fin = ajoutMois((b.location?.fin_travaux_prevue || "").slice(0, 7) || premier, decalage), c = (b.credits || []).find((x) => x.montant_initial > x.capital_restant + 1 && x.taux);
+    return { bien: b.nom.split(" – ")[0], montant: b.chantier.prelevable, mois: fin < premier ? premier : fin, interets: c ? r2(b.chantier.prelevable * c.taux / 1200) : 0 }; }) : [];
   for (const x of aRecevoir) gros.push({ montant: -x.montant, quand: x.mois + "-28", quoi: "Crédit travaux versé" });
   let solde = epargne; const L = [];
   for (let i = 1; i <= nbMois; i++) {
