@@ -410,9 +410,11 @@ export function calculer(entrees, auj) {
     }
     for (const e of b.bail.echeances || []) {
       const j = joursEntre(AUJ, e.date);
+      // Prolongation : l'alerte « fin de bail » prend le relais dès qu'elle est affichée, et la demande tombe dès que l'accord est noté
+      if (/prolonger son bail/i.test(e.libelle) && (alertes.some((a) => a.cle === `fin:${b.nom}:${b.bail.fin}`) || (b.bail.renouvellement_accord && joursEntre(b.bail.renouvellement_accord, e.date) <= 150))) continue;
       // reste affichée (60 jours au plus) tant qu'elle n'est pas marquée faite
       if (!e.fait && j >= -60 && j <= A.jours_avant_echeance)
-        ajoute(`ech:${b.nom}:${e.date}:${e.libelle}`, j <= 1 ? "rouge" : "orange", `${b.nom} – ${dateFr(e.date)}${j < 0 ? ` (en retard de ${-j} jour${j < -1 ? "s" : ""})` : ""} : ${e.libelle.replace(/\.$/, "")}.`, e.date, b.nom);
+        ajoute(`ech:${b.nom}:${e.date}:${e.libelle}`, j <= 1 && !/attestation/i.test(e.libelle) ? "rouge" : "orange" /* un papier à demander n'est pas une urgence */, `${b.nom} – ${dateFr(e.date)}${j < 0 ? ` (en retard de ${-j} jour${j < -1 ? "s" : ""})` : ""} : ${e.libelle.replace(/\.$/, "")}.`, e.date, b.nom);
     }
     if (!b.bail.caution || !b.cautionVersee) {
       if (b.bail.caution && !b.cautionVersee) ajoute(`caution:${b.nom}`, "bleu", `${b.nom} : caution de ${eur(b.bail.caution)} pas retrouvée dans les comptes (versée ailleurs ?).`, null, b.nom);
@@ -453,7 +455,13 @@ export function calculer(entrees, auj) {
     const b = baux.find((x) => x.nom === p.locataire); if (!b) continue;
     const et = p.etapes || [], fait = (id) => et.some((e) => e.id === id && e.fait), depose = fait("depot");
     const solde = b.totalDu <= 0; // tout est payé : seul le congé reste à envoyer, plus la requête
-    const dues = p.statut === "terminée" ? [] : et.filter((e) => !e.fait && !(solde && !depose && e.id !== "conge") && !(e.id === "conge" && b.bail.conge_envoye)).map((e) => ({ ...e, d: dateEtape(e.quand, AUJ) })).filter((e) => e.d && joursEntre(AUJ, e.d) <= 1);
+    const dues = p.statut === "terminée" ? [] : et.filter((e) => !e.fait && !(solde && !depose && e.id !== "conge") && !(e.id === "conge" && (b.bail.conge_envoye || b.termine))).map((e) => ({ ...e, d: dateEtape(e.quand, AUJ) })).filter((e) => e.d && joursEntre(AUJ, e.d) <= 1);
+    // L'audience : annoncée 30 jours avant, en rouge la dernière semaine, puis son résultat à noter
+    if (/^\d{4}-\d{2}-\d{2}$/.test(p.audience || "") && p.statut !== "terminée" && !fait("audience") && !fait("jugement")) {
+      const ja = joursEntre(AUJ, p.audience);
+      if (ja >= 0 && ja <= 30) ajoute(`audience:${p.locataire}:${p.audience}`, ja <= 7 ? "rouge" : "orange", `Audience au juge de paix (${p.locataire}) – ${ja === 0 ? "aujourd'hui" : ja === 1 ? "demain" : `dans ${ja} jours`}, le ${dateFr(p.audience)} : y être présent avec les originaux des pièces et le décompte à jour (Société → Dossiers → « Décompte pour l'audience »). Heure et lieu : sur la convocation.`, p.audience, p.locataire);
+      else if (ja < 0) ajoute(`audience:${p.locataire}:${p.audience}:suite`, "orange", `Audience du ${dateFr(p.audience)} (${p.locataire}) : noter le résultat. Coche « Audience » dans Société → Dossiers ; si elle est reportée, change la date avec « Régler ».`, p.audience, p.locataire);
+    }
     const congeOk = !!b.bail.conge_envoye || fait("conge"), depotOk = fait("depot"), congeDu = dues.some((e) => e.id === "conge");
     const garder = (a) => {
       if (a.locataire !== p.locataire) return true;
@@ -475,7 +483,8 @@ export function calculer(entrees, auj) {
     }
   }
   const ordre = { rouge: 0, orange: 1, bleu: 2 };
-  alertes.sort((a, b) => ordre[a.niveau] - ordre[b.niveau] || a.quand.localeCompare(b.quand));
+  const tribunal = (a) => (/^audience:/.test(a.cle) ? 0 : 1); // à niveau égal, l'audience passe en premier
+  alertes.sort((a, b) => ordre[a.niveau] - ordre[b.niveau] || tribunal(a) - tribunal(b) || a.quand.localeCompare(b.quand));
 
   const loues = biens.filter((b) => b.loue || b.loyer_prevu);
   const total = {
