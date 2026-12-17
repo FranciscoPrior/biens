@@ -152,7 +152,9 @@ export function calculer(entrees, auj) {
 
   const paiementsBanque = (entrees.paiementsBanque || []).filter((p) => p.date <= AUJ);
   const paiementsManuels = cfg.paiements_manuels.filter((p) => p.date <= AUJ).map((p) => ({ ...p, bien: cfg.baux[p.locataire]?.chambre, source: "manuel" }));
-  const paiements = paiementsBanque.concat(paiementsManuels);
+  // Payé plus d'un mois après le départ, sans dette suivie : c'est un décompte de charges, pas un loyer
+  const apresDepart = (p) => { const b = cfg.baux[p.locataire]; return !!(b && b.archive && !b.dette_suivie && b.fin && p.type === "loyer" && p.date.slice(0, 7) > ajoutMois(b.fin.slice(0, 7), 1)); };
+  const paiements = paiementsBanque.concat(paiementsManuels).map((p) => (apresDepart(p) ? { ...p, type: "regul" } : p));
   const operations = (entrees.operations || []).filter((o) => o.date <= AUJ).map((o) => ({ ...o, texte: sansAccent(`${o.contrepartie} ${o.communication}`) }));
   const derniereOperation = operations.reduce((m, o) => (o.date > m ? o.date : m), "");
 
