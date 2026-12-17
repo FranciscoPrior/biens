@@ -328,7 +328,7 @@ function courbePatrimoine(net) {
 }
 function agenda(R) {
   const fin = ajoutJours(R.AUJ, 30), L = [];
-  for (const e of S.cfg.evenements || []) if (e.rappel && !e.fait && e.rappel <= fin) L.push({ d: e.rappel, t: e.texte, k: e.type || "Rappel", x: e.locataire, ev: e.id });
+  for (const e of S.cfg.evenements || []) if (e.rappel && !e.fait && e.rappel <= fin && !(e.expire && e.expire < S.res.AUJ)) L.push({ d: e.rappel, t: e.texte, k: e.type || "Rappel", x: e.locataire, ev: e.id });
   for (const b of R.baux) { const bl = b.bail; if (b.termine || !bl) continue;
     if (bl.fin && bl.fin >= R.AUJ && bl.fin <= ajoutJours(R.AUJ, 120)) L.push({ d: bl.fin, t: "Fin du bail", k: "Bail", x: b.nom });
     const enProc = R.alertes.some((a) => a.cle.startsWith("proc:" + b.nom + ":")); // déjà dans « À faire », avec sa procédure
