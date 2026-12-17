@@ -22,7 +22,10 @@ export function surplusRc(b, loyer = b.loyer, P = REGLE) {
 // Valeur connue : le prix tient compte des quatre questions. Valeur inconnue : des trois premières seulement.
 // Vente publique (Biddit) : aucune offre n'est acceptée sous la mise à prix. Si notre limite est en dessous, on ne peut pas enchérir
 // (sauf si personne n'offre et que le notaire abaisse lui-même le prix de départ).
-export const sousMiseAPrix = (b, max) => !!(b.vente_publique || b.mise_a_prix) && b.prix > 0 && max < b.prix;
+// Une vente de gré à gré « à partir de » n'est pas concernée : on peut y proposer moins, le vendeur accepte ou non.
+export const sousMiseAPrix = (b, max) => !!b.vente_publique && b.prix > 0 && max < b.prix;
+// Annonce presque vide : les estimations ne veulent rien dire, on n'affiche ni limite ni bénéfice.
+export const flou = (b) => (b.alertes || []).some((a) => /très incertains/.test(a.texte || ""));
 export function prixRegle(b, reglages = {}) {
   const ok = (prix) => { const o = oeilPatrimoine({ ...b, prix, budget: null }, reglages); return !!o && !o.non.length; };
   if (!oeilPatrimoine({ ...b, prix: 1000, budget: null }, reglages)) return null;
