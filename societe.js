@@ -1,7 +1,7 @@
 // Onglet « Société » : le directeur, les employés (agents) et ce qu'ils se disent.
 // Les échanges sont produits chaque fois à partir des données (règles), pas inventés.
 // Aucune donnée dans ce fichier.
-import { prolongation, eur, dateFr, joursEntre, nomMois, ajoutJours, dateEtape, enchereFinie } from "./calcul.js";
+import { paiementRecu, prolongation, eur, dateFr, joursEntre, nomMois, ajoutJours, dateEtape, enchereFinie } from "./calcul.js";
 import { impotsBiens, capacite, avisAchat, abonnements, progression, depensesAVenir } from "./comptable.js";
 import { bilanCharges, controlePrecompte } from "./charges.js";
 import { blocChasseur, blocArchiviste } from "./bureau.js";
@@ -134,13 +134,13 @@ export function societe(S) {
   }
 
   // --- Secrétaire ---
-  const rappels = (S.cfg.evenements || []).filter((e) => e.rappel && !e.fait).sort((a, b) => a.rappel.localeCompare(b.rappel));
+  const rappels = (S.cfg.evenements || []).filter((e) => e.rappel && !e.fait && !(/requête/i.test(e.texte || "") && R.baux.some((b) => b.nom === e.locataire && !b.termine && b.totalDu <= 0))).sort((a, b) => a.rappel.localeCompare(b.rappel)); // plus de requête à déposer quand tout est payé
   for (const b of R.baux.filter((x) => !x.termine && x.totalDu > 0)) {
     const r = rappels.find((e) => e.locataire === b.nom);
     const jr = r ? joursEntre(AUJ, r.rappel) : null, quandR = r ? (jr < 0 ? `le ${dateFr(r.rappel)} (en retard)` : jr === 0 ? "aujourd'hui" : jr === 1 ? `demain (${dateFr(r.rappel)})` : `le ${dateFr(r.rappel)}`) : "";
     dit("secretaire", "comptable", r ? `Prévu ${quandR} pour ${b.nom} : ${r.texte.replace(/^Décidé le [^:]+:\s*/i, "")}` : `Rien de prévu pour ${b.nom} : je propose un rappel de loyer (à te faire valider).`);
   }
-  const attenteS = (S.cfg.suivis || []).filter((x) => x.statut === "attente");
+  const attenteS = (S.cfg.suivis || []).filter((x) => x.statut === "attente" && !paiementRecu(x, R.baux));
   const enRetard = attenteS.filter((x) => x.relance && x.relance <= AUJ);
   if (attenteS.length) { const tri = [...attenteS].sort((a, b) => (a.relance || "9").localeCompare(b.relance || "9"));
     dit("secretaire", "directeur", `J'attends ${pl(attenteS.length, "réponse")} : ${tri.map((x) => `${x.a.split(" (")[0]} – ${(x.objet || "").split(" (")[0].split(" + ")[0]}${x.relance ? (x.relance <= AUJ ? ` (relance en retard depuis le ${dateFr(x.relance)})` : ` (relance le ${dateFr(x.relance)})`) : ""}`).join(" ; ")}.`, enRetard.length ? "orange" : ""); }
