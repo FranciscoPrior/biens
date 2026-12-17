@@ -369,7 +369,7 @@ export function vueSociete(S) {
   const etatMsg = { nouveau: ["orange", "en attente"], lu: ["bleu", "en cours"], fait: ["vert", "fait"] };
   if (sous === "equipe" && S.agent) {
     const a = S.agent, mm = msgs.filter((x) => x.de === a || x.a === a), cc = consignes(a);
-    const extra = { directeur: prioritesDuJour(note), location: R.biens.filter((b) => b.location && !b.loue).map(blocLocation).join("") + blocChambres(S), comptable: blocAbonnements(S), secretaire: blocSuivis(S) + blocProcedures(S), chasseur: blocChasseur(E.chasseur, S.cfg), archiviste: blocArchiviste(E.archiviste) }[a] || "";
+    const extra = { directeur: prioritesDuJour(note), location: R.biens.filter((b) => b.location && !b.loue).map(blocLocation).join("") + blocChambres(S), comptable: blocAbonnements(S), secretaire: blocSuivis(S) + blocProcedures(S), chasseur: blocChasseur(E.chasseur, S.cfg, capacite(R, E).maintenant.budget), archiviste: blocArchiviste(E.archiviste) }[a] || "";
     return seg + `<p><a href="#" data-a="voirAgent">← Équipe</a></p>
     <div class="carte fiche-agent">${personnage(a, travaille(a))}<div class="ligne"><div><b style="font-size:20px">${PERSOS[a].prenom}</b> <span class="gris">· ${NOMS[a]}</span></div><span class="badge ${travaille(a) ? "vert" : "gris"}">${travaille(a) ? "au travail" : "en pause"}</span></div><div class="gris petit">${etat[a]}</div>
     <p style="margin:12px 0 0">${DESCR[a]}</p><p class="gris petit" style="margin:8px 0 0"><b>Sa part dans l'objectif :</b> ${PART[a]}</p><div class="boutons"><button class="btn principal" data-a="consigneAgent" data-x="${a}">Donner une consigne</button></div></div>
