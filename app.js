@@ -855,7 +855,7 @@ function champsBail(bl = {}, nouveau = false, chambre) {
     ...(nouveau ? [
       { id: "loyer_base", label: "Loyer (hors charges)", type: "number", requis: true, valeur: bl.loyer_base },
       { id: "supplement", label: "Supplément (balcon…)", type: "number", valeur: 0 },
-      { id: "provision_charges", label: "Provision de charges", type: "number", valeur: bl.provision_charges ?? 110 },
+      { id: "provision_charges", label: "Provision de charges", type: "number", valeur: bl.provision_charges ?? chambresARelouer(S).find((c) => c.cle === chambre)?.charges ?? 110 },
     ] : [{ id: "provision_charges", label: "Provision de charges (pour les décomptes)", type: "number", valeur: bl.provision_charges }]),
     { id: "caution", label: "Caution", type: "number", valeur: bl.caution },
     { id: "telephone", label: "Téléphone", type: "tel", valeur: bl.telephone },
@@ -1393,7 +1393,7 @@ ACTIONS.annonceChambre = (x) => { const c = chambreRel(x); if (!c) return;
 ACTIONS.reglerChambre = (x) => { const c = chambreRel(x); if (!c) return;
   formulaire("Régler – " + c.nom, [
     { id: "loyer_vise", label: "Loyer visé hors charges", type: "number", valeur: c.loyer, aide: `Conseillé : ${eur(c.conseil)} (ancien loyer remis à l'indice).` },
-    { id: "provision_charges", label: "Provision de charges", type: "number", valeur: c.charges },
+    { id: "provision_charges", label: "Provision de charges", type: "number", valeur: c.charges, aide: c.conseilCh ? `Conseillé : ${eur(c.conseilCh)}, d'après les frais des 12 derniers mois.` : "" },
     { id: "prolonge", label: "Finalement le locataire actuel reste (ne plus relouer)", type: "case", valeur: false },
   ], (v) => modifier([{ action: "definir", chemin: ["relocations", c.cle, "loyer_vise"], valeur: v.loyer_vise }, { action: "definir", chemin: ["relocations", c.cle, "provision_charges"], valeur: v.provision_charges },
     ...(v.prolonge ? [{ action: "definir", chemin: ["relocations", c.cle, "decision"], valeur: "prolonge" }] : [])], "Relocation " + c.nom)); };
