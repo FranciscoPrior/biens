@@ -464,7 +464,7 @@ function blocSuivis(S) {
 export function annonceTexte(b) {
   const L = b.location, ch = L.provision_charges ?? b.charges ?? 0;
   const ville = (b.adresse || [])[1] || "";
-  const dispo = L.fin_travaux_prevue ? "à partir du " + dateFr(L.fin_travaux_prevue) : "rapidement";
+  const dispo = L.fin_travaux_prevue ? "à partir du " + dateFr(ajoutJours(L.fin_travaux_prevue, 7 * (+L.semaines_avant || 0))) : "rapidement";
   return [
     `À LOUER – ${ville.replace(/^\d+\s*/, "")} : appartement entièrement rénové de ${L.surface} m², ${L.chambres || "?"} chambres`,
     "",
@@ -481,9 +481,9 @@ export function annonceTexte(b) {
     `Loyer : ${eur(L.loyer_vise)} par mois + ${eur(ch)} de provision de charges (chauffage, communs, ascenseur). Eau et électricité à charge du locataire.`,
     "Garantie locative : 2 mois de loyer.",
     `Disponible ${dispo}.`,
-    `PEB : ${L.peb || "en cours (nouveau certificat après travaux)"}.`,
+    `PEB : ${L.peb || "[à compléter avant de publier : classe et numéro du certificat, obligatoires]"}.`,
     "",
-    "Visites sur rendez-vous. Merci d'indiquer dans votre message votre composition de ménage et votre situation professionnelle.",
+    "Visites sur rendez-vous. Merci d'indiquer dans votre message votre composition de ménage et les revenus nets du ménage.",
   ].join("\n");
 }
 export const PHOTOS = ["Séjour (2 angles, lumière du jour)", "Cuisine (vue d'ensemble + plan de travail)", "Chaque chambre", "Salle de bain", "Hall et rangements", "Façade et entrée de la résidence", "Vue depuis les fenêtres", "Compteurs (pour l'état des lieux, pas pour l'annonce)"];
@@ -554,7 +554,7 @@ export function annonceChambre(c) {
     "Bail d'un an, renouvelable.",
     `PEB : ${c.bien.peb || "[à compléter avant de publier : classe et numéro du certificat, obligatoires]"}.`,
     "",
-    "Convient aux étudiants comme aux personnes qui travaillent. Visites sur rendez-vous : merci de vous présenter en quelques mots (études ou travail, date d'arrivée souhaitée).",
+    "Convient aux étudiants comme aux personnes qui travaillent. Visites sur rendez-vous : merci d'indiquer la date d'arrivée souhaitée et vos revenus nets, ou ceux de votre garant.",
   ].join("\n");
 }
 function blocChambres(S) {
