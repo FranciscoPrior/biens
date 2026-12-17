@@ -39,7 +39,8 @@ export function bilanCharges(res) {
     const prevus = (res.cfg.frais_prevus || []).filter((x) => x.bien === bien.id && x.annuel > 0 && res.cfg.postes.find((p) => p.nom === x.poste)?.recuperable && (!x.jusquau || x.jusquau >= AUJ));
     const reelPrevu = r2(prevus.reduce((s, x) => s - (d.postes?.[x.poste] || 0) + x.annuel, reelTotal)), nb = Math.max(1, bien.chambres.length);
     const conseil = Math.ceil(Math.max(reelTotal, reelPrevu) / 12 / nb / 5) * 5;
-    out.push({ bien, prevus, reelPrevu, conseil, dd, df: AUJ, reel: reelTotal, reelFactures: reel, viaTiers, provisions, ecart: r2(provisions - reelTotal), couverture: reelTotal ? Math.round((provisions / reelTotal) * 100) : null, aVerifier });
+    const couvPrevue = Math.round(100 * provisions / Math.max(reelTotal, reelPrevu, 1)), tropBas = couvPrevue < 90; // jugé sur l'année à venir aussi : le conseil ne change pas quand une vieille facture sort des 12 mois
+    out.push({ bien, tropBas, prevus, reelPrevu, conseil, dd, df: AUJ, reel: reelTotal, reelFactures: reel, viaTiers, provisions, ecart: r2(provisions - reelTotal), couverture: reelTotal ? Math.round((provisions / reelTotal) * 100) : null, aVerifier });
   }
   return out;
 }
@@ -51,5 +52,5 @@ export function controlePrecompte(res) {
   return res.cfg.biens.map((b) => {
     const p = res.factures.filter((f) => f.bien === b.id && /pr[ée]compte/i.test(f.poste) && f.date >= depuis);
     return { bien: b, paiements: p.length, total: r2(p.reduce((s, f) => s + f.montant, 0)), dernier: p.map((f) => f.date).sort().pop() || null, achatCetteAnnee: b.achat?.annee === an };
-  }).filter((x) => !x.achatCetteAnnee);
+  }).filter((x) => !x.achatCetteAnnee && !(x.bien.achat?.annee === an - 1 && AUJ.slice(5, 7) < "12")); // l'année qui suit l'achat, l'avertissement n'arrive qu'à l'automne
 }
