@@ -3,6 +3,8 @@
 // { cfg, paiementsBanque, operations, accesBanque, genere }.
 
 // ---------- Outils ----------
+// Une réponse attendue « Paiement de… » n'a plus lieu d'être quand le locataire ne doit plus rien
+export const paiementRecu = (s, baux) => /^paiement/i.test(s.objet || "") && baux.some((b) => b.nom === s.a && !b.termine && b.totalDu <= 0);
 export const sansAccent = (s) => String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 export const nombre = (s) => parseFloat(String(s || "0").replace(/\s/g, "").replace(",", ".")) || 0;
 export const r2 = (n) => Math.round(n * 100) / 100;
@@ -216,6 +218,9 @@ export function calculer(entrees, auj) {
     const impayes = mois.filter((m) => m.statut === "impaye" || m.statut === "partiel");
     const arriere = r2(impayes.reduce((s, m) => s + (m.du - m.recu), 0));
     let regulReste = pay.filter((p) => p.type === "regul").reduce((s, p) => s + p.montant, 0);
+    // Tout payé en un seul virement (loyers + décompte) : le surplus règle d'abord les décomptes échus, sauf si c'est juste le loyer suivant payé en avance
+    const echues = Math.max(0, r2((bail.dettes_extra || []).filter((d) => d.echeance <= AUJ).reduce((s, d) => s + d.montant, 0) - regulReste));
+    if (echues > 0 && reste > 0 && Math.abs(reste - loyerDuMois(bail, MOIS_COURANT)) > 1) { const pris = Math.min(reste, echues); reste = r2(reste - pris); regulReste = r2(regulReste + pris); }
     const dettes = (bail.dettes_extra || []).map((d) => { const pris = Math.min(regulReste, d.montant); regulReste -= pris; return { ...d, reste: r2(d.montant - pris), echue: d.echeance <= AUJ }; });
     const dettesDues = r2(dettes.filter((d) => d.echue).reduce((s, d) => s + d.reste, 0));
     // Parti avec une dette : la partie de la garantie gardée vient en déduction
@@ -434,7 +439,7 @@ export function calculer(entrees, auj) {
   for (const [banque, d] of Object.entries(entrees.accesBanque || {}))
     if (joursEntre(AUJ, d) <= A.jours_avant_fin_acces_banque) ajoute(`acces:${banque}:${d}`, "orange", `L'accès bancaire ${banque} expire le ${dateFr(d)} : relancer la liaison (itsme).`, d);
   for (const b of biens) if (b.ageExpertise > 3 * 365) ajoute(`expertise:${b.id}:${b.expertise.date}`, "bleu", `${b.nom} : la dernière expertise date de plus de 3 ans (${b.expertise.date}). La valeur retenue n'est peut-être plus juste.`);
-  for (const s of cfg.suivis || []) if (s.statut === "attente" && s.relance && s.relance <= AUJ) ajoute(`suivi:${s.id}:${s.relance}`, "orange", `Pas encore de réponse de ${s.a} (${s.objet}) : relancer ou clôturer dans Société → Réponses attendues.`, s.relance);
+  for (const s of cfg.suivis || []) if (s.statut === "attente" && s.relance && s.relance <= AUJ && !paiementRecu(s, baux)) ajoute(`suivi:${s.id}:${s.relance}`, "orange", `Pas encore de réponse de ${s.a} (${s.objet}) : relancer ou clôturer dans Société → Réponses attendues.`, s.relance);
   // Procédure en cours : une seule ligne avec les étapes à faire, qui reste tant qu'elles ne sont pas cochées, au lieu de plusieurs rappels sur la même chose
   for (const p of cfg.procedures || []) {
     const b = baux.find((x) => x.nom === p.locataire); if (!b) continue;
@@ -450,7 +455,7 @@ export function calculer(entrees, auj) {
       if (!conge && !requete && !delai) return true;
       if (conge && !congeOk && !congeDu) return true;
       if (requete && !depotOk && !solde && !dues.some((e) => e.id === "depot")) return true;
-      return delai && !conge && !requete ? !(dues.length || depotOk) : false;
+      return delai && !conge && !requete ? !(dues.length || depotOk || solde) : false;
     };
     for (let i = alertes.length - 1; i >= 0; i--) if (!garder(alertes[i])) alertes.splice(i, 1);
     if (dues.length) {
