@@ -85,7 +85,7 @@ export function epargneAVenir(R, soldes, { nbMois = 6, decalage = 0, credit = tr
   for (const x of aRecevoir) gros.push({ montant: -x.montant, quand: x.mois + "-28", quoi: "Crédit travaux versé" });
   let solde = epargne; const L = [];
   for (let i = 1; i <= nbMois; i++) {
-    const m = ajoutMois(mois, i), neufs = (T?.futurs || []).filter((x) => x.des && ajoutMois(x.des.slice(0, 7), decalage) <= m).reduce((t, x) => t + x.loyer, 0);
+    const m = ajoutMois(mois, i), neufs = (T?.futurs || []).filter((x) => x.des && ajoutMois(x.des.slice(0, 7), decalage) <= m).reduce((t, x) => t + x.loyer - x.plus(m), 0);
     const courant = r2(E.prevu - E.besoin + neufs - aRecevoir.filter((x) => m > x.mois).reduce((t, x) => t + x.interets, 0) + (finRetard && m > ajoutMois(finRetard, 1) ? E.retard : 0)), G = gros.filter((x) => x.quand.slice(0, 7) === m);
     solde = r2(solde + courant - G.reduce((t, x) => t + x.montant, 0)); L.push({ mois: m, courant, gros: G, solde });
   }
@@ -102,5 +102,5 @@ export function prochainAchat(R, soldes, cap, { effort = 200 } = {}) {
   const avec = fin(refaite(E, -T.impot)), sans = fin(refaite(X, -T.impot)), mieux = refaite(X, effort - T.impot);
   // Ce que les travaux encore sans prix peuvent coûter sans repousser la date
   const marge = avec ? Math.min(...E.lignes.map((l, i) => (l.mois >= avec.reserve ? l.solde - T.impot * (i + 1) - cap.reserve : Infinity))) : 0, credit = r2(E.credit.reduce((t, x) => t + x.montant, 0)), interets = r2(E.credit.reduce((t, x) => t + x.interets, 0));
-  return { loue, biens: T.futurs.map((x) => x.nom), cash: T.avantImpot, cashApres: r2(T.avantImpot + T.futurs.reduce((t, x) => t + x.loyer, 0) - interets), retard, bas: E.bas, basSans: X.bas, avec, sans, marge: r2(marge), credit, quandCredit: E.credit[0]?.mois || null, interets, effort, gagne: sans && mieux ? sans.n - mieux.n : 0, sansPrix: E.sansPrix.map((x) => x.nom) };
+  return { loue, biens: T.futurs.map((x) => x.nom), cash: T.avantImpot, cashApres: r2(T.avantImpot + T.futurs.reduce((t, x) => t + x.loyer - x.plus(), 0) - interets), retard, bas: E.bas, basSans: X.bas, avec, sans, marge: r2(marge), credit, quandCredit: E.credit[0]?.mois || null, interets, effort, gagne: sans && mieux ? sans.n - mieux.n : 0, sansPrix: E.sansPrix.map((x) => x.nom) };
 }
