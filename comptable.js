@@ -152,7 +152,7 @@ export function depensesAVenir(cfg, AUJ, jours = 183) {
 // Pendant un différé on ne paie que les intérêts ; ensuite la mensualité pleine, sur tout le montant emprunté.
 export function echeancierCredits(res) {
   const L = res.biens.flatMap((b) => b.credits || []).filter((c) => c.capital_restant > 0 && (c.sans_interet || (c.taux != null && c.taux !== "")) && (c.mensualite > 0 || c.mensualite_pleine > 0)).map((c) => ({
-    k: c.capital_restant, r: c.sans_interet ? 0 : Math.pow(1 + (+c.taux) / 100, 1 / 12) - 1, m: +c.mensualite || 0, plein: +c.mensualite_pleine || +c.mensualite, differe: c.enDiffere ? c.interets_seuls_jusquau.slice(0, 7) : "", tout: +c.montant_initial || 0 }));
+    k: c.capital_restant, r: c.sans_interet ? 0 : Math.pow(1 + (+c.taux) / 100, 1 / 12) - 1, m: +c.mensualite || 0, plein: +c.mensualite_pleine || +c.mensualite, differe: c.enDiffere ? c.interets_seuls_jusquau.slice(0, 7) : "", tout: +c.tirage_prevu || +c.montant_initial || 0 }));
   if (!L.length) return [];
   const out = [], total = () => r2(L.reduce((t, x) => t + x.k, 0));
   let mois = res.AUJ.slice(0, 7), paye = 0;
