@@ -141,7 +141,7 @@ export function abonnements(res) {
 export function depensesAVenir(cfg, AUJ, jours = 183) {
   const fin = ajoutJours(AUJ, jours), vus = new Map();
   for (const e of cfg.evenements || []) {
-    if (e.fait || !e.rappel || e.rappel < ajoutJours(AUJ, -60) || e.rappel > fin || !/payer|appel de fonds/i.test(e.texte || "")) continue;
+    if (e.fait || e.projet /* achat seulement envisagé : pas une dépense annoncée */ || !e.rappel || e.rappel < ajoutJours(AUJ, -60) || e.rappel > fin || !/payer|appel de fonds/i.test(e.texte || "")) continue;
     const m = String(e.texte).match(/(\d{1,3}(?:[ .\u202f\u00a0]\d{3})*(?:,\d{2})?)\s*€/); if (!m) continue;
     const montant = +m[1].replace(/[ .\u202f\u00a0]/g, "").replace(",", "."); if (montant < 500) continue;
     const dt = String(e.texte).match(/payer (?:le |avant le )?(\d{2})\/(\d{2})\/(\d{4})/) || [], quand = dt[3] ? `${dt[3]}-${dt[2]}-${dt[1]}` : e.rappel;
