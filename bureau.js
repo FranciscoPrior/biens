@@ -1,4 +1,4 @@
-import { oeilPatrimoine, prixRegle, urgentPour } from "./strategie.js";
+import { plancher, oeilPatrimoine, prixRegle, urgentPour } from "./strategie.js";
 import { rapportBilan } from "./bilan.js";
 import { bascule } from "./visuels.js";
 import { bloc } from "./ui.js";
@@ -232,12 +232,12 @@ function quatreQuestions(b, regle) {
 }
 function carteBien(b, regle, moyens) {
   const o = oeilPatrimoine(b, regle), tout = b.a_creer?.budget || b.budget;
-  const pr = prixRegle(b, regle), conseil = !pr ? "" : !pr.prix ? "Même à un prix très bas, les travaux empêchent de passer la règle." : b.prix > pr.prix ? `${b.vente_publique || b.mise_a_prix ? `Limite : ${eur(pr.prix)}, déjà sous la mise à prix` : `À négocier : ${eur(b.prix - pr.prix)} de moins`}${b.valeur_apres ? "" : `, et une valeur après travaux d'au moins ${eur(pr.valeur)}`}.` : b.vente_publique || b.mise_a_prix ? `C'est un prix de départ. Ne pas dépasser ${eur(pr.prix)}${b.valeur_apres ? "" : `, avec une valeur après travaux d'au moins ${eur(pr.valeur)}`}.` : b.valeur_apres ? "" : `À faire confirmer : une valeur après travaux d'au moins ${eur(pr.valeurAuPrix)}.`;
+  const pr = prixRegle(b, regle), conseil = !pr ? "" : !pr.prix ? "Même à un prix très bas, les travaux empêchent de passer la règle." : b.prix > pr.prix ? `${b.vente_publique || b.mise_a_prix ? `On n'enchérit pas : l'offre minimum est de ${eur(b.prix)}. À revoir seulement si le notaire baisse le prix de départ à ${eur(pr.prix)} ou moins` : `À négocier : ${eur(b.prix - pr.prix)} de moins`}${b.valeur_apres ? "" : `, et une valeur après travaux d'au moins ${eur(pr.valeur)}`}.` : b.vente_publique || b.mise_a_prix ? `C'est un prix de départ. Ne pas dépasser ${eur(pr.prix)}${b.valeur_apres ? "" : `, avec une valeur après travaux d'au moins ${eur(pr.valeur)}`}.` : b.valeur_apres ? "" : `À faire confirmer : une valeur après travaux d'au moins ${eur(pr.valeurAuPrix)}.`;
   return `<div class="carte"><div class="ligne"><h4>${h(commune(b.ville))} · ${h(b.precision?.quoi || TYPES[b.soustype] || TYPES[b.type] || b.soustype || "")}</h4><span class="badge ${COULEUR[b.verdict] || "gris"}">${h({ GO: "Go", "À SURVEILLER": "À surveiller", "À ESTIMER": "À estimer" }[b.verdict] || b.verdict)}</span></div>
     <div class="gris petit">${b.km != null ? `à ${nb(Math.round(b.km))} km · ` : ""}${h(b.titre || "")}</div>${b.hors_budget && b.budget ? `<div class="petit" style="color:var(--orange)">${eur(b.budget)} tout compris, au-dessus des 300 000 € de la banque</div>` : moyens && tout > moyens ? `<div class="petit" style="color:var(--orange)">${eur(tout)} tout compris, au-dessus de ta capacité actuelle (${eur(moyens)})</div>` : ""}
     <div class="kpis trois" style="margin-top:10px">
       <div><small>${b.mise_a_prix ? "Mise à prix" : "Prix"}</small><strong>${eur(b.prix)}</strong></div>
-      <div><small>Prix max</small><strong>${pr ? (pr.prix ? eur(pr.prix) : "aucun") : b.prix_max ? eur(b.prix_max) : "?"}</strong></div>
+      <div><small>Prix max</small><strong>${pr ? (pr.prix && !plancher(b, pr.prix) ? eur(pr.prix) : "aucun") : b.prix_max ? eur(b.prix_max) : "?"}</strong></div>
       <div><small>Cash après impôt</small><strong class="${(o?.net || 0) >= 0 ? "pos" : "neg"}">${o ? eur(o.net) : "?"}</strong></div>
     </div>
     ${quatreQuestions(b, regle)}${conseil ? `<p class="petit" style="margin:4px 0 8px"><b>${conseil}</b></p>` : ""}${(b.alertes || []).map((x) => `<p class="petit" style="margin:4px 0 8px;color:var(--orange)">${h(x.texte)}</p>`).join("")}
