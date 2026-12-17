@@ -13,7 +13,7 @@ export function tenueProjet(R) {
   if (!loues.length) return null;
   const enPlace = R.baux.filter((b) => !b.termine), som = (l, f) => l.reduce((t, x) => t + (f(x) || 0), 0);
   // Précompte d'un bien tout juste acheté : même rapport au revenu cadastral que sur les biens déjà imposés
-  const pre = (b) => som(R.factures.filter((f) => f.bien === b.id && /pr[ée]compte/i.test(f.poste) && f.date >= ajoutJours(R.AUJ, -395)), (f) => f.montant);
+  const pre = (b) => Math.max(som(R.factures.filter((f) => f.bien === b.id && /pr[ée]compte/i.test(f.poste) && f.date >= ajoutJours(R.AUJ, -395)), (f) => f.montant), som((R.cfg.frais_prevus || []).filter((x) => x.bien === b.id && /pr[ée]compte/i.test(x.poste)), (x) => x.annuel));
   const ref = loues.filter((b) => +b.revenu_cadastral > 0 && pre(b) > 0), taux = ref.length ? som(ref, pre) / som(ref, (b) => +b.revenu_cadastral) : 0;
   // Hausse déjà annoncée par un fournisseur (cfg.frais_prevus), régularisations passées comprises dans la comparaison
   const hausse = som((R.cfg.frais_prevus || []).filter((x) => loues.some((b) => b.id === x.bien && b.chargesReelles != null) && x.annuel > 0 && (!x.jusquau || x.jusquau >= R.AUJ)), (x) => Math.max(0, x.annuel - som(R.factures.filter((f) => f.bien === x.bien && (f.poste === x.poste || f.poste.startsWith(x.poste + " –")) && f.date > ajoutJours(R.AUJ, -365)), (f) => f.montant)));
