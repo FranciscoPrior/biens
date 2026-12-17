@@ -1405,6 +1405,9 @@ ACTIONS.reglerChambre = (x) => { const c = chambreRel(x); if (!c) return;
     ...(v.prolonge ? [{ action: "definir", chemin: ["relocations", c.cle, "decision"], valeur: "prolonge" }] : [])], "Relocation " + c.nom)); };
 ACTIONS.etapeProcedure = (x) => { const [i, j] = x.split(":").map(Number); const p = S.cfg.procedures[i], e = p.etapes[j], bail = S.cfg.baux[p.locataire];
   const enCours = p.statut === "en attente" && !e.fait ? [{ action: "definir", chemin: ["procedures", i, "statut"], valeur: "en cours" }] : [];
+  // Convocation reçue : la date d'audience est demandée tout de suite, sinon personne ne pourrait la rappeler
+  if (e.id === "convoc" && !e.fait && !p.audience) return rendre(), formulaire("Convocation reçue – " + p.locataire, [{ id: "date", label: "Date de l'audience (sur la convocation)", type: "date", requis: true, aide: "L'équipe te la rappellera 30 jours avant, puis chaque matin la veille et le jour même." }],
+    (v) => modifier([{ action: "definir", chemin: ["procedures", i, "audience"], valeur: v.date }, { action: "definir", chemin: ["procedures", i, "etapes", j], valeur: { ...e, fait: true, date: aujourdhui() } }, ...enCours], "Audience notée"));
   // Le congé coché dans la procédure est aussi noté dans le bail (sinon l'équipe continue à le réclamer)
   if (e.id === "conge" && bail && !e.fait) return rendre(), formulaire("Congé envoyé – " + p.locataire, [{ id: "date", label: "Date d'envoi du recommandé", type: "date", valeur: bail.conge_envoye || aujourdhui(), requis: true, aide: "Garde la preuve de dépôt de la poste." }],
     (v) => modifier([{ action: "definir", chemin: ["procedures", i, "etapes", j], valeur: { ...e, fait: true, date: v.date } }, { action: "definir", chemin: ["baux", p.locataire, "conge_envoye"], valeur: v.date }, ...enCours], "Congé envoyé"));
@@ -1416,7 +1419,7 @@ ACTIONS.reglerProcedure = (x) => { const i = +x, p = S.cfg.procedures[i];
     { id: "statut", label: "Statut", type: "select", options: ["en attente", "en cours", "terminée"], valeur: p.statut },
     { id: "audience", label: "Date de l'audience (sur la convocation)", type: "date", valeur: p.audience },
     { id: "note", label: "Note", type: "textarea", valeur: p.note },
-  ], (v) => modifier([{ action: "definir", chemin: ["procedures", i], valeur: { ...p, ...v } }], "Procédure " + p.locataire)); };
+  ], (v) => modifier([{ action: "definir", chemin: ["procedures", i], valeur: { ...p, ...v, etapes: (p.etapes || []).map((e) => e.id === "convoc" && v.audience && !e.fait ? { ...e, fait: true, date: aujourdhui() } : e) } }], "Procédure " + p.locataire)); };
 ACTIONS.decompteAudience = (nom) => window.courrier("audience", nom);
 ACTIONS.renomEnvoye = (x) => { const c = chambreRel(x); if (!c) return;
   formulaire("Renom envoyé – " + c.nom, [{ id: "date", label: "Date d'envoi du recommandé", type: "date", valeur: aujourdhui(), requis: true }, { id: "suivi", label: "Suivre l'accusé de réception (Réponses attendues)", type: "case", valeur: true }],
