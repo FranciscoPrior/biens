@@ -6,7 +6,8 @@ const mens = (c, P) => { const t = P.taux / 12, n = P.duree_ans * 12; return c *
 
 // Frais d'achat. Vente publique (Biddit) : barème officiel des conditions générales, dégressif, droits de 12,5 % compris. Vente classique : environ 15 %.
 const BAREME = [[30, 28], [40, 21.85], [50, 20.05], [60, 18.9], [70, 18.1], [80, 17.45], [90, 16.9], [100, 16.5], [110, 16.2], [125, 15.9], [150, 15.6], [175, 15.2], [200, 14.9], [225, 14.7], [250, 14.55], [275, 14.4], [300, 14.25], [325, 14.15], [375, 14.05], [400, 13.85], [425, 13.8], [500, 13.75], [550, 13.6], [600, 13.5], [750, 13.45], [1000, 13.3], [2000, 13.15]];
-export const tauxFrais = (b, prix = b.prix) => (b.vente_publique ? (BAREME.find(([max]) => prix <= max * 1000)?.[1] ?? 12.95) / 100 : .15);
+// frais_bas : clause propre à certaines ventes sous 30 000 € (ex. 37,5 % avec un minimum), lue dans les conditions de vente.
+export const tauxFrais = (b, prix = b.prix) => (b.vente_publique && b.frais_bas && prix > 0 && prix < 30000 ? Math.max(b.frais_bas.taux, b.frais_bas.min / prix) : b.vente_publique ? (BAREME.find(([max]) => prix <= max * 1000)?.[1] ?? 12.95) / 100 : .15);
 export const coutAchat = (b, prix = b.prix) => prix * (1 + tauxFrais(b, prix)); // prix + frais, sans les travaux
 
 // Revenu cadastral (RC) : il décide du précompte (environ 1,2 × le RC par an, constaté sur les biens actuels) et de l'impôt (RC × 2,3 × 1,4, taxé vers 47 %).
