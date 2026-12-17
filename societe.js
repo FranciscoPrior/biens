@@ -277,7 +277,9 @@ export function societe(S) {
     if (textesPanne.length) dit("chasseur", "directeur", textesPanne.join(" "), "orange");
     const moyens = capacite(R, E)?.maintenant?.budget, pepites = (ch.pepites || []).filter((p) => !enchereFinie(p)).map((p) => ({ ...p, urgent: urgentPour(p, moyens) }));
     for (const p of [...pepites].sort((x, y) => (y.urgent ? 1 : 0) - (x.urgent ? 1 : 0)).slice(0, 6)) {
-      const pr = prixRegle(p, S.cfg.regle_achat), trop = moyens > 0 && toutCompris(p) > moyens, hors = !!pr && p.prix > pr.prix;
+      const pr = prixRegle(p, S.cfg.regle_achat);
+      if (pr && sousMiseAPrix(p, pr.prix) && S.cfg.avis_chasseur?.[p.id]?.avis !== "oui") continue; // offre minimum au-dessus de notre limite : inutile de la proposer
+      const trop = moyens > 0 && toutCompris(p) > moyens, hors = !!pr && p.prix > pr.prix;
       const regle = `${hors ? (pr.prix && sousMiseAPrix(p, pr.prix) ? ` Offre minimum : ${eur(p.prix)}, trop cher pour notre règle : on n'enchérit pas, sauf si le notaire baisse le prix de départ.` : pr.prix ? ` Notre règle : ${eur(pr.prix)} au plus.` : " Ne passe pas notre règle, même moins cher.") : ""}${trop ? ` Trop cher pour nous aujourd'hui : environ ${eur(toutCompris(p))} tout compris.` : ""}`;
       const fin = p.fin_enchere ? ` Fin de l'enchère : ${dateFr(p.fin_enchere.slice(0, 10))}${p.fin_enchere.length > 10 ? " à " + p.fin_enchere.slice(11, 16) : ""}.` : "";
       dit("chasseur", "directeur", `${p.urgent ? "URGENT – " : ""}Pépite (score ${p.score}) : ${p.raison} Source : ${[...new Set((p.sources || [{ nom: p.source }]).map((x) => x.nom))].join(" + ")}.${fin}${regle}${(() => { const act = Math.max(p.enchere_actuelle || 0, p.prix || 0); return /dépassée/.test(p.raison || "") ? "" : p.prix_max && act > p.prix_max ? ` Déjà au-dessus du prix qui donne 10 % (${eur(act)}${p.enchere_actuelle ? " en enchère" : ""} pour ${eur(p.prix_max)}) : hors de nos critères à ce prix.` : p.enchere_actuelle ? ` Enchère actuelle : ${eur(p.enchere_actuelle)}.` : ""; })()}`, p.urgent ? "rouge" : hors || trop ? "" : "vert");
