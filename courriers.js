@@ -202,10 +202,14 @@ window.courrier=function(type,nom){
       "<p>Nous restons bien entendu à votre disposition pour toute question.</p>"+signature(L)};});
   }
   if(type==="audience"){
-    const lignes=lignesDues(L), tot=lignes.reduce((s,l)=>s+l[1],0);
     boite("Décompte pour l'audience – "+nom,'<label>Date de l\'audience</label><input type="date" id="dau" value="'+(L.procedure&&L.procedure.audience||D.aujourdhui)+'">'+
-      '<p class="gris">Montants dus aujourd\'hui d\'après les comptes. Si l\'audience est après le 1er du mois prochain, ajoute le mois suivant à la main dans la page.</p>',()=>{
-      const dau=document.getElementById("dau").value;
+      '<p class="gris">Montants dus d\'après les comptes, avec les loyers qui tombent d\'ici l\'audience. S\'il paie entre-temps, refais ce décompte.</p>',()=>{
+      const dau=document.getElementById("dau").value||D.aujourdhui;
+      // Les loyers échus entre aujourd'hui et l'audience (dus le 1er du mois, jusqu'à la fin du bail)
+      const aVenir=(L.moisAttendus||[]).filter(m=>m.mois<=dau.slice(0,7));
+      for(let m=D.aujourdhui.slice(0,7);;){const [a,x]=m.split("-").map(Number);m=x===12?(a+1)+"-01":a+"-"+String(x+1).padStart(2,"0");
+        if(m>dau.slice(0,7)||(L.fin&&m+"-01">L.fin))break;aVenir.push({mois:m,reste:L.loyerActuel});}
+      const lignes=lignesDues(L).concat(aVenir.map(m=>["Loyer + provision de charges, "+nomMois(m.mois)+" (échéance du "+dFr(m.mois+"-01")+")",m.reste])), tot=lignes.reduce((s,l)=>s+l[1],0);
       return {type:"Décompte pour l'audience",nom,details:eur(tot),html:"<h2 style=\"font-size:14pt\">Décompte actualisé des sommes dues</h2>"+
       "<p>Bailleurs : "+h(b.noms)+"<br>Locataire : "+h(L.civilite)+" "+h(L.nom_courrier)+"<br>Bien : "+h(L.chambreNom||"")+", "+L.adresse.map(h).join(", ")+"<br>Bail : "+h(objetBail(L))+", du "+dLong(L.debut)+(L.fin?" au "+dLong(L.fin):"")+"<br>Audience du "+dLong(dau)+"</p>"+
       tableau(lignes,tot,["Échéance","Reste dû"])+
