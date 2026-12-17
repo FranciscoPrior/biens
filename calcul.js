@@ -291,7 +291,12 @@ export function calculer(entrees, auj) {
       // Commandé mais pas encore payé : déjà dû, donc retiré du budget restant (un simple devis ne compte pas)
       const engage = r2(travaux.filter((t) => ["Commandé", "En cours", "Terminé", "Litige"].includes(t.statut)).reduce((s2, t) => s2 + (+t.montant || 0), 0));
       const cash = r2(travaux.filter((t) => t.statut === "Payé" && /cash/i.test(t.note || "")).reduce((s2, t) => s2 + (+t.montant || 0), 0));
-      chantier = { ...b.chantier, versements: versements.map((o) => ({ date: o.date, montant: o.montant })), preleve, resteAPrelever: r2(b.chantier.budget - preleve), paye, cash, engage, resteBudget: r2(b.chantier.budget - paye - engage) };
+      // Ce que la banque versera vraiment : seulement les travaux couverts par une facture (pas encore réclamée, commandée, ou étape chiffrée à venir)
+      const dernier = versements.length ? versements[versements.length - 1].date : b.chantier.debut || "";
+      const aReclamer = [...travaux.filter((t) => t.statut === "Payé" && !/cash|sans facture/i.test(t.note || "")), ...facturesTravaux].filter((t) => (t.date || "") > dernier).map((t) => ({ libelle: t.libelle, montant: +t.montant || 0, date: t.date, avant: ajoutJours(t.date, 30 * (b.chantier.factures_mois || 3)) }));
+      const etapesPrix = r2((b.location?.etapes || []).filter((e) => e.groupe === "Travaux" && !e.fait).reduce((s2, e) => s2 + (+e.cout || 0), 0));
+      const prelevable = r2(Math.max(0, Math.min(b.chantier.budget - preleve, engage + etapesPrix + aReclamer.reduce((s2, t) => s2 + t.montant, 0))));
+      chantier = { ...b.chantier, aReclamer, prelevable, versements: versements.map((o) => ({ date: o.date, montant: o.montant })), preleve, resteAPrelever: r2(b.chantier.budget - preleve), paye, cash, engage, resteBudget: r2(b.chantier.budget - paye - engage) };
     }
     // Valeur : dernière expertise (valeur actuelle tant que le chantier n'est pas loué, puis valeur après travaux), sinon ton estimation.
     const ex = b.expertise;
