@@ -176,7 +176,7 @@ export function societe(S) {
   for (const p of (S.cfg.procedures || []).filter((p) => p.statut !== "terminée")) {
     const suite = (p.etapes || []).find((e) => !e.fait), b = S.res.baux.find((x) => x.nom === p.locataire);
     const jA = p.audience ? joursEntre(AUJ, p.audience) : null;
-    if (jA != null && jA >= 0 && jA <= 7) dit("secretaire", "directeur", `Audience ${p.type} pour ${p.locataire} le ${dateFr(p.audience)} : imprimer le décompte à jour (${eur((b?.arriere || 0) + (b?.dettesDues || 0))}) et emporter les originaux des pièces.`, "rouge");
+    if (jA != null && jA >= 0 && jA <= 7) dit("secretaire", "directeur", `Audience ${p.type} pour ${p.locataire} le ${dateFr(p.audience)} : imprimer le décompte à jour (Société → Dossiers) et emporter les originaux des pièces.`, "rouge");
     else if (b && b.totalDu <= 0 && !(p.etapes || []).some((e) => e.id === "depot" && e.fait)) {
       const cg = !b.bail.conge_envoye && (p.etapes || []).some((e) => e.id === "conge" && !e.fait);
       dit("secretaire", "directeur", `${p.locataire} a tout payé : plus besoin de déposer la requête.${cg ? " Le congé, lui, reste à envoyer en recommandé si tu ne veux pas le garder : sans congé, son bail devient un bail de 9 ans." : ""} Ensuite, passe la procédure à « terminée » (Dossiers → Régler).`, cg ? "rouge" : "orange");
