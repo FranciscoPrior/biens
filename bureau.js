@@ -230,14 +230,15 @@ function quatreQuestions(b, regle) {
   const rep = (x) => x.v || (x.n != null ? `${x.n > 0 ? "+" : ""}${eur(x.n)} / mois` : x.marge != null ? (x.marge >= 0 ? "la banque peut suivre" : `il manque ${eur(-x.marge)} de garantie`) : "valeur à faire estimer");
   return `<ul class="regles" title="Notre règle d'achat">${o.questions.map((x) => `<li class="${x.ok ? "oui" : x.ok === false ? "non" : "nsp"}"><b>${x.q}</b> : ${rep(x)}</li>`).join("")}</ul><p class="gris petit" style="margin:0 0 8px">Avant impôt : environ ${o.cash > 0 ? "+" : ""}${eur(o.cash)} / mois</p>`;
 }
-function carteBien(b, regle) {
+function carteBien(b, regle, moyens) {
+  const o = oeilPatrimoine(b, regle), tout = b.a_creer?.budget || b.budget;
   const pr = prixRegle(b, regle), conseil = !pr ? "" : !pr.prix ? "Même à un prix très bas, les travaux empêchent de passer la règle." : b.prix > pr.prix ? `${b.vente_publique || b.mise_a_prix ? `Limite : ${eur(pr.prix)}, déjà sous la mise à prix` : `À négocier : ${eur(b.prix - pr.prix)} de moins`}${b.valeur_apres ? "" : `, et une valeur après travaux d'au moins ${eur(pr.valeur)}`}.` : b.valeur_apres ? "" : `À faire confirmer : une valeur après travaux d'au moins ${eur(pr.valeurAuPrix)}.`;
   return `<div class="carte"><div class="ligne"><h4>${h(commune(b.ville))} · ${h(b.precision?.quoi || TYPES[b.soustype] || TYPES[b.type] || b.soustype || "")}</h4><span class="badge ${COULEUR[b.verdict] || "gris"}">${h({ GO: "Go", "À SURVEILLER": "À surveiller", "À ESTIMER": "À estimer" }[b.verdict] || b.verdict)}</span></div>
-    <div class="gris petit">${h(b.titre || "")}</div>${b.hors_budget && b.budget ? `<div class="petit" style="color:var(--orange)">${eur(b.budget)} tout compris, au-dessus des 300 000 € de la banque</div>` : ""}
+    <div class="gris petit">${b.km != null ? `à ${nb(Math.round(b.km))} km · ` : ""}${h(b.titre || "")}</div>${b.hors_budget && b.budget ? `<div class="petit" style="color:var(--orange)">${eur(b.budget)} tout compris, au-dessus des 300 000 € de la banque</div>` : moyens && tout > moyens ? `<div class="petit" style="color:var(--orange)">${eur(tout)} tout compris, au-dessus de ta capacité actuelle (${eur(moyens)})</div>` : ""}
     <div class="kpis trois" style="margin-top:10px">
       <div><small>${b.mise_a_prix ? "Mise à prix" : "Prix"}</small><strong>${eur(b.prix)}</strong></div>
       <div><small>Prix max</small><strong>${pr ? (pr.prix ? eur(pr.prix) : "aucun") : b.prix_max ? eur(b.prix_max) : "?"}</strong></div>
-      <div><small>Cash / mois</small><strong class="${(b.cashflow || 0) >= 0 ? "pos" : "neg"}">${b.cashflow != null ? eur(b.a_creer ? b.a_creer.cashflow : b.cashflow) : "?"}</strong>${b.a_creer ? `<small>${eur(b.cashflow)} si les logements existent</small>` : ""}</div>
+      <div><small>Cash après impôt</small><strong class="${(o?.net || 0) >= 0 ? "pos" : "neg"}">${o ? eur(o.net) : "?"}</strong></div>
     </div>
     ${quatreQuestions(b, regle)}${conseil ? `<p class="petit" style="margin:4px 0 8px"><b>${conseil}</b></p>` : ""}
     ${bloc("bien-" + b.id, "Le détail", "", `<p class="petit" style="margin-top:0">Loyer estimé <b>${b.loyer ? eur(b.loyer) : "?"}</b> / mois · travaux estimés <b>${b.travaux != null ? eur(b.travaux) : "?"}</b>${b.a_creer ? ` (<b>${eur(b.a_creer.travaux)}</b> si les logements sont à créer)` : ""}</p>
@@ -249,23 +250,25 @@ function carteBien(b, regle) {
     ${(b.suppositions || []).length ? `<p class="petit gris"><b>Suppositions (à vérifier) :</b></p><ul class="petit gris">${b.suppositions.map((f) => `<li>${h(f)}</li>`).join("")}</ul>` : ""}`, { simple: true })}
     <div class="boutons">${(b.sources || [{ nom: b.source || "Immoweb", lien: b.lien }]).map((x) => `<a class="btn petit" href="${h(x.lien)}" target="_blank" rel="noopener">Voir sur ${h(x.nom || "le site")}</a>`).join(" ")}</div></div>`;
 }
-function cartePepite(b, cfg) {
+function cartePepite(b, cfg, moyens) {
   const avis = cfg?.avis_chasseur?.[String(b.id)]?.avis;
-  const carte = carteBien(b, cfg?.regle_achat);
+  const carte = carteBien(b, cfg?.regle_achat, moyens);
   const boutons = `<div class="boutons" style="margin-top:6px"><button class="btn petit${avis === "oui" ? " principal" : ""}" data-a="avisPepite" data-x="${h(b.id)}|oui">${avis === "oui" ? "✓ " : ""}Intéressant</button> <button class="btn petit${avis === "non" ? " danger" : ""}" data-a="avisPepite" data-x="${h(b.id)}|non">${avis === "non" ? "✓ " : ""}Pas pour nous</button></div>`;
   const urgent = b.urgent ? `<p class="petit" style="color:var(--rouge);font-weight:bold;margin:0 0 6px">🔴 URGENT${b.jours_fin != null ? ` : fin de l'enchère ${b.jours_fin === 0 ? "aujourd'hui" : "dans " + b.jours_fin + (b.jours_fin > 1 ? " jours" : " jour")}` : ` : score très élevé (${b.score})`}</p>` : "";
   return carte.replace('<div class="carte">', `<div class="carte"${b.urgent ? ' style="border:2px solid var(--rouge)"' : ""}>${urgent}`).replace(/<\/div>$/, `${boutons}</div>`);
 }
-export function blocChasseur(c, cfg) {
+export function blocChasseur(c, cfg, moyens) {
   if (!c || !c.date) return `<h2>Chasseur de biens</h2><div class="carte"><p class="gris">Le chasseur n'a pas encore tourné (chaque matin).</p></div>`;
   const encore = (L) => (L || []).filter((b) => !enchereFinie(b)); // ventes publiques clôturées : on ne les montre plus
   c = { ...c, pepites: encore(c.pepites), go: encore(c.go), surveiller: encore(c.surveiller) };
-  const liste = c.go.concat(c.surveiller);
+  // Les plus proches de la règle d'abord ; les autres tiennent sur une ligne, à toucher pour ouvrir
+  const vus = new Set(c.pepites.map((p) => String(p.id))), avecOeil = c.go.concat(c.surveiller).filter((b) => !vus.has(String(b.id))).map((b) => ({ b, o: oeilPatrimoine(b, cfg?.regle_achat) })).sort((x, y) => (y.o?.oui ?? -1) - (x.o?.oui ?? -1) || (y.o?.net ?? -1e9) - (x.o?.net ?? -1e9));
+  const liste = avecOeil.map((x) => x.b), premiers = liste.slice(0, 5), suite = avecOeil.slice(5), carte = (b) => carteBien(b, cfg?.regle_achat, moyens);
   return `<h2>Ses annonces</h2>
   <div class="carte"><div class="trio tete"><div><strong>${nb(c.nouveaux || 0)}</strong><small>${c.nouveaux > 1 ? "nouvelles" : "nouvelle"} dans ta zone</small></div><div><strong class="${c.go.length ? "pos" : ""}">${c.go.length}</strong><small>passent la règle</small></div><div><strong>${c.surveiller.length}</strong><small>à surveiller</small></div></div>
   ${bloc("chasse-aide", "Comment il cherche", "", `<p class="gris petit">${nb(c.lus)} annonces lues le ${dateFr(c.date)} sur ${(c.sources || []).length ? c.sources.map((x) => h(x.nom)).join(", ") : "Immoweb"}. Les biens restent affichés 45 jours.</p><p class="gris petit">Loyers et travaux sont des estimations automatiques. Avant toute offre, demande l'analyse complète du bien.</p>`, { simple: true })}</div>
-  ${(c.pepites || []).length ? `<h3>Pépites du jour${c.pepites.some((p) => p.urgent) ? ` <span class="badge rouge">${c.pepites.filter((p) => p.urgent).length} ${c.pepites.filter((p) => p.urgent).length > 1 ? "urgentes" : "urgente"}</span>` : ""}</h3><p class="gris petit">Dis à Thomas ce que tu en penses : il en tient compte dès le lendemain.</p><div class="grille">${[...c.pepites].sort((x, y) => (y.urgent ? 1 : 0) - (x.urgent ? 1 : 0)).map((p) => cartePepite(p, cfg)).join("")}</div>` : ""}
-  ${liste.length || (c.estimer || []).length || (c.abandonnees || []).length ? `<div class="carte groupe" style="margin-top:12px">` : ""}${liste.length ? bloc("surveiller", "À surveiller", String(liste.length), `<div class="grille">${liste.map((b) => carteBien(b, cfg?.regle_achat)).join("")}</div>`) : ""}
+  ${(c.pepites || []).length ? `<h3>Pépites du jour${c.pepites.some((p) => p.urgent) ? ` <span class="badge rouge">${c.pepites.filter((p) => p.urgent).length} ${c.pepites.filter((p) => p.urgent).length > 1 ? "urgentes" : "urgente"}</span>` : ""}</h3><p class="gris petit">Dis à Thomas ce que tu en penses : il en tient compte dès le lendemain.</p><div class="grille">${[...c.pepites].sort((x, y) => (y.urgent ? 1 : 0) - (x.urgent ? 1 : 0)).map((p) => cartePepite(p, cfg, moyens)).join("")}</div>` : ""}
+  ${liste.length || (c.estimer || []).length || (c.abandonnees || []).length ? `<div class="carte groupe" style="margin-top:12px">` : ""}${liste.length ? bloc("surveiller", "À surveiller", String(liste.length), `<div class="grille">${premiers.map(carte).join("")}</div>${suite.length ? `<h4 style="margin:14px 0 4px">Plus loin de la règle</h4>${suite.map(({ b, o }) => bloc("suite-" + b.id, `${commune(b.ville)} · ${eur(b.prix)}`, o ? `${o.net > 0 ? "+" : ""}${eur(o.net)}/mois` : "", carte(b), { simple: true })).join("")}` : ""}`) : ""}
   ${(c.abandonnees || []).length ? `${bloc("sources", "Sites non lus, et pourquoi", String(c.abandonnees.length), `<ul class="petit" style="margin-top:0">${c.abandonnees.map((a) => `<li><b>${h(a.nom)}</b> : ${h(a.raison)}</li>`).join("")}</ul>`)}` : ""}
-  ${(c.estimer || []).length ? `${bloc("estimer", "À estimer à la main", String(c.estimer.length), `<div class="grille">${c.estimer.map((b) => carteBien(b, cfg?.regle_achat)).join("")}</div>`)}` : ""}${liste.length || (c.estimer || []).length || (c.abandonnees || []).length ? "</div>" : ""}`;
+  ${(c.estimer || []).length ? `${bloc("estimer", "À estimer à la main", String(c.estimer.length), `<div class="grille">${c.estimer.map(carte).join("")}</div>`)}` : ""}${liste.length || (c.estimer || []).length || (c.abandonnees || []).length ? "</div>" : ""}`;
 }
