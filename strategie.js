@@ -26,6 +26,8 @@ export function surplusRc(b, loyer = b.loyer, P = REGLE) {
 export const sousMiseAPrix = (b, max) => !!b.vente_publique && b.prix > 0 && max < b.prix;
 // Annonce presque vide : les estimations ne veulent rien dire, on n'affiche ni limite ni bénéfice.
 export const flou = (b) => (b.alertes || []).some((a) => /très incertains/.test(a.texte || ""));
+// Colocation : ce que le bien laisse (avant impôt) si on ne trouve pas de colocataires et qu'on le loue à une seule famille
+export const repli = (b) => b.strategie === "colocation" ? (b.scenarios || []).find((x) => x.cle === "classique" && x.cashflow != null) || null : null;
 export function prixRegle(b, reglages = {}) {
   const ok = (prix) => { const o = oeilPatrimoine({ ...b, prix, budget: null }, reglages); return !!o && !o.non.length; };
   if (!oeilPatrimoine({ ...b, prix: 1000, budget: null }, reglages)) return null;
