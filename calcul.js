@@ -478,7 +478,7 @@ export function calculer(entrees, auj) {
       const prem = dues.map((e) => e.d).sort()[0], tard = joursEntre(prem, AUJ);
       const L = [...dues].sort((x, y) => (y.id === "conge") - (x.id === "conge")).map((e) => e.id === "conge"
         ? `envoyer le congé en recommandé${b.bail.fin ? ` (dernier jour prudent : ${dateFr(ajoutJours(b.bail.fin, -99))})` : ""}`
-        : e.libelle.split(" (")[0].replace(/^./, (x) => x.toLowerCase()));
+        : e.libelle.split(" (")[0].replace(/^./, (x) => x.toLowerCase()) + (e.id === "depot" && +p.montant && b.totalDu > 0 && b.totalDu < p.montant - 0.5 ? ` (corriger d'abord le montant dans la requête : ${[b.totalDu, +p.montant].map((n) => n.toFixed(2).replace(".", ",").replace(/\B(?=(\d{3})+,)/g, " ") + " €").join(" dus au lieu de ")})` : ""));
       ajoute(`proc:${p.locataire}:${dues.map((e) => e.id).join(",")}`, "rouge", `${p.locataire} – ${tard > 0 ? `en retard de ${tard} jour${tard > 1 ? "s" : ""}` : tard === 0 ? "à faire aujourd'hui" : "à faire demain"} : ${L.length > 1 ? L.map((t, i) => `${i + 1}) ${t}`).join(" ; ") : L[0]}. Déjà fait ? Coche-le dans Société → Dossiers.`, prem, p.locataire);
     }
   }
