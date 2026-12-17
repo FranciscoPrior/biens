@@ -32,3 +32,6 @@ export function oeilPatrimoine(b, reglages = {}) {
   const oui = questions.filter((x) => x.ok).length, non = questions.filter((x) => x.ok === false);
   return { questions, oui, non, inconnu: questions.filter((x) => x.ok == null), cash, net, choc, garantie, valide: oui === questions.length };
 }
+
+// Un bien n'est « urgent » que s'il rentre dans la capacité d'achat du moment, tout compris
+export const urgentPour = (b, moyens) => !!b.urgent && !(moyens > 0 && (b.a_creer?.budget || b.budget || b.prix) > moyens);
