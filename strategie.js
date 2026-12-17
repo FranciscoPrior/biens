@@ -4,20 +4,26 @@
 export const REGLE = { rendement: 10, cashflow_min: 100, choc_travaux: .2, choc_loyer: .1, ltv: .8, taux: .036, duree_ans: 25, part_frais: .25, part_impot: .12 }; // part_impot : impôt sur le bien loué, en part du loyer (estimé sur les biens actuels), retiré du cash de la deuxième question
 const mens = (c, P) => { const t = P.taux / 12, n = P.duree_ans * 12; return c * t / (1 - (1 + t) ** -n); };
 
+// Frais d'achat. Vente publique (Biddit) : barème officiel des conditions générales, dégressif, droits de 12,5 % compris. Vente classique : environ 15 %.
+const BAREME = [[30, 28], [40, 21.85], [50, 20.05], [60, 18.9], [70, 18.1], [80, 17.45], [90, 16.9], [100, 16.5], [110, 16.2], [125, 15.9], [150, 15.6], [175, 15.2], [200, 14.9], [225, 14.7], [250, 14.55], [275, 14.4], [300, 14.25], [325, 14.15], [375, 14.05], [400, 13.85], [425, 13.8], [500, 13.75], [550, 13.6], [600, 13.5], [750, 13.45], [1000, 13.3], [2000, 13.15]];
+export const tauxFrais = (b, prix = b.prix) => (b.vente_publique ? (BAREME.find(([max]) => prix <= max * 1000)?.[1] ?? 12.95) / 100 : .15);
+export const coutAchat = (b, prix = b.prix) => prix * (1 + tauxFrais(b, prix)); // prix + frais, sans les travaux
+
 // Le prix d'achat le plus haut (au millier) qui passe la règle, et la valeur après travaux qu'il faut alors faire confirmer.
 // Valeur connue : le prix tient compte des quatre questions. Valeur inconnue : des trois premières seulement.
 export function prixRegle(b, reglages = {}) {
   const ok = (prix) => { const o = oeilPatrimoine({ ...b, prix, budget: null }, reglages); return !!o && !o.non.length; };
   if (!oeilPatrimoine({ ...b, prix: 1000, budget: null }, reglages)) return null;
   if (!ok(1000)) return { prix: 0, valeur: null }; // même presque gratuit, les travaux empêchent de passer
-  let bas = 1, haut = 2000; while (haut - bas > 1) { const m = (bas + haut) >> 1; if (ok(1000 * m)) bas = m; else haut = m; }
-  const P = { ...REGLE, ...reglages }, prix = 1000 * bas, travaux = b.a_creer?.travaux ?? b.travaux ?? 0, valeur = (p) => Math.ceil((p * 1.15 + travaux) / P.ltv / 1000) * 1000;
+  const cherche = (bas, haut) => { while (haut - bas > 1) { const m = (bas + haut) >> 1; if (ok(1000 * m)) bas = m; else haut = m; } return bas; };
+  let bas = cherche(1, 2000); if (bas < 31 && ok(31000)) bas = cherche(31, 2000); // aux enchères, 31 000 € coûte moins que 30 000 € (le taux de frais baisse)
+  const P = { ...REGLE, ...reglages }, prix = 1000 * bas, travaux = b.a_creer?.travaux ?? b.travaux ?? 0, valeur = (p) => Math.ceil((coutAchat(b, p) + travaux) / P.ltv / 1000) * 1000;
   return { prix, valeur: valeur(prix), valeurAuPrix: b.prix ? valeur(b.prix) : null };
 }
 
 // b : { prix, loyer, travaux, budget, valeur_apres, a_creer }. Le cas prudent est retenu quand les logements sont encore à créer.
 export function oeilPatrimoine(b, reglages = {}) {
-  const P = { ...REGLE, ...reglages }, travaux = b.a_creer?.travaux ?? b.travaux, budget = b.a_creer && b.prix ? b.prix * 1.15 + travaux : b.budget || (b.prix && travaux != null ? b.prix * 1.15 + travaux : null);
+  const P = { ...REGLE, ...reglages }, travaux = b.a_creer?.travaux ?? b.travaux, budget = b.a_creer && b.prix ? coutAchat(b) + travaux : b.budget || (b.prix && travaux != null ? coutAchat(b) + travaux : null);
   if (!b.loyer || !budget || b.surface_douteuse) return null;
   const rendement = Math.floor(12000 * b.loyer / budget) / 10, cash = Math.round(b.loyer * (1 - P.part_frais) - mens(budget, P));
   const net = Math.round(b.loyer * (1 - P.part_frais - P.part_impot) - mens(budget, P)); // après impôt : c'est lui qui doit atteindre le seuil (décision du 17/12/2026)
