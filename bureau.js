@@ -1,4 +1,4 @@
-import { oeilPatrimoine, prixRegle } from "./strategie.js";
+import { oeilPatrimoine, prixRegle, urgentPour } from "./strategie.js";
 import { rapportBilan } from "./bilan.js";
 import { bascule } from "./visuels.js";
 import { bloc } from "./ui.js";
@@ -260,7 +260,7 @@ function cartePepite(b, cfg, moyens) {
 export function blocChasseur(c, cfg, moyens) {
   if (!c || !c.date) return `<h2>Chasseur de biens</h2><div class="carte"><p class="gris">Le chasseur n'a pas encore tourné (chaque matin).</p></div>`;
   const encore = (L) => (L || []).filter((b) => !enchereFinie(b)); // ventes publiques clôturées : on ne les montre plus
-  c = { ...c, pepites: encore(c.pepites), go: encore(c.go), surveiller: encore(c.surveiller) };
+  c = { ...c, pepites: encore(c.pepites).map((p) => ({ ...p, urgent: urgentPour(p, moyens) })), go: encore(c.go), surveiller: encore(c.surveiller) };
   // Les plus proches de la règle d'abord ; les autres tiennent sur une ligne, à toucher pour ouvrir
   const vus = new Set(c.pepites.map((p) => String(p.id))), avecOeil = c.go.concat(c.surveiller).filter((b) => !vus.has(String(b.id))).map((b) => ({ b, o: oeilPatrimoine(b, cfg?.regle_achat) })).sort((x, y) => (y.o?.oui ?? -1) - (x.o?.oui ?? -1) || (y.o?.net ?? -1e9) - (x.o?.net ?? -1e9));
   const liste = avecOeil.map((x) => x.b), premiers = liste.slice(0, 5), suite = avecOeil.slice(5), carte = (b) => carteBien(b, cfg?.regle_achat, moyens);
