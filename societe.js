@@ -30,7 +30,7 @@ const PART = {
   chasseur: "Écarte les biens qui font joli et garde ceux qui passent les quatre questions.",
   location: "Remplit vite, au bon loyer : un mois vide mange le cash de l'achat suivant.",
 };
-const blocRegle = (S) => { const b = oeilPatrimoine({ prix: 1, travaux: 0, loyer: 1 }, S.cfg.regle_achat); return bloc("regle-achat", "Notre règle d'achat", "4 questions", `<p style="margin:0 0 4px"><b>On n'achète que ce qui permet d'acheter le suivant.</b></p><div class="menu-l sans">${b.questions.map((x, i) => `<div class="fixe"><b>${i + 1}. ${x.q}<small>${x.but.charAt(0).toUpperCase() + x.but.slice(1)}</small></b></div>`).join("")}</div><p class="gris petit">Un seul « non », ou une réponse inconnue, et l'équipe ne propose pas l'achat à ce prix. Le cash est compté avant impôt : retire encore environ 12 % du loyer. Ce sont des estimations, à vérifier sur place.</p>`); };
+const blocRegle = (S) => { const b = oeilPatrimoine({ prix: 1, travaux: 0, loyer: 1 }, S.cfg.regle_achat); return bloc("regle-achat", "Notre règle d'achat", "4 questions", `<p style="margin:0 0 4px"><b>On n'achète que ce qui permet d'acheter le suivant.</b></p><div class="menu-l sans">${b.questions.map((x, i) => `<div class="fixe"><b>${i + 1}. ${x.q}<small>${x.but.charAt(0).toUpperCase() + x.but.slice(1)}</small></b></div>`).join("")}</div><p class="gris petit">Un seul « non », ou une réponse inconnue, et l'équipe ne propose pas l'achat à ce prix. Le cash est compté après impôt, estimé à 12 % du loyer. Ce sont des estimations, à vérifier sur place.</p>`); };
 // Ce qui débloque le prochain achat, avec les dates
 function blocProchainAchat(S, cap) {
   const P = prochainAchat(S.res, S.base.soldes || [], cap); if (!P) return "";
@@ -267,7 +267,7 @@ export function societe(S) {
     const nbSrc = (ch.sources || []).length;
     if (!go.length) dit("chasseur", "directeur", `Passage du ${dateFr(ch.date)} : ${ch.lus} annonces lues${nbSrc > 1 ? ` sur ${nbSrc} sources` : ""}, rien de sûr à 10 % ou plus pour l'instant${(ch.pepites || []).some((p) => !enchereFinie(p)) ? ", mais des pistes à vérifier" : ""}.`);
     // Le bien le plus proche de la règle commune, et ce qui lui manque
-    const vus = [...new Map([...(ch.go || []), ...(ch.surveiller || []), ...(ch.pepites || [])].filter((b) => !enchereFinie(b)).map((b) => [String(b.id), b])).values()].map((b) => ({ b, o: oeilPatrimoine(b, S.cfg.regle_achat) })).filter((x) => x.o).sort((x, y) => y.o.oui - x.o.oui || y.o.cash - x.o.cash);
+    const vus = [...new Map([...(ch.go || []), ...(ch.surveiller || []), ...(ch.pepites || [])].filter((b) => !enchereFinie(b)).map((b) => [String(b.id), b])).values()].map((b) => ({ b, o: oeilPatrimoine(b, S.cfg.regle_achat) })).filter((x) => x.o).sort((x, y) => y.o.oui - x.o.oui || y.o.net - x.o.net);
     if (vus.length && !vus[0].o.valide) { const { b, o } = vus[0]; dit("chasseur", "directeur", `Aucun bien ne passe nos quatre questions. Le plus proche : ${b.ville} à ${eur(b.prix)}, ${o.oui} sur 4. Il lui manque : ${[...o.non, ...o.inconnu].map((x) => x.q.toLowerCase() + (x.ok == null ? " (valeur à estimer)" : "")).join(", ")}.${(() => { const p = prixRegle(b, S.cfg.regle_achat); return !p?.prix ? "" : b.prix > p.prix ? ` Il passerait à ${eur(p.prix)} au plus.` : o.inconnu.length ? ` Il faut qu'il vaille au moins ${eur(p.valeurAuPrix)} après travaux.` : ""; })()}`); }
     const pannes = (ch.sources || []).filter((x) => x.erreur);
     // message_panne (rapport du chasseur) : texte du jour, ou null = panne déjà signalée, on se tait ; absent = ancien format
