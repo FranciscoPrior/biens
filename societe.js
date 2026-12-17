@@ -8,7 +8,7 @@ import { blocChasseur, blocArchiviste } from "./bureau.js";
 import { barres, jauge } from "./visuels.js";
 import { tenueProjet } from "./tenue.js";
 import { oeilPatrimoine, prixRegle } from "./strategie.js";
-import { prochainAchat } from "./budget.js";
+import { prochainAchat, epargneAVenir } from "./budget.js";
 import { bloc } from "./ui.js";
 
 const h = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -105,7 +105,12 @@ export function societe(S) {
       const L = depensesAVenir(S.cfg, AUJ), tot = L.reduce((t, x) => t + x.montant, 0);
       if (L.length) {
         const ep = cap.epargne || 0, apres = ep - tot, aPrelever = R.biens.reduce((s, x) => s + Math.max(0, x.chantier?.prelevable || 0), 0);
-        dit("comptable", "directeur", `À prévoir d'ici 6 mois : ${L.map((x) => `${eur(x.montant)} (${x.quoi}, le ${dateFr(x.quand)})`).join(" ; ")}. ` +
+        // Travaux restants et mois à découvert compris : l'épargne passe-t-elle sous zéro si le crédit travaux n'arrive pas ?
+        const sansC = epargneAVenir(R, S.base?.soldes || [], { credit: false }), rond10 = (x) => eur(Math.round(x / 100) * 100);
+        if (sansC && sansC.bas.solde < 0 && aPrelever > 0) {
+          const avecC = epargneAVenir(R, S.base?.soldes || [], {}), zero = sansC.lignes.find((l) => l.solde < 0);
+          dit("comptable", "directeur", `Sans l'argent du crédit travaux, l'épargne (${rond10(ep)}) passerait sous zéro en ${nomMois(zero.mois)}, jusqu'à environ ${rond10(sansC.bas.solde)}. ${avecC.bas.solde >= 0 ? `Avec les ${rond10(aPrelever)} encore à prélever, elle resterait à ${rond10(avecC.bas.solde)} au plus bas` : "Même avec ce crédit, elle passerait sous zéro"}. Il faut de vraies factures de moins de 3 mois, et compter environ deux semaines. Déjà annoncés : ${L.map((x) => `${eur(x.montant)} (${x.quoi}, le ${dateFr(x.quand)})`).join(" ; ")}.`, "orange");
+        } else dit("comptable", "directeur", `À prévoir d'ici 6 mois : ${L.map((x) => `${eur(x.montant)} (${x.quoi}, le ${dateFr(x.quand)})`).join(" ; ")}. ` +
           (apres >= (cap.reserve || 0) ? `L'épargne (${eur(Math.round(ep))}) le couvre et garde la réserve de sécurité.`
             : apres >= 0 ? `L'épargne (${eur(Math.round(ep))}) le couvre, mais il ne restera qu'environ ${eur(Math.round(apres))}, sous la réserve conseillée de ${eur(Math.round(cap.reserve || 0))} : mettre de côté chaque mois d'ici là.`
             : `L'épargne (${eur(Math.round(ep))}) ne suffit pas : il manque environ ${eur(Math.round(-apres))}.`) + (aPrelever > 0 ? ` En plus, ${eur(Math.round(aPrelever))} peuvent être prélevés sur le crédit travaux, avec des factures de moins de 3 mois.` : ""), apres >= (cap.reserve || 0) ? "" : "orange");
