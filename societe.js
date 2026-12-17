@@ -145,7 +145,6 @@ export function societe(S) {
   for (const b of R.biens.filter((x) => (x.chambres || []).length >= 5 && !x.permis_location))
     dit("location", "directeur", `${b.nom} compte ${b.chambres.length} chambres : à partir de 5 colocataires, il faut un permis de location de la commune (salubrité et sécurité incendie). Aucun permis noté dans la fiche : à vérifier avant de relouer.`, "orange");
   if (partants.length) dit("location", "directeur", `Au changement de locataire, je remettrai le loyer à l'indice : ${partants.map((b) => `${b.bail.chambre} ${eur(b.relocation.base)} → ${eur(b.relocation.loyer)} (fin du bail le ${dateFr(b.bail.fin)})`).join(" ; ")}. Soit ${eur(partants.reduce((t, b) => t + b.relocation.gain, 0) * 12)} de plus par an.`);
-  const conseilCh = Object.fromEntries(bilanCharges(S.res).filter((x) => x.couverture != null && x.couverture < 90).map((x) => [x.bien.nom.split(" – ")[0], x.conseil]));
   for (const c of bilanCharges(S.res)) {
     const nomB = c.bien.nom.split(" – ")[0], autres = c.aVerifier.map((x) => `« ${x.poste} » (${eur(x.total)})`).join(" et ");
     const tiers = c.viaTiers.map((v) => `dont ${eur(Math.round(v.recuperable))} payés via « ${v.poste} » (part mazout, eau et communs du dernier décompte ; l'assurance reste à ta charge)`).join(", ");
@@ -195,7 +194,7 @@ export function societe(S) {
     if (c.R.annonce_publiee) { const jp = joursEntre(c.R.annonce_publiee, AUJ), nc = (c.R.candidats || []).filter((x) => x.statut !== "Refusé").length;
       if (jp >= 0) dit("location", "directeur", `${c.nom} : annonce en ligne depuis ${pl(jp, "jour")}, ${nc ? pl(nc, "candidat") + " à départager : visites, puis dossier complet" : "aucun candidat noté"}.${!nc && jp >= 21 ? " Après 3 semaines sans candidat : revoir les photos, le texte ou le loyer." : ""}`, !nc && jp >= 21 ? "orange" : ""); continue; }
     if (j <= AVANCE_ANNONCE) dit("location", "directeur", `${c.nom} ${c.libre ? "est libre" : `se libère le ${dateFr(c.libreLe)}`} : il faut publier l'annonce maintenant (${eur(c.loyer)} + charges). Le texte est prêt dans Société → Chambres à relouer.`, "orange");
-    else if (j <= 120) dit("location", "directeur", `${c.nom} se libère le ${dateFr(c.libreLe)}. Je publierai l'annonce vers le ${dateFr(new Date(Date.parse(c.libreLe) - AVANCE_ANNONCE * 864e5).toISOString().slice(0, 10))}, à ${eur(c.loyer)} + charges${conseilCh[c.nom.split(" – ")[0]] ? ` (Claire conseille ${eur(conseilCh[c.nom.split(" – ")[0]])} de provision pour couvrir les frais réels : à toi de décider)` : ""}.`);
+    else if (j <= 120) dit("location", "directeur", `${c.nom} se libère le ${dateFr(c.libreLe)}. Je publierai l'annonce vers le ${dateFr(new Date(Date.parse(c.libreLe) - AVANCE_ANNONCE * 864e5).toISOString().slice(0, 10))}, à ${eur(c.loyer)} + ${eur(c.charges)} de charges${c.charges > c.ancCharges ? ` (avant : ${eur(c.ancCharges)}, trop peu pour les frais réels ; modifiable avec « Régler »)` : ""}.`);
   }
   const dejaDits = new Set(R.baux.filter((x) => !x.termine && x.totalDu > 0).map((x) => x.nom)), enProc = new Set((S.cfg.procedures || []).filter((p) => p.statut !== "terminée").map((p) => p.locataire)), autresProches = proches.filter((e) => !dejaDits.has(e.locataire) && !enProc.has(e.locataire));
   const rapRetard = autresProches.filter((e) => e.rappel < AUJ), rapSem = autresProches.filter((e) => e.rappel >= AUJ), court = (e) => `${dateFr(e.rappel).slice(0, 5)} ${e.locataire ? e.locataire + " – " : ""}${String(e.texte || e.type || "note").split(/ : |\. /)[0].slice(0, 60)}`;
@@ -519,6 +518,8 @@ function blocPlancher(b) {
 const AVANCE_ANNONCE = 76;
 export function chambresARelouer(S) {
   const R = S.res, AUJ = R.AUJ, jMax = Math.max(S.cfg.alertes?.jours_avant_fin_bail || 120, 136), out = [];
+  // Provisions trop basses pour les frais réels : la prochaine location part avec la provision conseillée par le comptable
+  const conseilCharges = Object.fromEntries(bilanCharges(R).filter((x) => x.couverture != null && x.couverture < 90).map((x) => [x.bien.id, x.conseil]));
   for (const b of R.biens) for (const ch of b.chambres || []) {
     const baux = R.baux.filter((x) => x.bail.chambre === ch.cle && !x.termine);
     const suivant = baux.some((x) => x.bail.debut > AUJ);
@@ -530,8 +531,9 @@ export function chambresARelouer(S) {
     else if (actuel?.bail.fin && actuel.bail.fin >= AUJ && !suivant && joursEntre(AUJ, actuel.bail.fin) <= jMax) libreLe = new Date(Date.parse(actuel.bail.fin) + 864e5).toISOString().slice(0, 10);
     else continue;
     const conseil = ref?.relocation?.loyer || ref?.bail.loyer_base || 0;
+    const ancCharges = ref?.bail.provision_charges ?? 0, conseilCh = Math.max(ancCharges, conseilCharges[b.id] || 0);
     const sansRenom = !libre && actuel && !actuel.bail.conge_envoye && !actuel.bail.conge_locataire;
-    out.push({ bien: b, cle: ch.cle, sansRenom, bail: actuel?.bail, locataire: actuel?.nom, nom: `${b.nom.split(" – ")[0]} – ${ch.nom}`, libre, libreLe, R: rel, conseil, loyer: rel.loyer_vise || conseil, charges: rel.provision_charges ?? ref?.bail.provision_charges ?? 0, ancien: ref?.bail.loyer_base });
+    out.push({ bien: b, cle: ch.cle, sansRenom, bail: actuel?.bail, locataire: actuel?.nom, nom: `${b.nom.split(" – ")[0]} – ${ch.nom}`, libre, libreLe, R: rel, conseil, loyer: rel.loyer_vise || conseil, charges: rel.provision_charges ?? conseilCh, ancCharges, conseilCh, ancien: ref?.bail.loyer_base });
   }
   return out;
 }
@@ -560,7 +562,7 @@ function blocChambres(S) {
     const k = encodeURIComponent(c.cle);
     return `<div class="carte"><div class="ligne"><h4 style="margin:0">${h(c.nom)}</h4><span class="badge ${c.libre ? "rouge" : "orange"}">${c.libre ? "libre" : "libre le " + dateFr(c.libreLe)}</span></div>
     ${c.sansRenom && c.bail?.renouveler !== false ? `<p style="margin:6px 0"><span class="badge orange">proposer de rester</span> <button class="btn petit" data-a="renouvChambre" data-x="${k}">Lettre de renouvellement</button> <button class="btn petit" data-a="renomEnvoye" data-x="${k}">Il part (congé reçu ou envoyé)</button></p>` : c.sansRenom ? `<p style="margin:6px 0"><span class="badge rouge">renom pas envoyé</span> <button class="btn petit" data-a="renomEnvoye" data-x="${k}">Renom envoyé</button></p>` : c.bail?.conge_envoye ? `<div class="gris petit">Renom envoyé le ${dateFr(c.bail.conge_envoye)}.</div>` : ""}
-    <div class="gris petit">Loyer visé ${eur(c.loyer)} + ${eur(c.charges)} de charges${c.ancien && c.ancien !== c.loyer ? ` (avant : ${eur(c.ancien)})` : ""}${c.conseil && c.loyer !== c.conseil ? ` · conseillé : ${eur(c.conseil)}` : ""}</div>
+    <div class="gris petit">Loyer visé ${eur(c.loyer)} + ${eur(c.charges)} de charges${(c.ancien && c.ancien !== c.loyer) || c.ancCharges !== c.charges ? ` (avant : ${eur(c.ancien)} + ${eur(c.ancCharges)})` : ""}${c.conseil && c.loyer !== c.conseil ? ` · conseillé : ${eur(c.conseil)}` : ""}</div>
     <div class="boutons" style="margin:8px 0"><button class="btn petit" data-a="annonceChambre" data-x="${k}">Annonce</button><button class="btn petit" data-a="ajouterCandidatCh" data-x="${k}">+ Candidat</button><button class="btn petit" data-a="reglerChambre" data-x="${k}">Régler</button></div>
     ${cands.length ? cands.map((x) => { const n = noteCandidat(x, Lc); return `<div class="ligne" style="padding:6px 0;border-bottom:1px solid var(--bord)"><div><b>${h(x.nom)}</b> <span class="badge ${n.niveau}">${n.ratio ? n.ratio.toFixed(1).replace(".", ",") + " × le loyer" : "revenus ?"}</span><div class="gris petit">${h(x.statut || "Nouveau")}${x.visite ? " · visite le " + dateFr(x.visite) : ""}${x.garant ? " · garant" : ""}</div></div><span style="white-space:nowrap">${/Retenu|Pressenti/.test(x.statut || "") ? `<button class="btn petit" data-a="creerBailCh" data-x="${k}:${x.j}">Créer son bail</button> ` : ""}<button class="btn petit" data-a="modifierCandidatCh" data-x="${k}:${x.j}">✎</button></span></div>`; }).join("") : `<p class="gris petit">Aucun candidat noté.</p>`}
     </div>`; }).join("")}<p class="gris petit">Pour un étudiant, compte les revenus du garant (parents) dans la fiche. Rien n'est publié ni envoyé automatiquement.</p>`;
