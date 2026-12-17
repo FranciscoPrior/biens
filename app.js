@@ -1,7 +1,7 @@
 // Application « Biens » : locataires, loyers, charges, biens et crédits.
 // Les données arrivent chiffrées depuis le PC (GitHub privé), sont déchiffrées ici avec le code secret,
 // et chaque modification est renvoyée chiffrée ; le PC l'applique à son prochain allumage (ou toutes les 30 min).
-import { prolongation, calculer, decompte, appliquerChangement, eur, dateFr, nomMois, MOIS, ajoutJours, ajoutMois, joursEntre, aujourdhui, nouvelId, sansAccent, r2, regleCorrespond } from "./calcul.js";
+import { inutile, prolongation, calculer, decompte, appliquerChangement, eur, dateFr, nomMois, MOIS, ajoutJours, ajoutMois, joursEntre, aujourdhui, nouvelId, sansAccent, r2, regleCorrespond } from "./calcul.js";
 import { chiffrer, dechiffrer } from "./crypto.js";
 import { DepotGitHub, DepotLocal } from "./stockage.js";
 import { vueBureau, actionsBureau } from "./bureau.js";
@@ -328,7 +328,7 @@ function courbePatrimoine(net) {
 }
 function agenda(R) {
   const fin = ajoutJours(R.AUJ, 30), L = [];
-  for (const e of S.cfg.evenements || []) if (e.rappel && !e.fait && e.rappel <= fin && !(e.expire && e.expire < S.res.AUJ)) L.push({ d: e.rappel, t: e.texte, k: e.type || "Rappel", x: e.locataire, ev: e.id });
+  for (const e of S.cfg.evenements || []) if (e.rappel && !e.fait && e.rappel <= fin && !inutile(e, S.cfg, S.res.baux, S.res.AUJ)) L.push({ d: e.rappel, t: e.texte, k: e.type || "Rappel", x: e.locataire, ev: e.id });
   for (const b of R.baux) { const bl = b.bail; if (b.termine || !bl) continue;
     if (bl.fin && bl.fin >= R.AUJ && bl.fin <= ajoutJours(R.AUJ, 120)) L.push({ d: bl.fin, t: "Fin du bail", k: "Bail", x: b.nom });
     const enProc = R.alertes.some((a) => a.cle.startsWith("proc:" + b.nom + ":")); // déjà dans « À faire », avec sa procédure
@@ -804,11 +804,11 @@ function ligneEvenement(e, avecNom = true) {
 }
 function vueSuivi() {
   const ev = [...S.cfg.evenements].sort((a, b) => b.date.localeCompare(a.date));
-  const rappels = ev.filter((e) => e.rappel && !e.fait).sort((a, b) => a.rappel.localeCompare(b.rappel));
+  const rappels = ev.filter((e) => e.rappel && !e.fait && !inutile(e, S.cfg, S.res.baux, S.res.AUJ)).sort((a, b) => a.rappel.localeCompare(b.rappel));
   return `<div class="carte groupe">${blocDocuments("")}</div>
   <div class="ligne titre"><h2>Rappels à venir</h2><button class="btn principal petit" data-a="ajouterEvenement">+ Noter</button></div>
   <div class="carte">${rappels.length ? `<div class="tl">${rappels.slice(0, 3).map((e) => ligneEvenement(e)).join("")}</div>${rappels.length > 3 ? bloc("rappels-suite", rappels.length === 4 ? "Voir le dernier" : `Voir les ${rappels.length - 3} suivants`, "", `<div class="tl">${rappels.slice(3).map((e) => ligneEvenement(e)).join("")}</div>`, { simple: true }) : ""}` : `<p class="gris">Aucun rappel. Note un appel, une visite ou une chose à faire, avec une date de rappel : elle apparaîtra dans « À faire » et dans l'e-mail du matin.</p>`}</div>
-  ${(() => { const p = ev.filter((e) => !e.rappel || e.fait); return `<div class="carte groupe">${bloc("historique", "Historique", pluriel(p.length, "note"), p.length ? `<div class="tl">${p.slice(0, 150).map((e) => ligneEvenement(e)).join("")}</div>` : `<p class="gris">Rien de noté pour l'instant.</p>`)}</div>`; })()}`;
+  ${(() => { const p = ev.filter((e) => !e.rappel || e.fait || inutile(e, S.cfg, S.res.baux, S.res.AUJ)); return `<div class="carte groupe">${bloc("historique", "Historique", pluriel(p.length, "note"), p.length ? `<div class="tl">${p.slice(0, 150).map((e) => ligneEvenement(e)).join("")}</div>` : `<p class="gris">Rien de noté pour l'instant.</p>`)}</div>`; })()}`;
 }
 
 // ---------- Réglages ----------
