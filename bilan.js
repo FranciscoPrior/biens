@@ -1,6 +1,6 @@
 // Bilan du mois : photo de la société le 1er de chaque mois (calculée sur le PC, gardée, affichée dans Bureau).
 // Aucune donnée dans ce fichier.
-import { eur, dateFr, nomMois, r2, sansAccent } from "./calcul.js";
+import { paiementRecu, eur, dateFr, nomMois, r2, sansAccent } from "./calcul.js";
 import { capacite } from "./comptable.js";
 
 const somme = (l) => r2(l.reduce((s, x) => s + (+x.montant || 0), 0));
@@ -31,10 +31,10 @@ export function bilanMois(res, base, mois) {
     impayes: r2(res.total.arriere),
     patrimoine: { valeur: res.total.valeur, dettes: r2(res.total.capital), net: r2(res.total.valeur - res.total.capital) },
     capacite: { feu: cap.feu, budget: cap.maintenant.budget, apres: cap.apres.budget, endettement: cap.tauxActuel, bloque: cap.regles.filter((r) => !r.ok).map((r) => r.texte) },
-    chantier: b64 && b64.chantier ? { nom: b64.nom, budget: b64.chantier.budget, paye: b64.chantier.paye, reste: b64.chantier.resteBudget } : null,
+    chantier: b64 && b64.chantier ? { nom: b64.nom, budget: b64.chantier.budget, paye: b64.chantier.paye, reste: r2(b64.chantier.resteBudget - (b64.chantier.aFaire || 0)), aFaire: b64.chantier.aFaire || 0 } : null,
     location: L ? { nom: L.nom, etapes: (L.location.etapes || []).length, faites: (L.location.etapes || []).filter((e) => e.fait).length, fin: L.location.fin_travaux_prevue, candidats: (L.location.candidats || []).length } : null,
     chasseur: ch ? { go: (ch.go || []).length, surveiller: (ch.surveiller || []).length, meilleur: (ch.go || [])[0] ? { ville: ch.go[0].ville, prix: ch.go[0].prix, rendement: ch.go[0].rendement } : null } : null,
-    suivis: (res.cfg.suivis || []).filter((s) => s.statut === "attente").length,
+    suivis: (res.cfg.suivis || []).filter((s) => s.statut === "attente" && !paiementRecu(s, res.baux, res.cfg)).length,
   };
 }
 
@@ -52,7 +52,7 @@ export function rapportBilan(B, bailleur) {
     ${T.travaux ? `<li>Travaux payés ce mois : ${eur(T.travaux)}.</li>` : ""}
     <li>Patrimoine : valeur ${eur(B.patrimoine.valeur)}, dettes ${eur(B.patrimoine.dettes)}, net <b>${eur(B.patrimoine.net)}</b>.</li>
     <li>Capacité d'achat : ${B.capacite.feu === "vert" ? `<b>feu vert</b>, jusqu'à ${eur(B.capacite.budget)}` : `en pause (${eur(B.capacite.budget)} aujourd'hui, ~${eur(B.capacite.apres)} quand les loyers prévus arrivent)`} · endettement ${pct(B.capacite.endettement)}.</li>
-    ${B.chantier ? `<li>Chantier ${h(B.chantier.nom)} : ${eur(B.chantier.paye)} payés sur ${eur(B.chantier.budget)} (${B.chantier.reste >= 0 ? `reste ${eur(B.chantier.reste)}` : `dépassé de ${eur(-B.chantier.reste)} avec ce qui est commandé`}).</li>` : ""}
+    ${B.chantier ? `<li>Chantier ${h(B.chantier.nom)} : ${eur(B.chantier.paye)} payés sur ${eur(B.chantier.budget)} (${B.chantier.reste >= 0 ? `reste ${eur(B.chantier.reste)}` : `${B.chantier.aFaire != null ? "dépassera" : "dépassé"} de ${eur(-B.chantier.reste)} avec ce qui est commandé${B.chantier.aFaire ? " et encore à acheter" : ""}`}).</li>` : ""}
     ${B.location ? `<li>Mise en location ${h(B.location.nom)} : ${B.location.faites}/${B.location.etapes} étapes${B.location.fin ? `, fin des travaux prévue le ${dateFr(B.location.fin)}` : ""}, ${B.location.candidats} ${B.location.candidats > 1 ? "candidats" : "candidat"}.</li>` : ""}
     ${B.chasseur ? `<li>Chasseur : ${B.chasseur.go} ${B.chasseur.go > 1 ? "biens" : "bien"} à 10 % ou plus, ${B.chasseur.surveiller} à surveiller${B.chasseur.meilleur ? ` (meilleur : ${h(B.chasseur.meilleur.ville)}, ${eur(B.chasseur.meilleur.prix)}, ${String(B.chasseur.meilleur.rendement).replace(".", ",")} %)` : ""}.</li>` : ""}
     <li>Réponses attendues : ${B.suivis}.</li>
