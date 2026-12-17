@@ -250,12 +250,25 @@ function carteBien(b, regle, moyens) {
     ${(b.suppositions || []).length ? `<p class="petit gris"><b>Suppositions (à vérifier) :</b></p><ul class="petit gris">${b.suppositions.map((f) => `<li>${h(f)}</li>`).join("")}</ul>` : ""}`, { simple: true })}
     <div class="boutons">${(b.sources || [{ nom: b.source || "Immoweb", lien: b.lien }]).map((x) => `<a class="btn petit" href="${h(x.lien)}" target="_blank" rel="noopener">Voir sur ${h(x.nom || "le site")}</a>`).join(" ")}</div></div>`;
 }
+// La liste à prendre avec soi : seulement pour un bien marqué « Intéressant »
+function listeVisite(b) {
+  const a = (b.alertes || []).map((x) => x.texte).join(" "), L = [];
+  if (/occup|habité/i.test(a)) L.push("Qui habite là, avec quel bail, et quand le bien sera libre ?");
+  if (/encombr/i.test(a)) L.push("Qui vide le bien, et qui paie ?");
+  if (/électricité/i.test(a)) L.push("Photo du tableau électrique et du compteur.");
+  if (/humidité/i.test(a)) L.push("Plafonds, bas des murs et caves : taches, odeur, traces blanches.");
+  L.push("Toiture : âge, fuites, isolation sous le toit.", /chauffage central/i.test(a) ? "Chauffage : gaz dans la rue, place pour une chaudière." : "Chauffage : âge de la chaudière, dernier entretien.", "Châssis : simple ou double vitrage.", "Fissures, sols qui penchent, évacuation des eaux.", "Surface et hauteur des chambres : mesure-les.");
+  if (!b.rc) L.push("Revenu cadastral exact.");
+  if (b.vente_publique) L.push("Montant de frais à payer en plus du prix, et délais pour payer.");
+  L.push("Une photo de chaque pièce, à m'envoyer pour affiner les travaux.");
+  return bloc("visite-" + b.id, "À vérifier pendant la visite", `${L.length} points`, `<ul class="petit" style="margin:0">${L.map((x) => `<li>${h(x)}</li>`).join("")}</ul>`, { simple: true });
+}
 function cartePepite(b, cfg, moyens) {
   const avis = cfg?.avis_chasseur?.[String(b.id)]?.avis;
-  const carte = carteBien(b, cfg?.regle_achat, moyens);
+  const carte = carteBien(b, cfg?.regle_achat, moyens), visite = avis === "oui" ? listeVisite(b) : "";
   const boutons = `<div class="boutons" style="margin-top:6px"><button class="btn petit${avis === "oui" ? " principal" : ""}" data-a="avisPepite" data-x="${h(b.id)}|oui">${avis === "oui" ? "✓ " : ""}Intéressant</button> <button class="btn petit${avis === "non" ? " danger" : ""}" data-a="avisPepite" data-x="${h(b.id)}|non">${avis === "non" ? "✓ " : ""}Pas pour nous</button></div>`;
   const urgent = b.urgent ? `<p class="petit" style="color:var(--rouge);font-weight:bold;margin:0 0 6px">🔴 URGENT${b.jours_fin != null ? ` : fin de l'enchère ${b.jours_fin === 0 ? "aujourd'hui" : "dans " + b.jours_fin + (b.jours_fin > 1 ? " jours" : " jour")}` : ` : score très élevé (${b.score})`}</p>` : "";
-  return carte.replace('<div class="carte">', `<div class="carte"${b.urgent ? ' style="border:2px solid var(--rouge)"' : ""}>${urgent}`).replace(/<\/div>$/, `${boutons}</div>`);
+  return carte.replace('<div class="carte">', `<div class="carte"${b.urgent ? ' style="border:2px solid var(--rouge)"' : ""}>${urgent}`).replace(/<\/div>$/, () => `${visite}${boutons}</div>`);
 }
 export function blocChasseur(c, cfg, moyens) {
   if (!c || !c.date) return `<h2>Chasseur de biens</h2><div class="carte"><p class="gris">Le chasseur n'a pas encore tourné (chaque matin).</p></div>`;
