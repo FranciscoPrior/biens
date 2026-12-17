@@ -7,7 +7,7 @@ import { bilanCharges, controlePrecompte } from "./charges.js";
 import { blocChasseur, blocArchiviste } from "./bureau.js";
 import { barres, jauge } from "./visuels.js";
 import { tenueProjet } from "./tenue.js";
-import { oeilPatrimoine, prixRegle } from "./strategie.js";
+import { oeilPatrimoine, prixRegle, urgentPour } from "./strategie.js";
 import { prochainAchat, epargneAVenir } from "./budget.js";
 import { bloc } from "./ui.js";
 
@@ -274,7 +274,7 @@ export function societe(S) {
     const anciennes = pannes.filter((x) => x.message_panne === undefined), textesPanne = pannes.filter((x) => x.message_panne).map((x) => x.message_panne);
     if (anciennes.length) textesPanne.unshift(`Source illisible ce matin : ${anciennes.map((x) => x.nom).join(", ")}. Je réessaie demain.`);
     if (textesPanne.length) dit("chasseur", "directeur", textesPanne.join(" "), "orange");
-    const pepites = (ch.pepites || []).filter((p) => !enchereFinie(p));
+    const moyens = capacite(R, E)?.maintenant?.budget, pepites = (ch.pepites || []).filter((p) => !enchereFinie(p)).map((p) => ({ ...p, urgent: urgentPour(p, moyens) }));
     for (const p of [...pepites].sort((x, y) => (y.urgent ? 1 : 0) - (x.urgent ? 1 : 0)).slice(0, 6)) {
       const fin = p.fin_enchere ? ` Fin de l'enchère : ${dateFr(p.fin_enchere.slice(0, 10))}${p.fin_enchere.length > 10 ? " à " + p.fin_enchere.slice(11, 16) : ""}.` : "";
       dit("chasseur", "directeur", `${p.urgent ? "URGENT – " : ""}Pépite (score ${p.score}) : ${p.raison} Source : ${[...new Set((p.sources || [{ nom: p.source }]).map((x) => x.nom))].join(" + ")}.${fin}${(() => { const act = Math.max(p.enchere_actuelle || 0, p.prix || 0); return /dépassée/.test(p.raison || "") ? "" : p.prix_max && act > p.prix_max ? ` Déjà au-dessus du prix qui donne 10 % (${eur(act)}${p.enchere_actuelle ? " en enchère" : ""} pour ${eur(p.prix_max)}) : hors de nos critères à ce prix.` : p.enchere_actuelle ? ` Enchère actuelle : ${eur(p.enchere_actuelle)}.` : ""; })()}`, p.urgent ? "rouge" : "vert");
