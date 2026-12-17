@@ -24,10 +24,12 @@ export function capacite(res, entrees) {
   const exclus = (P.revenus_exclus || []).map((m) => m.toLowerCase());
   const parPersonne = sources.map((src) => {
     const motifs = (src.motifs || []).map((m) => m.toLowerCase());
-    const ops = res.operations.filter((o) => o.montant > 0 && o.date.slice(0, 7) >= debut && o.date.slice(0, 7) < mois
-      && (!src.comptes?.length || src.comptes.includes(o.compte)) && motifs.some((m) => o.texte.includes(m)) && !exclus.some((m) => o.texte.includes(m)));
-    const premier = ops.reduce((m2, o) => (o.date.slice(0, 7) < m2 ? o.date.slice(0, 7) : m2), mois);
-    let n = 0; for (let x = premier; x < mois; x = ajoutMois(x, 1)) n++;
+    const toutes = res.operations.filter((o) => o.montant > 0 && (!src.comptes?.length || src.comptes.includes(o.compte)) && motifs.some((m) => o.texte.includes(m)) && !exclus.some((m) => o.texte.includes(m)));
+    // Début de mois : le dernier salaire n'est peut-être pas encore arrivé. Jusqu'au 10, un mois sans salaire n'est pas compté comme un mois à 0 €.
+    const dernier = ajoutMois(mois, -1), attendu = +AUJ.slice(8) <= 10 && !toutes.some((o) => o.date.slice(0, 7) === dernier), fin = attendu ? dernier : mois, deb = attendu ? ajoutMois(debut, -1) : debut;
+    const ops = toutes.filter((o) => o.date.slice(0, 7) >= deb && o.date.slice(0, 7) < fin);
+    const premier = ops.reduce((m2, o) => (o.date.slice(0, 7) < m2 ? o.date.slice(0, 7) : m2), fin);
+    let n = 0; for (let x = premier; x < fin; x = ajoutMois(x, 1)) n++;
     return { nom: src.nom, moyenne: n ? r2(ops.reduce((s, o) => s + o.montant, 0) / n) : 0, mois: n, depuis: premier };
   });
   const moisVus = Math.max(0, ...parPersonne.map((p) => p.mois));
