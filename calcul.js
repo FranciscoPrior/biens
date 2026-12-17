@@ -143,6 +143,9 @@ export function loyerRelocation(bail, indices) {
   const loyer = Math.ceil(bail.loyer_base * S[dernier] / S[depart]);
   return { base: bail.loyer_base, loyer, gain: r2(loyer - bail.loyer_base), depart, dernier };
 }
+// Frais du propriétaire qui commencent une fois le bien loué (location.frais_loue : { quoi, mensuel, des }), au mois donné
+export const fraisLoue = (b, mois) => r2((b.location?.frais_loue || []).filter((x) => !x.des || !mois || x.des.slice(0, 7) <= mois).reduce((t, x) => t + (+x.mensuel || 0), 0));
+
 export function calculer(entrees, auj) {
   const AUJ = auj || aujourdhui();
   const MOIS_COURANT = AUJ.slice(0, 7);
@@ -281,8 +284,10 @@ export function calculer(entrees, auj) {
     const facturesBien12 = factures.filter((f) => f.bien === b.id && f.date.slice(0, 7) >= debut12 && f.date.slice(0, 7) < MOIS_COURANT);
     // Frais du propriétaire : dès qu'un bien loué a 12 mois de factures relevées, on prend les frais réels (hors travaux) au lieu de l'estimation
     const courants = factures.filter((f) => f.bien === b.id && f.poste !== "Travaux"), premiere = courants.map((f) => f.date.slice(0, 7)).sort()[0];
-    const chargesReelles = loue && premiere && premiere <= debut12 ? r2(facturesBien12.filter((f) => f.poste !== "Travaux").reduce((s, f) => s + f.montant, 0) / 12) : null;
-    const charges = chargesReelles ?? (b.charges_mensuelles_estimees || 0);
+    // Bien loué depuis moins d'un an : les factures du temps où il était vide ne disent rien, on garde l'estimation
+    const recent = (b.location?.frais_loue || []).length && actifs.length && actifs.map((ch) => ch.bail.bail.debut || "").sort()[0].slice(0, 7) > debut12;
+    const chargesReelles = loue && !recent && premiere && premiere <= debut12 ? r2(facturesBien12.filter((f) => f.poste !== "Travaux").reduce((s, f) => s + f.montant, 0) / 12) : null;
+    const charges = chargesReelles ?? (loue ? r2(Math.max(b.charges_mensuelles_estimees || 0, b.location ? provisions : 0) + fraisLoue(b, MOIS_COURANT)) : b.charges_mensuelles_estimees || 0);
     // Chantier financé par un crédit travaux : budget, argent déjà versé par la banque, et ce qui a vraiment été payé.
     let chantier = null;
     if (b.chantier && b.chantier.budget) {
