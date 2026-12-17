@@ -311,7 +311,7 @@ export function calculer(entrees, auj) {
       // La part jamais prélevée est annulée : la mensualité pleine se calcule sur ce qui sera vraiment emprunté
       const cT = credits.find((c) => c.enDiffere && c.mensualite_pleine && +c.montant_initial === +b.chantier.budget), emprunte = r2(preleve + prelevable);
       if (cT && emprunte < b.chantier.budget) { cT.mensualite_pleine = r2(cT.mensualite_pleine * emprunte / b.chantier.budget); cT.tirage_prevu = emprunte; }
-      chantier = { ...b.chantier, aReclamer, prelevable, versements: versements.map((o) => ({ date: o.date, montant: o.montant })), preleve, resteAPrelever: r2(b.chantier.budget - preleve), paye, cash, engage, resteBudget: r2(b.chantier.budget - paye - engage) };
+      chantier = { ...b.chantier, aReclamer, prelevable, versements: versements.map((o) => ({ date: o.date, montant: o.montant })), preleve, resteAPrelever: r2(b.chantier.budget - preleve), paye, cash, engage, aFaire: etapesPrix, resteBudget: r2(b.chantier.budget - paye - engage) };
     }
     // Valeur : dernière expertise (valeur actuelle tant que le chantier n'est pas loué, puis valeur après travaux), sinon ton estimation.
     const ex = b.expertise;
@@ -321,9 +321,11 @@ export function calculer(entrees, auj) {
     // Ce que le bien a coûté : prix + frais + travaux
     const ac = b.achat;
     const coutTotal = ac ? r2((+ac.prix || 0) + (+ac.frais || 0) + Math.max(+ac.travaux || 0, chantier ? chantier.paye + chantier.engage : 0)) : null; // travaux : le budget, ou le réel dès qu'il le dépasse
-    const base = coutTotal || valeur;
+    // Bien pas encore fini : le rendement prévu se calcule sur le coût une fois les dernières étapes payées (sols, cuisine, portes…)
+    const coutPrevu = coutTotal && chantier && !loue ? r2((+ac.prix || 0) + (+ac.frais || 0) + Math.max(+ac.travaux || 0, chantier.paye + chantier.engage + chantier.aFaire)) : coutTotal;
+    const base = coutPrevu || valeur;
     return {
-      ...b, valeur, valeurSource, ageExpertise, coutTotal, plusValue: coutTotal ? r2(valeur - coutTotal) : null, credits, principalMois, chambres, nbActifs: actifs.length, loyerAttendu, provisions, loyerHorsCharges: loyerAttendu - provisions, recu12: r2(recu12),
+      ...b, valeur, valeurSource, ageExpertise, coutTotal, coutPrevu, plusValue: coutTotal ? r2(valeur - coutTotal) : null, credits, principalMois, chambres, nbActifs: actifs.length, loyerAttendu, provisions, loyerHorsCharges: loyerAttendu - provisions, recu12: r2(recu12),
       totalCredits: r2(totalCredits), capital, charges, chargesReelles, loue,
       cashflow: r2((loue ? loyerAttendu : 0) - totalCredits - charges),
       rendementBrut: loue ? ((loyerAttendu - provisions) * 12) / base : b.loyer_prevu ? (b.loyer_prevu * 12) / base : null,
