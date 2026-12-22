@@ -9,7 +9,7 @@ import { barres, jauge } from "./visuels.js";
 import { tenueProjet } from "./tenue.js";
 import { repli, flou, sousMiseAPrix, oeilPatrimoine, prixRegle, urgentPour } from "./strategie.js";
 import { prochainAchat, epargneAVenir } from "./budget.js";
-import { bloc } from "./ui.js";
+import { bloc, ligne1, titreCourt, titreRappel } from "./ui.js";
 
 const h = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const ICO = {
@@ -138,7 +138,8 @@ export function societe(S) {
   for (const b of R.baux.filter((x) => !x.termine && x.totalDu > 0)) {
     const r = rappels.find((e) => e.locataire === b.nom);
     const jr = r ? joursEntre(AUJ, r.rappel) : null, quandR = r ? (jr < 0 ? `le ${dateFr(r.rappel)} (en retard)` : jr === 0 ? "aujourd'hui" : jr === 1 ? `demain (${dateFr(r.rappel)})` : `le ${dateFr(r.rappel)}`) : "";
-    dit("secretaire", "comptable", r ? `Prévu ${quandR} pour ${b.nom} : ${r.texte.replace(/^Décidé le [^:]+:\s*/i, "")}` : `Rien de prévu pour ${b.nom} : je propose un rappel de loyer (à te faire valider).`);
+    const enCours = (S.cfg.procedures || []).some((p) => p.locataire === b.nom && p.statut !== "terminée" && (p.etapes || []).some((e) => !e.fait));
+    dit("secretaire", "comptable", enCours ? "La procédure est en cours, j'en donne la suite à Marc." : r ? `Prévu ${quandR} pour ${b.nom} : ${titreRappel(r, S.cfg.evenements).titre}.` : `Rien de prévu pour ${b.nom} : je propose un rappel de loyer (à te faire valider).`);
   }
   const attenteS = (S.cfg.suivis || []).filter((x) => x.statut === "attente" && !paiementRecu(x, R.baux, S.cfg));
   const enRetard = attenteS.filter((x) => x.relance && x.relance <= AUJ);
@@ -184,9 +185,7 @@ export function societe(S) {
     else if (suite) { if (b && p.montant && b.totalDu < p.montant - 0.5 && !(p.etapes || []).some((e) => e.id === "depot" && e.fait)) dit("secretaire", "directeur", `${p.locataire} a payé une partie : il doit encore ${eur(b.totalDu)} au lieu de ${eur(p.montant)}. Corriger le montant dans la requête avant de la déposer.`, "orange");
       const memeJour = suite.quand ? (p.etapes || []).filter((e) => !e.fait && e.quand === suite.quand) : [suite];
       const dS = dateEtape(suite.quand, AUJ), tard = dS ? joursEntre(dS, AUJ) : 0;
-      // Même jour que le rappel déjà annoncé au comptable : ne pas le dire deux fois
-      const dejaDit = dS && tard <= 0 && b?.totalDu > 0 && rappels.find((e) => e.locataire === p.locataire)?.rappel === dS;
-      if (!dejaDit) dit("secretaire", "directeur", `Procédure ${p.locataire} : ${memeJour.length > 1 ? `${tard > 0 ? `en retard de ${pl(tard, "jour")} (prévu le ${suite.quand}), rien n'est coché` : `à faire le ${suite.quand}`} : ${memeJour.map((e, i) => `${i + 1}) ${e.libelle.split(" (")[0]}`).join(" ; ")}` : `prochaine étape « ${suite.libelle} »${suite.quand ? " (" + suite.quand + (tard > 0 ? `, en retard de ${pl(tard, "jour")}` : "") + ")" : ""}`}.${tard > 0 ? " Si c'est déjà fait, coche les étapes dans Dossiers." : ""}${b?.arriere ? ` Dû aujourd'hui : ${eur(b.arriere + (b.dettesDues || 0))}.` : ""}`, tard > 0 ? "rouge" : p.statut === "en attente" ? "" : "orange"); }
+      dit("secretaire", "directeur", `Procédure ${p.locataire} : ${memeJour.length > 1 ? `${tard > 0 ? `en retard de ${pl(tard, "jour")} (prévu le ${suite.quand}), rien n'est coché` : `à faire le ${suite.quand}`} : ${memeJour.map((e, i) => `${i + 1}) ${e.libelle.split(" (")[0]}`).join(" ; ")}` : `prochaine étape « ${suite.libelle.split(" (")[0]} »${/au plus tard le \d/.test(suite.libelle) ? ", " + suite.libelle.match(/au plus tard le \d\S*\d/)[0] : ""}${suite.quand ? " (" + suite.quand + (tard > 0 ? `, en retard de ${pl(tard, "jour")}` : "") + ")" : ""}`}.${tard > 0 ? " Si c'est déjà fait, coche les étapes dans Dossiers." : ""}${b?.arriere ? ` Dû aujourd'hui : ${eur(b.arriere + (b.dettesDues || 0))}.` : ""}`, tard > 0 ? "rouge" : p.statut === "en attente" ? "" : "orange"); }
   }
   for (const c of chambresARelouer(S)) {
     if (c.sansRenom && c.bail?.renouveler !== false) {
@@ -256,7 +255,7 @@ export function societe(S) {
       dit("location", "directeur", `Locataire ${pressenti.statut === "Retenu" ? "retenu" : "pressenti"} pour ${b.nom} : ${pressenti.nom}${pressenti.loyer_propose ? ` à ${eur(pressenti.loyer_propose)}` : ""}. Pas d'annonce tant qu'il confirme. Avant de signer : ${+pressenti.revenus ? `revenus ${eur(+pressenti.revenus)}/mois (${nc.ratio >= 3 ? "suffisants" : "moins de 3 fois le loyer : demander un garant"})` : `ses revenus (au moins 3 fois le loyer charges comprises, soit ${eur(3 * loyerTot)} nets par mois, sinon un garant)`}, un bail écrit et la garantie locative.`); }
     { const autres = cands.filter((c) => c !== pressenti && c.statut !== "Refusé"); if (autres.length) { const bons = autres.filter((c) => noteCandidat(c, L).niveau === "vert"); dit("location", "directeur", `${pl(autres.length, pressenti ? "autre candidat" : "candidat")} pour ${b.nom}, dont ${bons.length} avec des revenus d'au moins 3 fois le loyer.`); } }
     if (et.find((e) => e.id === "assurance" && !e.fait)) { const dem = (S.cfg.suivis || []).find((x) => x.statut === "attente" && (!x.bien || x.bien === b.id) && /assurance/i.test(x.objet || ""));
-      dit("location", "secretaire", dem ? `Attestation d'assurance incendie de l'immeuble demandée le ${dateFr(dem.date_envoi)} à ${dem.a} : je ne peux pas louer sans elle. Relance prévue le ${dateFr(dem.relance)}.` : "Sans attestation d'assurance incendie de l'immeuble, je ne peux pas louer : il faut la demander au syndic.", dem ? "" : "orange"); }
+      dit("location", "secretaire", dem ? `Je ne peux pas louer sans l'attestation d'assurance de l'immeuble : je compte sur ta relance.` : "Sans attestation d'assurance incendie de l'immeuble, je ne peux pas louer : il faut la demander au syndic.", dem ? "" : "orange"); }
   }
 
   // --- Chasseur ↔ Comptable ---
@@ -312,8 +311,8 @@ export function societe(S) {
   const attente = (S.cfg.messages_directeur || []).filter((m) => m.statut === "nouveau");
   if (attente.length) dit("patron", "directeur", `${pl(attente.length, "message")} de toi en attente : « ${attente[0].texte.slice(0, 90)}${attente[0].texte.length > 90 ? "…" : ""} »`);
 
-  // --- Directeur → toi : 3 points maximum ---
-  const note = [];
+  // --- Directeur → toi : 3 points visibles (plus s'il y a plus de 3 urgences), le reste dans « suite » ---
+  const points = [], ajoutePoint = (a, texte = a.texte) => points.push({ texte: poli(texte), niveau: a.niveau || "", ...(a.niveau === "rouge" ? {} : titreAlerte(a)) });
   const dejaLoc = new Set();
   // Le directeur dit aussi CE QU'IL FAUT FAIRE et QUAND : la prochaine action prévue sous 3 jours pour ce locataire.
   const action = (loc) => { const r = rappels.find((e) => e.locataire === loc && joursEntre(AUJ, e.rappel) <= 3); if (!r) return ""; const j = joursEntre(AUJ, r.rappel);
@@ -321,12 +320,14 @@ export function societe(S) {
     if (t.length > 220) { t = t.slice(0, 220); t = t.slice(0, t.lastIndexOf(" ")).replace(/[,;:]$/, "") + "…"; }
     return ` → ${j <= 0 ? "aujourd'hui" : j === 1 ? "demain" : "le " + dateFr(r.rappel)} : ${t}`; };
   const sujets = alertesGroupees(R.alertes, R);
-  for (const a of sujets.filter((x) => x.niveau === "rouge")) { if (note.length >= 2) break; if (a.locataire && dejaLoc.has(a.locataire)) continue; if (a.locataire) dejaLoc.add(a.locataire); note.push(a.texte + (a.locataire && !a.cle.startsWith("proc:") ? action(a.locataire) : "")); }
+  // Toutes les urgences, même deux pour la même personne (ex. une audience et un recommandé à envoyer)
+  for (const a of sujets.filter((x) => x.niveau === "rouge")) { const suivi = a.locataire && !dejaLoc.has(a.locataire) && !a.cle.startsWith("proc:") ? action(a.locataire) : ""; if (a.locataire) dejaLoc.add(a.locataire); ajoutePoint(a, a.texte + suivi); }
   const okAchat = Object.entries(avis).find(([, v]) => v.ok);
-  if (okAchat) { const b = ch.go.find((x) => String(x.id) === okAchat[0]); note.push(`Achat possible : ${b.ville}, ${eur(b.prix)} (${String(b.rendement).replace(".", ",")} % estimé). Demande-moi l'analyse complète avant de visiter.`); }
-  for (const a of sujets.filter((x) => x.niveau === "orange")) { if (note.length >= 3) break; if (a.locataire && dejaLoc.has(a.locataire)) continue; note.push(a.texte); }
-  if (note.length < 3 && cap.feu !== "vert") note.push(`Capacité d'achat : en pause (${pl(cap.regles.filter((r) => !r.ok).length, "règle bloque", "règles bloquent")}). Le comptable surveille.`);
-  return { cap, msgs, note: note.slice(0, 3).map(poli), avis };
+  if (okAchat) { const b = ch.go.find((x) => String(x.id) === okAchat[0]); ajoutePoint({ cle: "achat", niveau: "vert", texte: `Achat possible : ${b.ville}, ${eur(b.prix)} (${String(b.rendement).replace(".", ",")} % estimé). Demande-moi l'analyse complète avant de visiter.` }); }
+  for (const a of sujets.filter((x) => x.niveau === "orange")) ajoutePoint(a);
+  if (points.length < 3 && cap.feu !== "vert") ajoutePoint({ cle: "capacite", niveau: "", texte: `Capacité d'achat : en pause (${pl(cap.regles.filter((r) => !r.ok).length, "règle bloque", "règles bloquent")}). Le comptable surveille.` });
+  const vus = Math.max(3, points.filter((x) => x.niveau === "rouge").length), priorites = points.slice(0, vus), suite = points.slice(vus);
+  return { cap, msgs, note: priorites.map((x) => x.texte), priorites, suite, avis };
 }
 
 // ---------- Bulletin : les chiffres de chaque employé (vert = objectif atteint) ----------
@@ -354,7 +355,7 @@ export function bulletin(S) {
 
 // ---------- Vue ----------
 export function vueSociete(S) {
-  const { cap, msgs, note } = societe(S);
+  const { cap, msgs, priorites, suite } = societe(S);
   const E = S.base, R = S.res;
   const etat = {
     directeur: "chaque matin", comptable: `à jour le ${dateFr(R.genere?.slice(0, 10) || R.AUJ)}`, secretaire: `à jour le ${dateFr(R.genere?.slice(0, 10) || R.AUJ)}`,
@@ -377,19 +378,19 @@ export function vueSociete(S) {
   const consignes = (a) => (S.cfg.messages_directeur || []).filter((m) => m.destinataire === a).sort((x, y) => y.date.localeCompare(x.date)).slice(0, 5);
   const etatMsg = { nouveau: ["orange", "en attente"], lu: ["bleu", "en cours"], fait: ["vert", "fait"] };
   if (sous === "equipe" && S.agent) {
-    const a = S.agent, mm = msgs.filter((x) => x.de === a || x.a === a), cc = consignes(a);
-    const extra = { directeur: prioritesDuJour(note), location: R.biens.filter((b) => b.location && !b.loue).map(blocLocation).join("") + blocChambres(S), comptable: blocAbonnements(S), secretaire: blocSuivis(S) + blocProcedures(S), chasseur: blocChasseur(E.chasseur, S.cfg, capacite(R, E).maintenant.budget), archiviste: blocArchiviste(E.archiviste) }[a] || "";
+    const a = S.agent, mm = msgs.filter((x) => x.de === a), cc = consignes(a);
+    const extra = { directeur: prioritesDuJour(priorites, suite), location: R.biens.filter((b) => b.location && !b.loue).map(blocLocation).join("") + blocChambres(S), comptable: blocAbonnements(S), secretaire: blocSuivis(S) + blocProcedures(S), chasseur: blocChasseur(E.chasseur, S.cfg, capacite(R, E).maintenant.budget), archiviste: blocArchiviste(E.archiviste) }[a] || "";
     return seg + `<p><a href="#" data-a="voirAgent">← Équipe</a></p>
     <div class="carte fiche-agent">${personnage(a, travaille(a))}<div class="ligne"><div><b style="font-size:20px">${PERSOS[a].prenom}</b> <span class="gris">· ${NOMS[a]}</span></div><span class="badge ${travaille(a) ? "vert" : "gris"}">${travaille(a) ? "au travail" : "en pause"}</span></div><div class="gris petit">${etat[a]}</div>
     <p style="margin:12px 0 0">${DESCR[a]}</p><p class="gris petit" style="margin:8px 0 0"><b>Sa part dans l'objectif :</b> ${PART[a]}</p><div class="boutons"><button class="btn principal" data-a="consigneAgent" data-x="${a}">Donner une consigne</button></div></div>
     ${(bulletin(S)[a] || []).length ? `<h2>Son bulletin</h2><div class="equipe">${bulletin(S)[a].map(([l, v, ok]) => `${(() => { const q = String(v).match(/^(\d+)\/(\d+)/); return q ? `<div class="agent" style="display:block"><div class="ligne"><span>${h(l)}</span><b>${q[1]} sur ${q[2]}</b></div><div class="hb-p" style="margin-top:8px"><i class="${ok ? "vert" : "orange"}" style="width:${Math.max(1, 100 * q[1] / (+q[2] || 1)).toFixed(1)}%"></i></div></div>` : `<div class="agent"><div class="qui"><span>${h(l)}</span></div><span class="badge ${ok ? "vert" : "orange"}">${h(v)}</span></div>`; })()}`).join("")}</div>` : ""}
     ${extra}
-    <div class="carte groupe">${bloc("dit-" + a, "Ce que dit " + PERSOS[a].prenom, pl(mm.length, "message"), mm.length ? `<div class="fil">${mm.map((x) => `<div class="evt ${x.niveau || ""}"><div><div class="petit gris">${PERSOS[x.de]?.prenom || NOMS[x.de] || x.de} → ${PERSOS[x.a]?.prenom || NOMS[x.a] || x.a}</div><div>${h(x.texte)}</div></div></div>`).join("")}</div>` : `<p class="gris petit">Rien à signaler aujourd'hui.</p>`)}${bloc("consignes-" + a, "Tes consignes", cc.length ? String(cc.length) : "aucune", cc.length ? `<div class="equipe">${cc.map((m) => { const [c, t] = etatMsg[m.statut] || etatMsg.nouveau; return `<div class="agent"><div class="qui"><span>${h(m.texte)}</span><span class="gris petit">${h(m.date)}${m.reponse ? " · " + h(m.reponse) : ""}</span></div><span class="badge ${c}">${t}</span></div>`; }).join("")}</div>` : `<p class="gris petit">Aucune consigne pour l'instant.</p>`)}</div>`;
+    <div class="carte groupe">${bloc("dit-" + a, "Ce que dit " + PERSOS[a].prenom, pl(mm.length, "message"), mm.length ? `<div class="fil">${mm.map((x) => `<div class="evt ${x.niveau || ""}"><div><div class="petit gris">à ${PERSOS[x.a]?.prenom || NOMS[x.a] || x.a}</div>${corpsMsg(x, "dit")}</div></div>`).join("")}</div>` : `<p class="gris petit">Rien à signaler aujourd'hui.</p>`)}${bloc("consignes-" + a, "Tes consignes", cc.length ? String(cc.length) : "aucune", cc.length ? `<div class="equipe">${cc.map((m) => { const [c, t] = etatMsg[m.statut] || etatMsg.nouveau; return `<div class="agent"><div class="qui"><span>${h(m.texte)}</span><span class="gris petit">${h(m.date)}${m.reponse ? " · " + h(m.reponse) : ""}</span></div><span class="badge ${c}">${t}</span></div>`; }).join("")}</div>` : `<p class="gris petit">Aucune consigne pour l'instant.</p>`)}</div>`;
   }
   if (sous === "equipe") {
-    const ligneMsg = (x) => { const p = PERSOS[x.de]; return `<div class="evt ${x.niveau || ""}"><span class="pastille-av" style="background:${p ? p.habit : "#8b91a1"}">${p ? p.prenom[0] : "•"}</span><div><div class="petit gris">${p ? p.prenom : NOMS[x.de] || x.de} → ${PERSOS[x.a]?.prenom || NOMS[x.a] || x.a}</div><div>${h(x.texte)}</div></div></div>`; };
+    const ligneMsg = (x) => { const p = PERSOS[x.de]; return `<div class="evt ${x.niveau || ""}"><span class="pastille-av" style="background:${p ? p.habit : "#8b91a1"}">${p ? p.prenom[0] : "•"}</span><div><div class="petit gris">${p ? p.prenom : NOMS[x.de] || x.de} → ${PERSOS[x.a]?.prenom || NOMS[x.a] || x.a}</div>${corpsMsg(x, "eq")}</div></div>`; };
     const nbMsg = (S.cfg.messages_directeur || []).length;
-    return seg + prioritesDuJour(note) + `<div class="boutons" style="margin:0 0 12px"><button class="btn principal" data-a="ecrireDirecteur">Écrire à Marc</button></div>` + bureauVivant(S, msgs, etat, travaille) + `<p class="gris petit" style="text-align:center">Touche un employé pour voir son travail et lui donner une consigne.</p>
+    return seg + prioritesDuJour(priorites, suite) + `<div class="boutons" style="margin:0 0 12px"><button class="btn principal" data-a="ecrireDirecteur">Écrire à Marc</button></div>` + bureauVivant(S, msgs, etat, travaille) + `<p class="gris petit" style="text-align:center">Touche un employé pour voir son travail et lui donner une consigne.</p>
     <div class="carte groupe">${blocRegle(S)}${bloc("tes-messages", "Tes messages", nbMsg ? String(nbMsg) : "", filDirecteur(S))}${bloc("echanges", "Ce que l’équipe se dit", pl(msgs.length, "message"), `<div class="fil">${msgs.map(ligneMsg).join("") || `<p class="gris">Calme plat.</p>`}</div>`)}${bloc("journal", "Journal des jours passés", "", blocJournal(S))}</div>
     <p class="gris petit">Les agents ne contactent personne et ne paient rien : tout ce qui sort passe par toi.</p>`;
   }
@@ -452,11 +453,11 @@ function blocJournal(S) {
   const jours = (S.base.journal || []).slice().reverse();
   if (!jours.length) return `<p class="gris petit">Le journal commence demain matin : chaque jour, la note du directeur et les échanges y sont gardés.</p>`;
   const msgsDuJour = (d) => (S.cfg.messages_directeur || []).filter((m) => (m.date || "").startsWith(d) || (m.reponse_date || "").startsWith(d));
-  return `${jours.map((j) => `<details class="carte" style="margin:0 0 8px;padding:9px 12px"><summary><b>${dateFr(j.date)}</b> · capacité ${j.capacite?.feu === "vert" ? "feu vert" : "en pause"} · ${pl(j.msgs.length, "échange")}</summary>
+  return `${jours.map((j, i) => { const L = nouveaute(j, jours[i + 1]); return `<details class="carte" style="margin:0 0 8px;padding:9px 12px"><summary><b>${dateFr(j.date)}</b> · capacité ${j.capacite?.feu === "vert" ? "feu vert" : "en pause"} · ${L.length ? pl(L.length, "nouveauté") : "rien de neuf"}</summary>
     ${j.note?.length ? `<p class="petit" style="margin:8px 0 4px"><b>Note</b></p><ol class="petit" style="margin:0;padding-left:18px">${j.note.map((t) => `<li>${h(t)}</li>`).join("")}</ol>` : ""}
     ${msgsDuJour(j.date).map((m) => `<p class="petit" style="margin:6px 0"><b>Toi</b> : ${h(m.texte)}${m.reponse ? `<br><b>Directeur</b> : ${h(m.reponse)}` : ""}</p>`).join("")}
-    <p class="petit" style="margin:8px 0 4px"><b>Échanges</b></p>${j.msgs.map((m) => `<div class="petit" style="margin:3px 0">${NOMS[m.de] || m.de} → ${NOMS[m.a] || m.a} : ${h(m.texte)}</div>`).join("")}
-  </details>`).join("")}`;
+    <p class="petit" style="margin:8px 0 4px"><b>Ce qui a changé</b></p>${L.map((m) => `<div class="petit" style="margin:3px 0">${PERSOS[m.de]?.prenom || NOMS[m.de] || m.de} : ${h(m.texte)}</div>`).join("") || `<p class="gris petit">Mêmes messages que la veille.</p>`}
+  </details>`; }).join("")}`;
 }
 
 // La secrétaire prépare l'e-mail de relance : il reste à le relire et l'envoyer soi-même.
@@ -709,6 +710,17 @@ function momentJournee(d = new Date()) {
   if (hr < 19) return { cle: "jour", titre: (we ? "Week-end · " : "") + "Après-midi · l'équipe est au travail", ouvert: true };
   return { cle: "soir", titre: "Soirée · l'équipe continue", ouvert: true };
 }
+// Le titre d'une alerte sur une ligne, et son détail. Le texte de l'alerte (e-mail, notifications) ne change pas
+export function titreAlerte(a) {
+  if (a.titre) return { titre: a.titre, detail: a.detail };
+  const t = String(a.texte), k = a.cle.split(":")[0], tout = (titre) => ({ titre, detail: t }); let m;
+  if (k === "audience" && (m = t.match(/^(Audience au juge de paix) \([^)]*\) – ([^,]+),/))) return tout(`${m[1]} ${m[2]}`);
+  if (k === "audience" && a.cle.endsWith(":suite")) return tout("Audience passée : noter le résultat");
+  if (k === "fin" && (m = t.match(/^(Bail de .+?) \(.*?\) : (fin le \S+?)[,. ]/))) return tout(`${m[1]} : ${m[2]}`);
+  if (k === "ech" && a.locataire && (m = t.match(/^.*? : ([\s\S]+)$/))) return tout(`${a.locataire} : ${titreCourt(m[1], true).titre.replace(/^./, (x) => x.toLowerCase())}`);
+  if (k === "suivi" && (m = t.match(/^Pas encore de réponse de (.+?) \(/))) return tout(`Pas encore de réponse : ${m[1]}`);
+  return titreCourt(t);
+}
 // Une alerte par sujet : partagé par l'accueil, les priorités de Marc et la note du matin
 export function alertesGroupees(A, res) {
   // même personne, même jour : l'échéance du bail suffit, le rappel reste dans Bureau → Suivi
@@ -717,7 +729,8 @@ export function alertesGroupees(A, res) {
   A = A.map((a) => {
     const m = a.cle.startsWith("rappel:") && a.quand && a.texte.match(/^Rappel \d\S+(?: \([^)]*\))? : ([\s\S]+)$/); if (!m) return a;
     const n = joursEntre(res.AUJ, a.quand), q = n < 0 ? "En retard" : n === 0 ? "Aujourd'hui" : n === 1 ? "Demain" : "Le " + dateFr(a.quand), s = m[1].match(/^(.{4,60}?) : ([\s\S]+)$/);
-    return { ...a, texte: s ? `${s[1]} : ${q} · ${s[2].charAt(0).toUpperCase() + s[2].slice(1)}` : `Rappel ${q.toLowerCase()} : ${m[1]}` };
+    const e = (res.cfg?.evenements || []).find((x) => "rappel:" + x.id === a.cle), c = e ? titreRappel(e, res.cfg.evenements) : titreCourt(m[1]);
+    return { ...a, titre: c.titre, detail: q + (c.detail ? " · " + c.detail : ""), texte: s ? `${s[1]} : ${q} · ${s[2].charAt(0).toUpperCase() + s[2].slice(1)}` : `Rappel ${q.toLowerCase()} : ${m[1]}` };
   });
   for (const p of A.filter((a) => a.cle.startsWith("proc:"))) {
     const nom = p.cle.split(":")[1], imp = A.find((a) => a.cle.startsWith("impaye:" + nom + ":")), ech = A.find((a) => a.cle.startsWith("ech:" + nom + ":")), b = res.baux.find((x) => x.nom === nom);
@@ -730,11 +743,17 @@ export function alertesGroupees(A, res) {
   const court = doc.map((a) => a.texte.split(/ \(| notée |\. /)[0].replace(/\.$/, "")), G = { cle: "archiv", niveau: "orange", texte: `${doc.length} points à régler dans tes dossiers : ${court.join(" ; ")}.` };
   return A.filter((a) => a === doc[0] || !(doc.includes(a) || /^archiv:.*:bleu$/.test(a.cle))).map((a) => (a === doc[0] ? G : a));
 }
-function prioritesDuJour(note) {
-  if (!note.length) return `<div class="prio calme"><span class="pastille-av" style="background:${PERSOS.directeur.habit}">M</span><div><b>Marc</b><div class="petit">Rien d'urgent aujourd'hui, la société tourne.</div></div></div>`;
+function prioritesDuJour(points, suite) {
+  if (!points.length) return `<div class="prio calme"><span class="pastille-av" style="background:${PERSOS.directeur.habit}">M</span><div><b>Marc</b><div class="petit">Rien d'urgent aujourd'hui, la société tourne.</div></div></div>`;
+  // Une urgence se lit en entier ; le reste tient sur une ligne
+  const un = (x, i) => { const m = x.niveau === "rouge" && x.texte.match(/^(.{6,70}?) : ([\s\S]+)$/); return `<li class="${x.niveau}"><span class="num">${i + 1}</span>${x.niveau === "rouge" ? `<span class="urg">${m ? `<b>${h(m[1])}</b>${h(m[2].charAt(0).toUpperCase() + m[2].slice(1))}` : h(x.texte)}</span>` : ligne1("prio-" + x.titre, x, x.detail ? `<p>${h(x.detail)}</p>` : "")}</li>`; };
   return `<div class="prio"><div class="prio-tete"><span class="pastille-av" style="background:${PERSOS.directeur.habit}">M</span><div><b>Les priorités de Marc</b><div class="petit gris">Ce que tu dois regarder aujourd'hui</div></div></div>
-    <ol>${note.map((t, i) => `<li><span class="num">${i + 1}</span>${(() => { const m = String(t).match(/^(.{6,70}?) : ([\s\S]+)$/); return m ? `<span class="pr" tabindex="0"><b>${h(m[1])}</b><span>${h(m[2].charAt(0).toUpperCase() + m[2].slice(1))}</span></span>` : `<span class="pr" tabindex="0"><span>${h(t)}</span></span>`; })()}</li>`).join("")}</ol></div>`;
+    <ol>${points.map(un).join("")}</ol>${suite.length ? bloc("prio-suite", suite.length === 1 ? "Voir le dernier point" : `Voir les ${suite.length} autres points`, "", `<ol>${suite.map((x, i) => un(x, i + points.length)).join("")}</ol>`, { simple: true }) : ""}</div>`;
 }
+// Un message de l'équipe : sa première phrase sur une ligne, le reste au toucher. Un message rouge reste entier
+const corpsMsg = (x, cle) => { const c = titreCourt(x.texte); return x.niveau === "rouge" ? `<div>${h(x.texte)}</div>` : ligne1(`${cle}-${x.de}-${c.titre}`, c, c.detail ? `<p>${h(c.detail)}</p>` : ""); };
+// Journal : seulement ce qui a changé depuis la veille (et tout ce qui est rouge). Le journal enregistré reste complet
+export const nouveaute = (jour, veille) => { const deja = new Set((veille?.msgs || []).map((m) => m.de + m.texte)); return (jour.msgs || []).filter((m) => m.niveau === "rouge" || !deja.has(m.de + m.texte)); };
 function bureauVivant(S, msgs, etat, aujourdhuiTravaille) {
   const mj = momentJournee();
   const ordre = ["directeur", "comptable", "secretaire", "archiviste", "chasseur", "location"];
