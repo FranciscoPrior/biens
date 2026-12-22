@@ -41,6 +41,15 @@ h3{font-size:15px;font-weight:600;margin:18px 0 8px}h4{font-size:15px;font-weigh
 .alertes li span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .alertes li b{display:block;font-weight:600}.alertes li b+span{color:var(--gris);font-size:13px}
 .alertes li:focus span{-webkit-line-clamp:unset;display:block}
+.alertes li.rouge{padding-bottom:14px}.alertes li.rouge span{display:block}.alertes li:not(.rouge):not([tabindex]){padding-top:0;padding-bottom:0;cursor:default}
+.une>summary{list-style:none;margin:0;display:flex;align-items:center;gap:8px;cursor:pointer;color:var(--texte);font-size:14px}.une>summary::-webkit-details-marker{display:none}
+.une>summary b,div.une b{display:block;flex:1;min-width:0;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.une[open]>summary b{white-space:normal}.une i{font-style:normal;font-weight:400;color:var(--gris)}.une[open]>summary i{display:none}
+.une>summary::after{content:"›";color:#5a6178;font-size:20px;line-height:1;transition:transform .15s}.une[open]>summary::after{transform:rotate(90deg)}
+.une-c p{margin:0 0 10px;color:#b4bac8;font-size:13.5px;line-height:1.45;overflow-wrap:anywhere}.une-b{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0 2px}
+.alertes li>.une>summary{padding:13px 0}.alertes li>.une>.une-c{padding-bottom:12px}.alertes li>div.une{padding:13px 0}
+.tl,.fil,.prio ol{grid-template-columns:minmax(0,1fr)}
+.rap-c .une>summary{padding:3px 0 6px}.evt>div{flex:1;min-width:0}.evt .une>summary{font-size:13.5px;padding:2px 0}.evt .une b{font-weight:500}
+.prio li>.une,.prio li>.urg{flex:1;min-width:0}.prio .une>summary{font-size:13.5px}.prio .une-c p{margin:4px 0 2px}.prio .urg b{display:block}.prio li.rouge .num{background:rgba(255,107,107,.2);color:var(--rouge)}.prio>.bloc>.bloc-c{padding-bottom:0}
 .alertes li:first-child{border-top:0}
 .alertes li::before{content:"";position:absolute;left:16px;top:20px;width:8px;height:8px;border-radius:50%;background:var(--bleu);box-shadow:0 0 10px var(--bleu)}
 .alertes li[data-a]{padding-right:32px}.alertes li[data-a]::after{content:"›";position:absolute;right:14px;top:50%;transform:translateY(-50%);color:var(--gris);font-size:20px}
