@@ -91,7 +91,7 @@ export function societe(S) {
       // Petites sommes connues mais pas encore payées : factures mensuelles en retard et rappels qui portent un montant (a_payer)
       const petits = [
         ...(S.cfg.factures_mensuelles || []).filter((x) => +x.montant && (R.alertes || []).some((a) => String(a.cle || "").startsWith(`facture-${x.id}-`))).map((x) => ({ q: x.nom, m: +x.montant })),
-        ...(S.cfg.evenements || []).filter((e) => !e.fait && +e.a_payer && (!e.rappel || e.rappel <= limite)).map((e) => ({ q: e.a_payer_nom || "rappel", m: +e.a_payer }))
+        ...(S.cfg.evenements || []).filter((e) => !e.fait && +e.a_payer && !R.paiementsVus?.[e.id] && (!e.rappel || e.rappel <= limite)).map((e) => ({ q: e.a_payer_nom || "rappel", m: +e.a_payer }))
       ];
       const totQ = petits.reduce((t, x) => t + x.m, 0), marge = apres1er - cred - totP - totQ;
       const dep = `${eur(Math.round(cred))} de crédits${totP ? ` et ${eur(Math.round(totP))} de paiements déjà programmés (${prog.map((x) => `${x.q} ${eur(x.m)} le ${dateFr(x.d).slice(0, 5)}`).join(", ")})` : ""}${totQ ? `, plus ${eur(Math.round(totQ))} encore à payer (${petits.map((x) => `${x.q} ${eur(x.m)}`).join(", ")})` : ""}`;
@@ -144,7 +144,7 @@ export function societe(S) {
   const enRetard = attenteS.filter((x) => x.relance && x.relance <= AUJ);
   if (attenteS.length) { const tri = [...attenteS].sort((a, b) => (a.relance || "9").localeCompare(b.relance || "9"));
     dit("secretaire", "directeur", `J'attends ${pl(attenteS.length, "réponse")} : ${tri.map((x) => `${x.a.split(" (")[0]} – ${(x.objet || "").split(" (")[0].split(" + ")[0]}${x.relance ? (x.relance <= AUJ ? ` (relance en retard depuis le ${dateFr(x.relance)})` : ` (relance le ${dateFr(x.relance)})`) : ""}`).join(" ; ")}.`, enRetard.length ? "orange" : ""); }
-  const proches = rappels.filter((e) => joursEntre(AUJ, e.rappel) <= 7);
+  const proches = rappels.filter((e) => !R.paiementsVus?.[e.id] && joursEntre(AUJ, e.rappel) <= 7);
   const idx = S.res.baux.filter((b) => !b.termine && b.indexation && b.indexation.loyer && !b.indexation.dejaFait && b.indexation.gain > 0);
   if (idx.length && S.cfg.alertes?.indexer_locataires_en_place) dit("secretaire", "comptable", `Indexation à envoyer : ${idx.map((b) => `${b.nom} +${eur(b.indexation.gain)}/mois`).join(", ")}, soit ${eur(idx.reduce((t, b) => t + b.indexation.gain, 0) * 12)} de plus par an. La lettre est prête (Bureau → Courriers → Indexation).`, "orange");
   const finissants = S.res.baux.filter((b) => !b.termine && b.bail.fin && b.relocation?.gain > 0 && b.bail.fin >= AUJ && joursEntre(AUJ, b.bail.fin) <= Math.max(S.cfg.alertes?.jours_avant_fin_bail || 120, 136));
