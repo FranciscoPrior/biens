@@ -105,7 +105,29 @@ export function listeLocataires(cfg, auj = aujourdhui()) {
 // { action: "ajouter", chemin: ["factures"], valeur: {id,...} }          -> ajoute à une liste
 // { action: "supprimer", chemin: ["factures"], id }                      -> retire d'une liste (par id) ou une clé d'objet
 // { action: "renommer", chemin: ["baux"], de, vers }                     -> renomme une clé (ex. locataire)
+// Une seule date d'audience, celle de la procédure : quand elle change, le bail, l'étape, le statut et les rappels en cours suivent. Ce qui est fait reste tel quel (historique).
+export const heureFr = (t) => { const m = String(t || "").match(/^(\d{1,2}):(\d{2})/); return m ? `${+m[1]} h${m[2] === "00" ? "" : " " + m[2]}` : ""; };
+export function suivreAudience(cfg, p, avant) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(p?.audience || "")) return;
+  const N = dateFr(p.audience), A = avant ? dateFr(avant) : "", bouge = !!A && A !== N, bail = cfg.baux?.[p.locataire], h = heureFr(p.heure_audience);
+  const suit = (t) => (bouge ? String(t).split(A).join(N) : t);
+  for (const e of p.etapes || []) if (!e.fait && e.id === "audience") { e.libelle = String(e.libelle || "Audience").replace(/^(Audience le )\d{2}\/\d{2}\/\d{4}/, `$1${N}`);
+    if (bouge && /décompte/i.test(e.libelle) && !/à refaire à cette date/.test(e.libelle)) e.libelle += " – décompte à refaire à cette date"; }
+  for (const e of bail?.echeances || []) if (!e.fait && /^audience/i.test(e.libelle || "")) { e.date = p.audience;
+    if (h) e.libelle = e.libelle.replace(/^([^(]*?à )\d{1,2} h(?: \d{2})?/, `$1${h}`);
+    if (bouge) e.libelle = `${e.libelle.split(" (")[0]} (reportée du ${A} : congés de travail à déplacer)`; }
+  if (bail?.statut) bail.statut = bail.statut.replace(/(audience[^,;.–]*?)\d{2}\/\d{2}\/\d{4}/i, `$1${N}`);
+  for (const e of cfg.evenements || []) if (!e.fait && /audience/i.test(e.texte || "")) e.texte = suit(e.texte);
+  if (bouge && !String(p.note || "").includes(`du ${A} au ${N}`)) p.note = `Audience reportée du ${A} au ${N}. ${p.note || ""}`.trim();
+}
 export function appliquerChangement(cfg, ch) {
+  const chemin = ch.chemin || [], proc = chemin[0] === "procedures" && ch.action === "definir" ? cfg.procedures?.[chemin[1]] : null, avant = proc?.audience, heure = proc?.heure_audience;
+  appliquerSeul(cfg, ch);
+  const p = proc && cfg.procedures?.[chemin[1]];
+  if (p && (p.audience !== avant || p.heure_audience !== heure)) suivreAudience(cfg, p, avant);
+  return cfg;
+}
+function appliquerSeul(cfg, ch) {
   const chemin = ch.chemin || [];
   let o = cfg;
   const n = ch.action === "definir" ? chemin.length - 1 : chemin.length;
@@ -474,7 +496,7 @@ export function calculer(entrees, auj) {
     // L'audience : annoncée 30 jours avant, en rouge la dernière semaine, puis son résultat à noter
     if (/^\d{4}-\d{2}-\d{2}$/.test(p.audience || "") && p.statut !== "terminée" && !fait("audience") && !fait("jugement")) {
       const ja = joursEntre(AUJ, p.audience);
-      if (ja >= 0 && ja <= 30) ajoute(`audience:${p.locataire}:${p.audience}`, ja <= 7 ? "rouge" : "orange", `Audience au juge de paix (${p.locataire}) – ${ja === 0 ? "aujourd'hui" : ja === 1 ? "demain" : `dans ${ja} jours`}, le ${dateFr(p.audience)} : y être présent avec les originaux des pièces et le décompte à jour (Société → Dossiers → « Décompte pour l'audience »). Heure et lieu : sur la convocation.`, p.audience, p.locataire);
+      if (ja >= 0 && ja <= 30) ajoute(`audience:${p.locataire}:${p.audience}`, ja <= 7 ? "rouge" : "orange", `Audience au juge de paix (${p.locataire}) – ${ja === 0 ? "aujourd'hui" : ja === 1 ? "demain" : `dans ${ja} jours`}, le ${dateFr(p.audience)}${heureFr(p.heure_audience) ? ` à ${heureFr(p.heure_audience)}` : ""} : y être présent avec les originaux des pièces et le décompte à jour (Société → Dossiers → « Décompte pour l'audience »). Heure et lieu : sur la convocation.`, p.audience, p.locataire);
       else if (ja < 0) ajoute(`audience:${p.locataire}:${p.audience}:suite`, "orange", `Audience du ${dateFr(p.audience)} (${p.locataire}) : noter le résultat. Coche « Audience » dans Société → Dossiers ; si elle est reportée, change la date avec « Régler ».`, p.audience, p.locataire);
     }
     const congeOk = !!b.bail.conge_envoye || fait("conge"), depotOk = fait("depot"), congeDu = dues.some((e) => e.id === "conge");
