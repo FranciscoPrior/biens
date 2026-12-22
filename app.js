@@ -332,7 +332,7 @@ function agenda(R) {
   for (const b of R.baux) { const bl = b.bail; if (b.termine || !bl) continue;
     if (bl.fin && bl.fin >= R.AUJ && bl.fin <= ajoutJours(R.AUJ, 120)) L.push({ d: bl.fin, t: "Fin du bail", k: "Bail", x: b.nom });
     const enProc = R.alertes.some((a) => a.cle.startsWith("proc:" + b.nom + ":")); // déjà dans « À faire », avec sa procédure
-    for (const ec of bl.echeances || []) if (!ec.fait && !(enProc && ec.date <= ajoutJours(R.AUJ, 1)) && ec.date <= fin && (ec.date >= R.AUJ || (ec.date >= ajoutJours(R.AUJ, -60) && !(S.cfg.procedures || []).some((p) => p.locataire === b.nom)))) L.push({ d: ec.date, t: ec.libelle, k: "Échéance", x: b.nom }); }
+    for (const ec of bl.echeances || []) if (!ec.fait && !(/^audience/i.test(ec.libelle || "") && (S.cfg.procedures || []).some((p) => p.locataire === b.nom && p.statut !== "terminée" && p.audience)) && !(enProc && ec.date <= ajoutJours(R.AUJ, 1)) && ec.date <= fin && (ec.date >= R.AUJ || (ec.date >= ajoutJours(R.AUJ, -60) && !(S.cfg.procedures || []).some((p) => p.locataire === b.nom)))) L.push({ d: ec.date, t: ec.libelle, k: "Échéance", x: b.nom }); }
   for (const p of S.cfg.procedures || []) if (p.statut !== "terminée" && p.audience >= R.AUJ && p.audience <= fin) L.push({ d: p.audience, t: "Audience au juge de paix", k: "Audience", x: p.locataire });
   for (const p of (S.cfg.procedures || []).filter((x) => x.statut !== "terminée")) for (const e of p.etapes || []) if (/^\d{4}-\d{2}-\d{2}/.test(e.quand || "") && e.quand >= R.AUJ && e.quand <= fin) L.push({ d: e.quand.slice(0, 10), t: e.libelle, k: p.type || "Procédure", x: p.locataire });
   const attente = (S.cfg.suivis || []).map((x, i) => ({ ...x, i })).filter((x) => x.statut === "attente" && !paiementRecu(x, R.baux, S.cfg));
@@ -1424,6 +1424,7 @@ ACTIONS.reglerProcedure = (x) => { const i = +x, p = S.cfg.procedures[i];
   formulaire("Procédure – " + p.locataire, [
     { id: "statut", label: "Statut", type: "select", options: ["en attente", "en cours", "terminée"], valeur: p.statut },
     { id: "audience", label: "Date de l'audience (sur la convocation)", type: "date", valeur: p.audience },
+    { id: "heure_audience", label: "Heure", type: "time", valeur: p.heure_audience },
     { id: "note", label: "Note", type: "textarea", valeur: p.note },
   ], (v) => modifier([{ action: "definir", chemin: ["procedures", i], valeur: { ...p, ...v, etapes: (p.etapes || []).map((e) => e.id === "convoc" && v.audience && !e.fait ? { ...e, fait: true, date: aujourdhui() } : e) } }], "Procédure " + p.locataire)); };
 ACTIONS.decompteAudience = (nom) => window.courrier("audience", nom);
