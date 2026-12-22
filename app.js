@@ -6,7 +6,7 @@ import { chiffrer, dechiffrer } from "./crypto.js";
 import { DepotGitHub, DepotLocal } from "./stockage.js";
 import { vueBureau, actionsBureau } from "./bureau.js";
 import { progression, echeancierCredits } from "./comptable.js";
-import { bloc, retenirBlocs } from "./ui.js";
+import { bloc, retenirBlocs, ligne1, titreRappel } from "./ui.js";
 import { bascule, colonnes, barres, anneau, escalier, brancherVisuels, COUL_BIENS } from "./visuels.js";
 import { prevision } from "./prevision.js";
 import { budgetComptes, comptesEnsemble, epargneAVenir } from "./budget.js";
@@ -14,7 +14,7 @@ import { tenueProjet, loyerAbsent } from "./tenue.js";
 import { avenirPatrimoine } from "./avenir.js";
 import { indexRecherche, chercher } from "./recherche.js";
 import { TYPES_DOC, typeDoc, preparerFichier, TAILLE_MAX } from "./documents.js";
-import { alertesGroupees, vueSociete, annonceTexte, PHOTOS, chambresARelouer, annonceChambre } from "./societe.js";
+import { alertesGroupees, titreAlerte, vueSociete, annonceTexte, PHOTOS, chambresARelouer, annonceChambre } from "./societe.js";
 
 const $ = (s) => document.querySelector(s);
 const h = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -459,7 +459,11 @@ function vueAccueil() {
   ${raccourcis()}
   <div class="duo"><section>
   <h2>À faire${R.alertes.length ? ` · ${alertesGroupees(R.alertes, R).length}` : ""}</h2>
-  ${R.alertes.length ? (() => { const rang = { rouge: 0, orange: 1 }; const L = alertesGroupees(R.alertes, R).map((a, i) => [a, i]).sort((x, y) => ((rang[x[0].niveau] ?? 2) - (rang[y[0].niveau] ?? 2)) || x[1] - y[1]).map((x) => x[0]); const li = (a) => { const ou = ouAlerte(a), id = a.cle.startsWith("rappel:") ? a.cle.slice(7) : ""; return `<li tabindex="0" class="${a.niveau}" ${ou ? `data-a="voirAlerte" data-x="${h(ou)}"` : ""}>${texteAlerte(a.texte)}${id ? ` <button class="btn petit" data-a="faitEvenement" data-x="${h(id)}" style="margin-top:6px">${R.paiementsVus?.[id] ? "Oui, marquer fait" : "Fait"}</button>` : ""}</li>`; }; return `<div class="alertes" style="padding:0"><ul class="alertes" style="border:0;border-radius:0">${L.slice(0, 3).map(li).join("")}</ul>${L.length > 3 ? `<details class="plus"><summary>${L.length === 4 ? "Voir la dernière" : `Voir les ${L.length - 3} autres`}</summary><ul class="alertes">${L.slice(3).map(li).join("")}</ul></details>` : ""}</div>`; })() : `<div class="ok">Rien à signaler : loyers à jour, aucune échéance proche.</div>`}
+  ${R.alertes.length ? (() => { const rang = { rouge: 0, orange: 1 }; const L = alertesGroupees(R.alertes, R).map((a, i) => [a, i]).sort((x, y) => ((rang[x[0].niveau] ?? 2) - (rang[y[0].niveau] ?? 2)) || x[1] - y[1]).map((x) => x[0]), nb = Math.max(3, L.filter((a) => a.niveau === "rouge").length); /* une urgence n'est jamais repliée */
+    const bouton = (id) => `<button class="btn petit" data-a="faitEvenement" data-x="${h(id)}">${R.paiementsVus?.[id] ? "Oui, marquer fait" : "Fait"}</button>`;
+    // Urgence, ou paiement à confirmer : tout est visible. Le reste : une ligne, le détail et les boutons au toucher
+    const li = (a) => { const ou = ouAlerte(a), id = a.cle.startsWith("rappel:") ? a.cle.slice(7) : "", vu = id && R.paiementsVus?.[id]; if (a.niveau === "rouge" || vu) return `<li tabindex="0" class="${a.niveau}" ${ou && !vu ? `data-a="voirAlerte" data-x="${h(ou)}"` : ""}>${texteAlerte(a.texte)}${id ? `<div class="une-b">${bouton(id)}</div>` : ""}</li>`;
+      const c = titreAlerte(a), b = (id ? bouton(id) + `<button class="btn petit" data-a="modifierEvenement" data-x="${h(id)}" aria-label="Modifier">✎</button>` : "") + (ou ? `<button class="btn petit" data-a="voirAlerte" data-x="${h(ou)}">Ouvrir</button>` : ""); return `<li class="${a.niveau}">${ligne1("al-" + a.cle, c, (c.detail ? `<p>${h(c.detail)}</p>` : "") + (b ? `<div class="une-b">${b}</div>` : ""))}</li>`; }; return `<div class="alertes" style="padding:0"><ul class="alertes" style="border:0;border-radius:0">${L.slice(0, nb).map(li).join("")}</ul>${L.length > nb ? `<details class="plus"><summary>${L.length === nb + 1 ? "Voir la dernière" : `Voir les ${L.length - nb} autres`}</summary><ul class="alertes">${L.slice(nb).map(li).join("")}</ul></details>` : ""}</div>`; })() : `<div class="ok">Rien à signaler : loyers à jour, aucune échéance proche.</div>`}
   </section><section>
   ${carteNotifs()}
   ${agenda(R)}
@@ -797,13 +801,12 @@ const champsPaiement = (p) => [{ id: "pMontant", label: "Montant à payer (facul
 const avecPaiement = ({ pMontant, pQui, ...v }, p) => (pMontant === undefined && pQui === undefined && p ? v : { ...v, paiement: +pMontant > 0 && pQui ? { ...p, montant: +pMontant, cherche: pQui } : undefined });
 function ligneEvenement(e, avecNom = true) {
   const retard = e.rappel && !e.fait && e.rappel < aujourdhui();
-  if (e.rappel && !e.fait) { // un rappel : sa date en grand, le sujet, puis deux lignes au plus
-    const vu = S.res?.paiementsVus?.[e.id], n = joursEntre(aujourdhui(), e.rappel), brut = String(e.texte || "").replace(/^Décidé le [^:]+:\s*/i, ""), m = brut.match(/^([^:]{4,70}?)\s*: ([\s\S]+)$/), maj = (s) => s.charAt(0).toUpperCase() + s.slice(1), d = new Date(e.rappel + "T12:00:00Z");
+  if (e.rappel && !e.fait) { // un rappel : sa date en grand, son titre sur une ligne ; le détail et les boutons au toucher
+    const vu = S.res?.paiementsVus?.[e.id], n = joursEntre(aujourdhui(), e.rappel), c = titreRappel(e, S.cfg.evenements), modif = `<button class="btn petit" data-a="modifierEvenement" data-x="${h(e.id)}" aria-label="Modifier">✎</button>`, fait = `<button class="btn petit" data-a="faitEvenement" data-x="${h(e.id)}">✓ ${vu ? "Oui, marquer fait" : "Fait"}</button>`, d = new Date(e.rappel + "T12:00:00Z");
     return `<div class="rap"><div class="rap-j${n < 0 ? " retard" : n <= 2 ? " tot" : ""}"><b>${d.getUTCDate()}</b><small>${["janv", "févr", "mars", "avr", "mai", "juin", "juil", "août", "sept", "oct", "nov", "déc"][d.getUTCMonth()]}</small></div><div class="rap-c">
       <div class="petit ${n < 0 ? "neg" : "gris"}">${n < 0 ? "en retard" : n === 0 ? "aujourd'hui" : n === 1 ? "demain" : n < 45 ? `dans ${n} jours` : dateFr(e.rappel)}${avecNom && e.locataire ? ` · <a href="#" data-a="voirLoc" data-x="${h(e.locataire)}">${h(e.locataire)}</a>` : ""}</div>
-      <div class="pr" tabindex="0">${m ? `<b>${h(maj(m[1]))}</b><span>${h(maj(m[2]))}</span>` : `<span>${h(maj(brut))}</span>`}</div>
-      ${vu ? `<div class="petit pos">Paiement vu en banque le ${dateFr(vu.date)} : ${eur(vu.montant)}</div>` : ""}
-      <div class="rap-b"><button class="btn petit" data-a="faitEvenement" data-x="${h(e.id)}">✓ ${vu ? "Marquer fait" : "Fait"}</button><button class="btn petit" data-a="modifierEvenement" data-x="${h(e.id)}" aria-label="Modifier">✎</button></div></div></div>`;
+      ${ligne1("rap-" + e.id, c, `${c.detail ? `<p>${h(c.detail)}</p>` : ""}<div class="une-b">${vu ? "" : fait}${modif}</div>`)}
+      ${vu ? `<div class="petit pos">Paiement vu en banque le ${dateFr(vu.date)} : ${eur(vu.montant)}. Est-ce bien celui-là ?</div><div class="une-b">${fait}</div>` : ""}</div></div>`;
   }
   return `<div class="ev${e.rappel && !e.fait ? " attend" : ""}${retard ? " retard" : ""}"><span class="ev-point"></span><div class="ev-corps">
     <div class="ev-tete"><span class="gris petit">${dateFr(e.date)}</span><span class="badge gris">${h(e.type || "Note")}</span>${avecNom && e.locataire ? `<a href="#" data-a="voirLoc" data-x="${h(e.locataire)}">${h(e.locataire)}</a>` : ""}</div>
