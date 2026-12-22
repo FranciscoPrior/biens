@@ -148,7 +148,7 @@ export function loyerRelocation(bail, indices) {
   const S = indices?.sante; if (!S || !bail.loyer_base || !bail.debut) return null;
   const depart = moisAvant(bail.date_signature || bail.debut), dernier = Object.keys(S).sort().at(-1);
   if (!S[depart] || dernier <= depart) return null;
-  const loyer = Math.ceil(bail.loyer_base * S[dernier] / S[depart]);
+  const loyer = Math.floor(bail.loyer_base * S[dernier] / S[depart]); // à l'euro inférieur : jamais au-dessus du loyer indexé
   return { base: bail.loyer_base, loyer, gain: r2(loyer - bail.loyer_base), depart, dernier };
 }
 // Frais du propriétaire qui commencent une fois le bien loué (location.frais_loue : { quoi, mensuel, des }), au mois donné
@@ -465,6 +465,7 @@ export function calculer(entrees, auj) {
     const congeOk = !!b.bail.conge_envoye || fait("conge"), depotOk = fait("depot"), congeDu = dues.some((e) => e.id === "conge");
     const garder = (a) => {
       if (a.locataire !== p.locataire) return true;
+      if (a.cle.startsWith("ech:") && /audience/i.test(a.texte) && alertes.some((x) => x.cle.startsWith(`audience:${p.locataire}:`))) return false; // déjà annoncée par la procédure
       if (a.cle.startsWith("fin:")) return !congeDu;
       if (!/^(ech|rappel):/.test(a.cle) || joursEntre(AUJ, a.quand) > 1) return true;
       const conge = /renom|congé/i.test(a.texte), requete = /requête/i.test(a.texte), delai = /mise en demeure/i.test(a.texte);
