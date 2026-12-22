@@ -11,6 +11,18 @@ export const perime = (e, AUJ) => !!e.expire && e.expire < AUJ;
 // Un rappel devenu inutile : date passée, requête déjà déposée, ou plus rien à réclamer
 export const inutile = (e, cfg, baux, AUJ) => perime(e, AUJ) || (!!e.locataire && /d[ée]poser la requête/i.test(e.texte || "") && (baux.some((b) => b.nom === e.locataire && !b.termine && b.totalDu <= 0)
   || (cfg.procedures || []).some((p) => p.locataire === e.locataire && (p.etapes || []).some((x) => x.id === "depot" && x.fait))));
+// Paiement d'un rappel retrouvé en banque : { montant, cherche: "nom|autre nom", sauf, marge (en %), depuis }.
+// Un seul débit du bon montant, ou plusieurs qui font le total. Les virements seulement programmés ne comptent pas. On propose, on ne coche jamais seul.
+export function paiementVu(e, operations) {
+  const p = e?.paiement, du = +p?.montant || 0; if (!du || e.fait) return null;
+  const mots = (t) => sansAccent(t).split("|").map((x) => x.trim()).filter(Boolean), noms = mots(p.cherche), sauf = mots(p.sauf); if (!noms.length) return null;
+  const marge = 0.011 + du * (+p.marge || 0) / 100, depuis = p.depuis || e.date || "";
+  const L = (operations || []).filter((o) => { if (o.prevu || o.montant >= 0 || o.date < depuis || -o.montant > du + marge) return false;
+    const t = sansAccent(`${o.contrepartie} ${o.communication}`); return noms.some((n) => t.includes(n)) && !sauf.some((n) => t.includes(n)); }).sort((a, b) => a.date.localeCompare(b.date));
+  const un = L.find((o) => -o.montant >= du - marge); if (un) return { date: un.date, montant: r2(-un.montant), qui: un.contrepartie, nb: 1 };
+  const total = r2(L.reduce((s, o) => s - o.montant, 0));
+  return L.length > 1 && Math.abs(total - du) <= marge ? { date: L.at(-1).date, montant: total, qui: L.at(-1).contrepartie, nb: L.length } : null;
+}
 export const sansAccent = (s) => String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 export const nombre = (s) => parseFloat(String(s || "0").replace(/\s/g, "").replace(",", ".")) || 0;
 export const r2 = (n) => Math.round(n * 100) / 100;
@@ -66,6 +78,7 @@ export function normaliserOperations(rows) {
   return rows.filter((o) => o.Date && o.Statut !== "RJCT").map((o) => ({
     id: idOperation(o), date: o.Date, montant: nombre(o.Montant), banque: o.Banque, compte: (o.IBAN || "").slice(-4), cpte: (o["Compte contrepartie"] || "").replace(/\s/g, "").slice(-4),
     contrepartie: o.Contrepartie || "", communication: (o.Communication || "").replace(/\s+/g, " ").trim().slice(0, 220),
+    ...(o.Statut === "OTHR" ? { prevu: true } : {}), // virement programmé, pas encore exécuté
   }));
 }
 // Lignes brutes de loyers.csv -> paiements
@@ -420,10 +433,12 @@ export function calculer(entrees, auj) {
       if (b.bail.caution && !b.cautionVersee) ajoute(`caution:${b.nom}`, "bleu", `${b.nom} : caution de ${eur(b.bail.caution)} pas retrouvée dans les comptes (versée ailleurs ?).`, null, b.nom);
     }
   }
+  const paiementsVus = {};
   for (const e of cfg.evenements) {
     if (!e.rappel || inutile(e, cfg, baux, AUJ)) continue;
-    const j = joursEntre(AUJ, e.rappel);
-    if (!e.fait && j <= A.jours_avant_echeance)
+    const j = joursEntre(AUJ, e.rappel), vu = paiementVu(e, operations);
+    if (vu) { paiementsVus[e.id] = vu; ajoute(`rappel:${e.id}`, "bleu", `${String(e.texte || "").split(" : ")[0].slice(0, 60)} : paiement vu en banque le ${dateFr(vu.date)} (${eur(vu.montant)}${vu.nb > 1 ? ` en ${vu.nb} fois` : ""}). Est-ce bien celui-là ?`, e.rappel, e.locataire); }
+    else if (!e.fait && j <= A.jours_avant_echeance)
       ajoute(`rappel:${e.id}`, j <= 1 ? "orange" : "bleu", `Rappel ${dateFr(e.rappel)}${e.locataire ? ` (${e.locataire})` : ""} : ${e.texte}`, e.rappel, e.locataire);
   }
   if (AUJ.slice(5, 7) === "09") ajoute(`decompte:${AUJ.slice(0, 4)}`, "bleu", `Septembre : préparer les décomptes de charges de la période 01/07/${+AUJ.slice(0, 4) - 1} – 30/06/${AUJ.slice(0, 4)} (onglet Charges).`);
@@ -512,7 +527,7 @@ export function calculer(entrees, auj) {
     })),
   };
 
-  return { AUJ, genere: entrees.genere, cfg, operations, baux, biens, alertes, total, factures, paiements, derniereOperation, donneesCourriers };
+  return { AUJ, paiementsVus, genere: entrees.genere, cfg, operations, baux, biens, alertes, total, factures, paiements, derniereOperation, donneesCourriers };
 }
 
 // ---------- Décompte de charges ----------
