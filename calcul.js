@@ -202,7 +202,7 @@ export function calculer(entrees, auj) {
   const apresDepart = (p) => { const b = cfg.baux[p.locataire]; return !!(b && b.archive && !b.dette_suivie && b.fin && p.type === "loyer" && p.date.slice(0, 7) > ajoutMois(b.fin.slice(0, 7), 1)); };
   const paiements = paiementsBanque.concat(paiementsManuels).map((p) => (apresDepart(p) ? { ...p, type: "regul" } : p));
   const operations = (entrees.operations || []).filter((o) => o.date <= AUJ).map((o) => ({ ...o, texte: sansAccent(`${o.contrepartie} ${o.communication}`) }));
-  const derniereOperation = operations.reduce((m, o) => (o.date > m ? o.date : m), "");
+  const derniereOperation = operations.reduce((m, o) => (!o.prevu && o.date > m ? o.date : m), "");
 
   // Factures : saisies à la main + reconnues automatiquement dans la banque grâce aux règles
   const ignorees = new Set(cfg.ignorees);
