@@ -279,6 +279,7 @@ window.addEventListener("popstate", (ev) => {
 });
 function aller(vue, fiche = null) { S.vue = vue; S.fiche = fiche; rendre(); window.scrollTo(0, 0); }
 window.aller = aller;
+document.addEventListener("touchstart", () => {}, { passive: true });
 $("#bReglages").onclick = () => aller("reglages");
 $("#bChercher").onclick = () => ACTIONS.chercherPartout();
 
@@ -385,15 +386,15 @@ function heroAccueil(R, t) {
   const partis = new Set(R.baux.filter((b) => b.termine).map((b) => b.nom)), anciens = R.paiements.filter((p) => p.type === "loyer" && partis.has(p.locataire) && (p.date || "").slice(0, 7) >= mois[0]).reduce((s, p) => s + (+p.montant || 0), 0);
   const T = tenueProjet(R), cf = T ? T.avantImpot : R.total.cashflowLocatif;
   const p = lm.du ? lm.recu / lm.du : 0;
-  return `<div class="hero"><small>Patrimoine net</small><div class="gros">${eur(net)}</div>
-    ${t.principalMois ? `<div class="sous"><span class="pos">▲ ${eur(Math.round(t.principalMois))}</span> de crédit remboursés par mois</div>` : ""}
-    <div class="trio">
-      ${lm.du ? `<div class="cliquable" data-a="seg" data-x="locataires">${anneau(p, { ton: p >= 1 ? "vert" : p >= .5 ? "orange" : "rouge", centre: Math.round(100 * p) + " %" })}<small>Loyers de ${h(nomMois(lm.mois).split(" ")[0])}</small></div>` : ""}
-      <div class="cliquable" data-a="seg" data-x="biens"><strong class="${cf >= 0 ? "pos" : "neg"}">${cf > 0 ? "+" : ""}${eur(Math.round(cf))}</strong><small>Biens à louer, par mois</small></div>
+  return `<div class="hero">${lm.du ? `<div class="cliquable" data-a="seg" data-x="locataires"><small>Loyers de ${h(nomMois(lm.mois).split(" ")[0])}</small><div class="gros">${eur(Math.round(lm.recu))} <span class="sur">sur ${eur(Math.round(lm.du))} · ${Math.round(100 * p)} %</span></div><div class="but"><i style="width:${(100 * p).toFixed(1)}%"></i></div></div>` : ""}
+    <div class="trio${L.length ? " trois" : ""}">
+      <div class="cliquable" data-a="seg" data-x="biens"><strong>${eur(net)}</strong><small>Patrimoine net</small></div>
+      <div class="cliquable" data-a="seg" data-x="biens"><strong class="${cf >= 0 ? "pos" : "neg"}">${cf > 0 ? "+" : ""}${eur(Math.round(cf))}</strong><small>Biens / mois</small></div>
       ${L.length ? `<div class="cliquable" data-a="previsionComptes"><strong>${eur(somme(() => true))}</strong><small>Sur les comptes</small></div>` : ""}
     </div>
     ${ligneAVerser(R)}
     ${bloc("accueil-patrimoine", "Voir le détail", "", `
+    ${t.principalMois ? `<div class="gris petit" style="margin-top:8px"><b class="pos">${eur(Math.round(t.principalMois))}</b> de crédit remboursés par mois</div>` : ""}
     <div class="alloc">${biens.map((b, i) => `<span style="width:${(100 * b.valeur / tot).toFixed(1)}%;background:${COUL_BIENS[i % 5]}"></span>`).join("")}</div>
     <div class="legende">${biens.map((b, i) => `<span><i style="background:${COUL_BIENS[i % 5]}"></i>${h(b.nom.split(" – ")[0])} · ${eur(b.valeur)}</span>`).join("")}</div>
     <dl class="detail"><dt>Valeur des biens</dt><dd>${eur(t.valeur)}</dd><dt>Crédits restants</dt><dd>− ${eur(t.capital)}</dd>${lm.du ? `<dt>Loyers reçus ce mois-ci</dt><dd>${eur(Math.round(lm.recu))} sur ${eur(Math.round(lm.du))}</dd>` : ""}${T ? `<dt>Biens à louer, par mois</dt><dd>${signe(cf)}</dd>${T.retard ? `<dt>Si tous les loyers étaient payés</dt><dd>${signe(cf + T.retard)}</dd>` : ""}${T.futurs.length ? `<dt>Avec ${h(T.futurs.map((x) => x.nom).join(" et "))} loué en plus</dt><dd>${signe(cf + T.retard + T.futurs.reduce((s, x) => s + x.loyer, 0))}</dd>` : ""}` : ""}${L.length ? `<dt>Épargne</dt><dd>${eur(ep)}</dd>` : ""}</dl>
@@ -455,18 +456,18 @@ function reglageNotifs() {
 function vueAccueil() {
   const R = S.res, t = R.total;
   return `${S.horsLigne ? `<div class="avis" style="margin-top:0">${S.refus ? `<b>L'accès de cet appareil a expiré</b><br>Tu vois la dernière copie. Il faut un nouveau lien de configuration.` : `<b>Pas de connexion</b><br>Tu vois les chiffres du ${new Date(S.base.genere).toLocaleString("fr-BE", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}. Ce que tu modifies partira au retour du réseau.`}</div>` : ""}
-  ${heroAccueil(R, t)}
-  ${raccourcis()}
-  <div class="duo"><section>
+  <div class="duo accueil"><section><div class="z-faire">
   <h2>À faire${R.alertes.length ? ` · ${alertesGroupees(R.alertes, R).length}` : ""}</h2>
-  ${R.alertes.length ? (() => { const rang = { rouge: 0, orange: 1 }; const L = alertesGroupees(R.alertes, R).map((a, i) => [a, i]).sort((x, y) => ((rang[x[0].niveau] ?? 2) - (rang[y[0].niveau] ?? 2)) || x[1] - y[1]).map((x) => x[0]), nb = Math.max(3, L.filter((a) => a.niveau === "rouge").length); /* une urgence n'est jamais repliée */
+  ${R.alertes.length ? (() => { const rang = { rouge: 0, orange: 1 }; const L = alertesGroupees(R.alertes, R).map((a, i) => [a, i]).sort((x, y) => ((rang[x[0].niveau] ?? 2) - (rang[y[0].niveau] ?? 2)) || x[1] - y[1]).map((x) => x[0]), premiere = L.shift(), nb = Math.max(2, L.filter((a) => a.niveau === "rouge").length); /* une urgence n'est jamais repliée */
     const bouton = (id) => `<button class="btn petit" data-a="faitEvenement" data-x="${h(id)}">${R.paiementsVus?.[id] ? "Oui, marquer fait" : "Fait"}</button>`;
     // Urgence, ou paiement à confirmer : tout est visible. Le reste : une ligne, le détail et les boutons au toucher
     const li = (a) => { const ou = ouAlerte(a), id = a.cle.startsWith("rappel:") ? a.cle.slice(7) : "", vu = id && R.paiementsVus?.[id]; if (a.niveau === "rouge" || vu) return `<li tabindex="0" class="${a.niveau}" ${ou && !vu ? `data-a="voirAlerte" data-x="${h(ou)}"` : ""}>${texteAlerte(a.texte)}${id ? `<div class="une-b">${bouton(id)}</div>` : ""}</li>`;
-      const c = titreAlerte(a), b = (id ? bouton(id) + `<button class="btn petit" data-a="modifierEvenement" data-x="${h(id)}" aria-label="Modifier">✎</button>` : "") + (ou ? `<button class="btn petit" data-a="voirAlerte" data-x="${h(ou)}">Ouvrir</button>` : ""); return `<li class="${a.niveau}">${ligne1("al-" + a.cle, c, (c.detail ? `<p>${h(c.detail)}</p>` : "") + (b ? `<div class="une-b">${b}</div>` : ""))}</li>`; }; return `<div class="alertes" style="padding:0"><ul class="alertes" style="border:0;border-radius:0">${L.slice(0, nb).map(li).join("")}</ul>${L.length > nb ? `<details class="plus"><summary>${L.length === nb + 1 ? "Voir la dernière" : `Voir les ${L.length - nb} autres`}</summary><ul class="alertes">${L.slice(nb).map(li).join("")}</ul></details>` : ""}</div>`; })() : `<div class="ok">Rien à signaler : loyers à jour, aucune échéance proche.</div>`}
-  </section><section>
-  ${carteNotifs()}
-  ${agenda(R)}
+      const c = titreAlerte(a), b = (id ? bouton(id) + `<button class="btn petit" data-a="modifierEvenement" data-x="${h(id)}" aria-label="Modifier">✎</button>` : "") + (ou ? `<button class="btn petit" data-a="voirAlerte" data-x="${h(ou)}">Ouvrir</button>` : ""); return `<li class="${a.niveau}">${ligne1("al-" + a.cle, c, (c.detail ? `<p>${h(c.detail)}</p>` : "") + (b ? `<div class="une-b">${b}</div>` : ""))}</li>`; }; const tete = (a) => { const ou = ouAlerte(a), id = a.cle.startsWith("rappel:") ? a.cle.slice(7) : "", m = String(a.texte).match(/^(.{6,70}?) : ([\s\S]+)$/), c = a.niveau === "rouge" ? (m ? { titre: m[1], detail: m[2].charAt(0).toUpperCase() + m[2].slice(1) } : { titre: a.texte, detail: "" }) : titreAlerte(a), va = ou.startsWith("locataires|") ? "Voir sa fiche" : ou.startsWith("societe|dossiers") ? "Ouvrir le dossier" : "Ouvrir";
+      return `<div class="premier ${a.niveau}"><div class="quand">${a.niveau === "rouge" ? "À traiter maintenant" : a.niveau === "orange" ? "Bientôt" : "Prochaine chose à faire"}</div><h3>${h(c.titre)}</h3>${c.detail ? `<p>${h(c.detail)}</p>` : ""}<div class="boutons">${ou ? `<button class="btn principal" data-a="voirAlerte" data-x="${h(ou)}">${va}</button>` : ""}${id ? `<button class="btn${ou ? "" : " principal"}" data-a="faitEvenement" data-x="${h(id)}">${R.paiementsVus?.[id] ? "Oui, marquer fait" : "C'est fait"}</button><button class="btn" data-a="modifierEvenement" data-x="${h(id)}" aria-label="Modifier">✎</button>` : ""}</div></div>`; };
+    if (!L.length) return tete(premiere);
+    return tete(premiere) + `<div class="alertes" style="padding:0"><ul class="alertes" style="border:0;border-radius:0">${L.slice(0, nb).map(li).join("")}</ul>${L.length > nb ? `<details class="plus"><summary>${L.length === nb + 1 ? "Voir la dernière" : `Voir les ${L.length - nb} autres`}</summary><ul class="alertes">${L.slice(nb).map(li).join("")}</ul></details>` : ""}</div>`; })() : `<div class="ok calme">Rien à signaler : loyers à jour, aucune échéance proche.</div>`}
+  </div><div class="z-suite">${agenda(R)}</div></section><section>
+  <div class="z-mois"><h2>Ce mois-ci</h2>${heroAccueil(R, t)}</div><div class="z-rac">${raccourcis()}${carteNotifs()}</div>
   </section></div>
   <p class="gris petit pied">Données préparées par le PC le ${dateFr(S.base.genere.slice(0, 10))} · dernière opération bancaire : ${dateFr(R.derniereOperation)}.
   Tirer vers le bas ou <a href="#" data-a="recharger">actualiser</a>.</p>`;
@@ -496,9 +497,9 @@ function chambresSansLocataire(R) {
   return `<h2>Sans locataire</h2><div class="grille">${L.map((ch) => `<div class="carte vide"><div class="ligne"><h4>${h(ch.nom)}</h4>${ch.reserve ? `<span class="badge bleu">Réservé</span></div><p class="petit" style="margin:6px 0 0">${h(ch.reserve.nom)}, dès le ${dateFr(ch.reserve.bail.debut)}</p><div class="boutons"><button class="btn petit" data-a="voirLoc" data-x="${h(ch.reserve.nom)}">Voir sa fiche</button></div></div>` : `<span class="badge orange">Libre</span></div><div class="boutons"><button class="btn petit" data-a="nouveauLoc" data-x="${h(ch.cle)}">+ Nouveau locataire</button></div></div>`}`).join("")}</div>`;
 }
 function vueLocataires() {
-  const actifs = S.res.baux.filter((b) => !b.termine), anciens = S.res.baux.filter((b) => b.termine);
-  return `<div class="ligne titre"><h2>Locataires actuels</h2><button class="btn principal petit" data-a="nouveauLoc">+ Nouveau</button></div>
-  <div class="grille">${actifs.map((b) => `<div class="carte cliquable" data-a="voirLoc" data-x="${h(b.nom)}">
+  const actifs = S.res.baux.filter((b) => !b.termine).sort((x, y) => (y.totalDu > 0) - (x.totalDu > 0)), anciens = S.res.baux.filter((b) => b.termine);
+  return `<div class="ligne titre"><h2>Locataires actuels</h2><button class="btn petit" data-a="nouveauLoc">+ Nouveau</button></div>
+  <div class="grille">${actifs.map((b) => `<div class="carte cliquable${b.totalDu > 0 ? " enretard" : ""}" data-a="voirLoc" data-x="${h(b.nom)}">
     <div class="loc-tete">${avatar(b.nom)}<div class="loc-qui"><h4>${h(b.nom)}</h4><div class="gris petit">${h(b.bail.chambre)}</div></div>${etatBail(b)}</div>
     <div class="loc-mois">${grilleMois(b, 6)}<div class="n"><b>${eur(b.loyerActuel)}</b><small>par mois</small></div></div>${barreBail(b)}</div>`).join("") || `<p class="gris">Aucun locataire.</p>`}</div>
   ${chambresSansLocataire(S.res)}
@@ -515,7 +516,7 @@ function vueFiche() {
   return `<p><a href="#" data-a="retourLoc">← Locataires</a></p>
   <div class="carte"><div class="loc-tete">${avatar(b.nom, 56)}<div class="loc-qui"><h2 style="margin:0">${h(b.nom)}</h2><div class="gris petit">${h(bl.chambre)}</div></div>${etatBail(b)}</div>${graphePaiements(b)}
     <div class="kpis trois"><div><small>Loyer / mois</small><strong>${bl.archive ? "–" : eur(b.loyerActuel)}</strong></div><div><small>Fin du bail</small><strong>${dateFr(bl.fin)}</strong></div><div><small>Garantie</small><strong>${bl.caution ? eur(bl.caution) : "–"}</strong>${bl.caution && !b.cautionVersee ? "<small>pas vue en banque</small>" : ""}</div></div>${barreBail(b)}
-    ${bl.telephone || bl.email ? `<div class="boutons">${bl.telephone ? `<a class="btn" href="tel:${h(bl.telephone)}">Appeler</a>` : ""}${bl.email ? `<a class="btn" href="mailto:${h(bl.email)}">Écrire</a>` : ""}</div>` : ""}
+    ${bl.telephone || bl.email || (!b.termine && b.impayes.length) ? `<div class="boutons contact">${!b.termine && b.impayes.length ? `<button class="btn principal" data-a="courrier" data-x="rappel">Préparer un rappel</button>` : ""}${bl.telephone ? `<a class="btn" href="tel:${h(bl.telephone)}">Appeler</a>` : ""}${bl.email ? `<a class="btn" href="mailto:${h(bl.email)}">Écrire</a>` : ""}</div>` : ""}
     ${bloc("bail", "Le bail", "", `<dl>
       <dt>Chambre</dt><dd>${h(bl.chambre)}</dd>
       <dt>Bail</dt><dd>${dateFr(bl.debut)} → ${dateFr(bl.fin)}${jours != null && jours >= 0 && !b.termine ? ` <span class="gris">(encore ${jours} ${jours > 1 ? "jours" : "jour"})</span>` : ""}${bl.fin_a_confirmer ? ' <span class="badge orange">à confirmer</span>' : ""}</dd>
@@ -683,11 +684,11 @@ function vueDecompte() {
 // ---------- Biens ----------
 function jaugeRendement(b) {
   const r = b.rendementBrut; if (r == null || !isFinite(r) || r <= 0) return "";
-  const obj = 0.10, max = 0.15, w = Math.min(100, (r / max) * 100), c = r >= obj ? "var(--vert)" : r >= 0.08 ? "var(--orange)" : "var(--rouge)";
-  return `<div class="jauge"><div class="ligne petit"><span class="gris">Rendement ${b.rendementPrevu ? "prévu" : "brut"} · objectif 10 %</span><b style="color:${c}">${pct(r)}</b></div><div class="barre"><span style="width:${w.toFixed(1)}%;background:${c}"></span><i class="cible" style="left:${(obj / max * 100).toFixed(1)}%"></i></div></div>`;
+  const obj = 0.10, max = 0.15, w = Math.min(100, (r / max) * 100), c = r >= obj ? "var(--vert)" : "var(--donnee)";
+  return `<div class="jauge"><div class="ligne petit"><span class="gris">Rendement ${b.rendementPrevu ? "prévu" : "brut"} · objectif 10 %</span><b>${pct(r)}</b></div><div class="barre"><span style="width:${w.toFixed(1)}%;background:${c}"></span><i class="cible" style="left:${(obj / max * 100).toFixed(1)}%"></i></div></div>`;
 }
 function illuBien(b, i) {
-  const c = COUL_BIENS[i % 5], t = (b.type || b.nom || "").toLowerCase();
+  const c = "#8b8f9a", t = (b.type || b.nom || "").toLowerCase();
   const immeuble = /coloc|immeuble|appart/.test(t);
   const fen = (x, y) => `<rect x="${x}" y="${y}" width="9" height="9" rx="1.5" fill="${c}" opacity=".85" class="fenetre"/>`;
   const corps = immeuble
@@ -771,8 +772,8 @@ function blocChantier(c) {
   const base = Math.max(c.budget, c.paye + (c.engage || 0), 1), part = (x) => (100 * Math.max(0, x) / base).toFixed(1);
   const E = eur, rond = (x) => E(Math.round(x));
   return `<div class="ligne petit"><span class="gris">Budget travaux</span><b>${rond(c.budget)}</b></div>
-  <div class="lim"><div class="alloc" style="margin:8px 0"><span style="width:${part(c.paye)}%;background:var(--bleu)"></span>${c.engage ? `<span style="width:${part(c.engage)}%;background:var(--orange)"></span>` : ""}${c.resteBudget > 0 ? `<span style="flex:1;background:var(--doux)"></span>` : ""}</div>${c.resteBudget < 0 ? `<u style="left:${part(c.budget)}%" title="Budget"></u>` : ""}</div>
-  <div class="legende"><span><i style="background:var(--bleu)"></i>Payé · ${rond(c.paye)}</span>${c.engage ? `<span><i style="background:var(--orange)"></i>Commandé, à payer · ${rond(c.engage)}</span>` : ""}<span><i style="background:${c.resteBudget >= 0 ? "#4a5064" : "var(--rouge)"}"></i>${c.resteBudget >= 0 ? "Reste" : "Dépassé de"} · <b class="${c.resteBudget >= 0 ? "pos" : "neg"}">${rond(Math.abs(c.resteBudget))}</b></span></div>${c.aFaire ? `<p class="gris petit">Encore à acheter : ${rond(c.aFaire)} (étapes chiffrées pas encore faites). En tout, environ ${rond(c.paye + c.engage + c.aFaire)} pour un budget de ${rond(c.budget)}.</p>` : ""}
+  <div class="lim"><div class="alloc" style="margin:8px 0"><span style="width:${part(c.paye)}%;background:var(--donnee)"></span>${c.engage ? `<span style="width:${part(c.engage)}%;background:var(--orange)"></span>` : ""}${c.resteBudget > 0 ? `<span style="flex:1;background:var(--doux)"></span>` : ""}</div>${c.resteBudget < 0 ? `<u style="left:${part(c.budget)}%" title="Budget"></u>` : ""}</div>
+  <div class="legende"><span><i style="background:var(--donnee)"></i>Payé · ${rond(c.paye)}</span>${c.engage ? `<span><i style="background:var(--orange)"></i>Commandé, à payer · ${rond(c.engage)}</span>` : ""}<span><i style="background:${c.resteBudget >= 0 ? "#4a5064" : "var(--rouge)"}"></i>${c.resteBudget >= 0 ? "Reste" : "Dépassé de"} · <b class="${c.resteBudget >= 0 ? "pos" : "neg"}">${rond(Math.abs(c.resteBudget))}</b></span></div>${c.aFaire ? `<p class="gris petit">Encore à acheter : ${rond(c.aFaire)} (étapes chiffrées pas encore faites). En tout, environ ${rond(c.paye + c.engage + c.aFaire)} pour un budget de ${rond(c.budget)}.</p>` : ""}
   <dl class="detail"><dt>Versé par la banque</dt><dd>${rond(c.preleve)}</dd><dt>Encore disponible</dt><dd>${rond(c.resteAPrelever)}</dd>${c.resteAPrelever > 0 ? `<dt>Dont travaux prévus à facturer</dt><dd>${rond(c.prelevable)}</dd>` : ""}</dl>
   ${c.aReclamer.map((t) => `<p class="petit"><b>À réclamer avant le ${dateFr(t.avant)}</b> : ${h(t.libelle)}, ${eur(t.montant)}.</p>`).join("")}
   ${c.resteAPrelever > 0 && c.prelever_avant ? bloc("prelever-" + (c.prelever_avant || ""), "Prélever le reste du crédit", "avant le " + dateFr(c.prelever_avant), `<div class="menu-l sans"><div class="fixe"><b>1. Des factures à ton nom<small>Datées de moins de ${c.factures_mois} mois. Un devis ou du cash sans facture ne compte pas.</small></b></div><div class="fixe"><b>2. Au moins ${eur(c.minimum)} à la fois<small>Regrouper plusieurs factures si besoin.</small></b></div><div class="fixe"><b>3. Payée ou non, au choix<small>Pas encore payée : la banque paie directement l'entreprise. Déjà payée : joindre la preuve de paiement, elle rembourse.</small></b></div><div class="fixe"><b>4. Le formulaire signé, envoyé au courtier<small>Compter ${h(c.delai)}.</small></b></div></div><p class="gris petit">Acceptés : châssis, sols, cuisine équipée, portes, nettoyage de chantier, contrôle électrique, PEB. Refusés : meubles, outils achetés. Peinture : à demander au courtier. La part non prélevée le ${dateFr(c.prelever_avant)} est annulée, sans dette.${c.louable_avant ? ` Le bien doit être fini et louable avant le ${dateFr(c.louable_avant)}.` : ""}</p>`, { simple: true }) : ""}
@@ -817,9 +818,9 @@ function ligneEvenement(e, avecNom = true) {
 function vueSuivi() {
   const ev = [...S.cfg.evenements].sort((a, b) => b.date.localeCompare(a.date));
   const rappels = ev.filter((e) => e.rappel && !e.fait && !inutile(e, S.cfg, S.res.baux, S.res.AUJ)).sort((a, b) => a.rappel.localeCompare(b.rappel));
-  return `<div class="carte groupe">${blocDocuments("")}</div>
-  <div class="ligne titre"><h2>Rappels à venir</h2><button class="btn principal petit" data-a="ajouterEvenement">+ Noter</button></div>
+  return `<div class="ligne titre"><h2>Rappels à venir</h2><button class="btn principal petit" data-a="ajouterEvenement">+ Noter</button></div>
   <div class="carte">${rappels.length ? `<div class="tl">${rappels.slice(0, 3).map((e) => ligneEvenement(e)).join("")}</div>${rappels.length > 3 ? bloc("rappels-suite", rappels.length === 4 ? "Voir le dernier" : `Voir les ${rappels.length - 3} suivants`, "", `<div class="tl">${rappels.slice(3).map((e) => ligneEvenement(e)).join("")}</div>`, { simple: true }) : ""}` : `<p class="gris">Aucun rappel. Note un appel, une visite ou une chose à faire, avec une date de rappel : elle apparaîtra dans « À faire » et dans l'e-mail du matin.</p>`}</div>
+  <div class="carte groupe">${blocDocuments("")}</div>
   ${(() => { const p = ev.filter((e) => !e.rappel || e.fait || inutile(e, S.cfg, S.res.baux, S.res.AUJ)); return `<div class="carte groupe">${bloc("historique", "Historique", pluriel(p.length, "note"), p.length ? `<div class="tl">${p.slice(0, 150).map((e) => ligneEvenement(e)).join("")}</div>` : `<p class="gris">Rien de noté pour l'instant.</p>`)}</div>`; })()}`;
 }
 
