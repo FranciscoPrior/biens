@@ -215,7 +215,7 @@ export function societe(S) {
   const ar = E.archiviste;
   if (ar?.dossiers?.locataires?.length) {
     const inc = ar.dossiers.locataires.filter((d) => d.manque > 0).sort((a, b) => (b.manque / b.total) - (a.manque / a.total));
-    if (inc.length) dit("archiviste", "secretaire", `Dossiers de locataires incomplets : ${inc.map((d) => `${d.nom} ${d.total - d.manque}/${d.total}`).join(", ")}. Il manque surtout les attestations d’assurance incendie des locataires : lettre « Demande de documents » prête dans chaque fiche.`, inc.some((d) => d.total - d.manque <= 1) ? "orange" : "");
+    if (inc.length) dit("archiviste", "secretaire", `Dossiers de locataires incomplets : ${inc.map((d) => `${d.nom} ${d.total - d.manque}/${d.total}`).join(", ")}. Lettre « Demande de documents » prête dans chaque fiche.`, inc.some((d) => d.total - d.manque <= 1) ? "orange" : "");
   }
   if (ar && ar.date) {
     for (const t of pointsGroupes(ar.urgents || [])) dit("archiviste", "secretaire", t, "orange");
@@ -255,7 +255,7 @@ export function societe(S) {
       dit("location", "directeur", `Locataire ${pressenti.statut === "Retenu" ? "retenu" : "pressenti"} pour ${b.nom} : ${pressenti.nom}${pressenti.loyer_propose ? ` à ${eur(pressenti.loyer_propose)}` : ""}. Pas d'annonce tant qu'il confirme. Avant de signer : ${+pressenti.revenus ? `revenus ${eur(+pressenti.revenus)}/mois (${nc.ratio >= 3 ? "suffisants" : "moins de 3 fois le loyer : demander un garant"})` : `ses revenus (au moins 3 fois le loyer charges comprises, soit ${eur(3 * loyerTot)} nets par mois, sinon un garant)`}, un bail écrit et la garantie locative.`); }
     { const autres = cands.filter((c) => c !== pressenti && c.statut !== "Refusé"); if (autres.length) { const bons = autres.filter((c) => noteCandidat(c, L).niveau === "vert"); dit("location", "directeur", `${pl(autres.length, pressenti ? "autre candidat" : "candidat")} pour ${b.nom}, dont ${bons.length} avec des revenus d'au moins 3 fois le loyer.`); } }
     if (et.find((e) => e.id === "assurance" && !e.fait)) { const dem = (S.cfg.suivis || []).find((x) => x.statut === "attente" && (!x.bien || x.bien === b.id) && /assurance/i.test(x.objet || ""));
-      dit("location", "secretaire", dem ? `Je ne peux pas louer sans l'attestation d'assurance de l'immeuble : je compte sur ta relance.` : "Sans attestation d'assurance incendie de l'immeuble, je ne peux pas louer : il faut la demander au syndic.", dem ? "" : "orange"); }
+      if (!dem?.sans_relance) dit("location", "secretaire", dem ? `Je ne peux pas louer sans l'attestation d'assurance de l'immeuble : je compte sur ta relance.` : "Sans attestation d'assurance incendie de l'immeuble, je ne peux pas louer : il faut la demander au syndic.", dem ? "" : "orange"); }
   }
 
   // --- Chasseur ↔ Comptable ---
