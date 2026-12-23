@@ -268,6 +268,79 @@ header.barre .etat span{display:inline;height:auto;background:none;border-radius
 .menu-l .fixe{display:flex;align-items:center;gap:10px;border-top:1px solid var(--bord);padding:12px 18px 12px 0}.menu-l .fixe b{font-weight:500;font-size:14.5px;flex:1}.menu-l b{min-width:0}.menu-l b small.pos{color:var(--vert)}.menu-l b small{display:block;font-weight:400;font-size:12.5px;color:var(--gris);margin-top:1px}.menu-l strong{font-weight:600;font-size:14.5px;font-variant-numeric:tabular-nums;white-space:nowrap}
 /* Au doigt : zones à toucher plus grandes, et champs à 16 px (sinon l'iPhone zoome tout seul) */
 @media(pointer:coarse){.btn{min-height:42px}.btn.petit{min-height:38px;min-width:40px}.chips button{min-height:38px}.bloc.simple>summary{padding:12px 0 8px}details.plus>summary{padding:13px 16px}.formulaire input:not([type=checkbox]):not(.cache),.formulaire select,.formulaire textarea,body #cboite input,body #cboite select,body #cboite textarea,input.montant{font-size:16px}input[type=checkbox]{width:22px;height:22px}}
+/* ===== Apparence de décembre 2026 : fond calme (60 %), contenu gris clair (30 %), couleur seulement pour agir (10 %) =====
+   Bleu = ce qu'on peut toucher pour agir. Rouge = en retard. Orange = bientôt. Vert = payé, en ordre. Gris = simple information. */
+:root{--fond:#0e0f12;--carte:#17181c;--carte2:#17181c;--doux:#222429;--bord:#2a2c32;--texte:#f0f0f2;--gris:#a0a3ab;--donnee:#8b8f9a;--piste:#2a2c32;--vert:#5fcf9b;--rouge:#ff7a72;--orange:#f0b65c;--bleu:#8fa8ff;--rayon:16px;--courbe:cubic-bezier(.2,.8,.2,1)}
+html,body{font-size:16px;font-variant-numeric:tabular-nums}
+body{background:var(--fond)}
+button,summary,a,[data-a],label.zone{-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+:where(a,button,summary,[tabindex],.cliquable):focus-visible{outline:2px solid var(--bleu);outline-offset:2px}
+header.barre{background:rgba(14,15,18,.86)}
+header.barre h1{font-size:24px;letter-spacing:-.02em}
+header.barre button{border-color:transparent;color:var(--texte)}header.barre #bChercher,header.barre #bReglages{width:44px;height:44px;border-radius:50%}
+header.barre .etat{font-size:12.5px}header.barre .etat i{background:var(--donnee)}
+.petit,.bloc-r,.kpis small,.cols small,.legende,.hb-l small,.menu-l button small,.menu-l b small,.pas small,.quoi small,.prevu small,.prevu time{font-size:13px}
+.gros,.kpis strong,.trio strong,.tuile strong{font-variant-numeric:tabular-nums;font-feature-settings:"tnum"}
+h2{font-size:17px;letter-spacing:-.01em;text-transform:none;color:var(--texte);margin:30px 0 12px}.ligne>h2{margin:30px 0 12px}
+.carte,.tuile,.raccourcis span{background:var(--carte)}.carte{padding:18px}.carte.groupe{padding:3px 18px}
+/* barre du bas : l'écran ouvert se lit en blanc, sans couleur d'accent */
+nav.onglets{background:rgba(23,24,28,.94);box-shadow:0 8px 24px rgba(0,0,0,.35);padding:5px;border-radius:20px}
+nav.onglets button{min-height:52px;font-size:12px;justify-content:center;border-radius:15px}nav.onglets button.actif{background:var(--doux)}nav.onglets button.actif svg{color:var(--texte)}
+/* boutons : un seul bouton plein par écran */
+.btn{min-height:44px;padding:9px 16px;border-color:transparent;font-size:15px;display:inline-flex;align-items:center;justify-content:center;gap:6px;color:var(--texte)}.btn.petit{min-height:44px;min-width:44px;padding:8px 14px;font-size:14px;border-radius:12px}
+.btn:hover{border-color:transparent;background:#2b2d34}.btn.principal,body #cboite .principal{background:var(--bleu);color:#10131f}.btn.principal:hover{background:#a3b8ff;filter:none}
+.chips button,.segments button,.lien,select{min-height:44px}.chips button.actif{background:var(--doux);color:var(--texte);border-color:var(--gris)}.segments button.actif{box-shadow:none}
+/* À faire : la première chose à faire est ouverte, avec son bouton */
+.alertes li::before,.alertes li.rouge::before,.alertes li.orange::before{box-shadow:none}.alertes li::before{background:var(--donnee)}.alertes li.orange::before{background:var(--orange)}.alertes li.rouge::before{background:var(--rouge)}
+.alertes li b{font-size:15.5px}.alertes li b+span{font-size:14px}
+.une>summary{min-height:44px;font-size:15px}.une>summary b,div.une b{white-space:normal}.une>summary i{display:block;font-size:13.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.une>summary i .sep{display:none}
+.alertes li>.une>summary{padding:10px 0}.une-c p{color:#c3c5cc;font-size:14.5px}.rap-c .une>summary,.evt .une>summary,.prio .une>summary{font-size:15px;padding:0 0 4px}
+.premier{border-radius:20px;background:var(--carte);border:1px solid var(--bord);padding:18px;margin-bottom:10px}.premier.rouge{border-color:rgba(255,122,114,.45)}
+.premier .quand{display:flex;align-items:center;gap:8px;font-size:13.5px;font-weight:600;color:var(--gris)}.premier .quand::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--donnee)}.premier.rouge .quand{color:var(--rouge)}.premier.rouge .quand::before{background:var(--rouge)}.premier.orange .quand{color:var(--orange)}.premier.orange .quand::before{background:var(--orange)}
+.premier h3{font-size:21px;line-height:1.25;letter-spacing:-.015em;font-weight:680;margin:8px 0 4px}.premier p{margin:0;color:#c3c5cc;font-size:15px;line-height:1.45;overflow-wrap:anywhere}
+.premier .boutons{margin-top:16px;gap:8px}.premier .btn{min-height:50px}.premier .btn.principal{flex:1 1 150px;font-size:16px}
+.calme{display:flex;gap:14px;align-items:center;border-radius:20px;color:var(--texte);padding:18px}.calme::before{content:"✓";flex:0 0 40px;height:40px;border-radius:50%;display:grid;place-items:center;background:rgba(95,207,155,.15);color:var(--vert);font-size:20px;font-weight:700}
+/* accueil : à faire, puis le mois en cours, puis l'agenda */
+.accueil,.accueil>section{display:flex;flex-direction:column}.accueil>section{display:contents}.accueil .z-faire{order:1}.accueil .z-mois{order:2}.accueil .z-rac{order:3}.accueil .z-suite{order:4}.accueil .z-faire h2{margin-top:10px}
+@media(min-width:900px){.duo.accueil{display:grid;grid-template-columns:1.1fr 1fr;gap:28px}.accueil>section{display:block}.accueil .z-mois h2{margin-top:10px}}
+.hero{background:var(--carte);border-radius:20px;padding:18px;margin:0}.hero small{font-size:13.5px}.hero .gros{font-size:34px}.hero .sur{font-size:16px;font-weight:500;color:var(--gris);letter-spacing:0}
+.but{height:10px;border-radius:99px;background:var(--piste);overflow:hidden;margin:12px 0 2px}.but i{display:block;height:100%;border-radius:99px;background:var(--vert)}
+.trio{border-top-color:var(--bord);margin:18px 0 0}.trio>div{align-items:flex-start;text-align:left;gap:3px;padding:0 10px;justify-content:flex-start}.trio>div:first-child{padding-left:0}.trio>div+div{border-left-color:var(--bord)}.trio strong{font-size:18px;margin:0;order:2}.trio small{min-height:0;order:1;font-size:13px}
+.hero .trio.trois{grid-template-columns:repeat(3,auto)}
+.raccourcis{margin:10px 0 0}.raccourcis button{font-size:13.5px;min-height:44px}.raccourcis span{color:var(--texte);height:48px}
+/* données : grises par défaut, la couleur dit seulement « payé », « bientôt » ou « en retard » */
+.barre span,.hb-p i.doux{background:var(--donnee)}.hb-p,.barre{background:var(--piste)}.hb-p i,.col-p i{background:var(--donnee)}.col-p i{opacity:.55}.anneau .plein{stroke:var(--donnee)}.col-p i.vert{background:var(--vert);opacity:.7}
+.badge{font-size:13px;padding:3px 10px}.badge.vert{background:none;padding:0}.badge.bleu{background:var(--doux);color:var(--texte)}
+.av{background:var(--doux)!important;color:var(--texte);box-shadow:none;font-weight:600}
+.m{gap:7px}.m b{font-size:12px}.m::after{width:9px;height:9px;background:var(--piste)}.m.paye::after{background:var(--vert);opacity:.75;box-shadow:none}.m.impaye::after{background:var(--rouge);box-shadow:0 0 0 3px rgba(255,122,114,.22)}
+.enretard{border-color:rgba(255,122,114,.45)}
+.rap-j,.ag-date{background:var(--doux)}.rap-j.tot small,.rap-j.tot b{color:var(--orange)}.rap-j.tot{background:rgba(240,182,92,.13)}.ag{border-radius:16px;padding:12px}.ag-t{font-size:15px}
+.ev.attend .ev-point,.ev.retard .ev-point,.lampe{box-shadow:none}
+.agent .ico{background:var(--doux);color:var(--texte)}.prio{background:var(--carte);border-color:var(--bord)}.prio .num{background:var(--doux);color:var(--texte)}
+.illu-bien{flex-basis:56px;width:56px;filter:none}.open-space,.open-space.soir,.open-space.nuit,.open-space.aube{background:var(--carte);border-radius:20px}.poste,.bureau-dir .poste{background:none;border-color:var(--bord)}
+.menu-l button,.bloc>summary{min-height:50px}.menu-l button b,.bloc>summary,.menu-l .fixe b{font-size:15px}
+.averser{min-height:52px;font-size:15px}
+#fenetre,body #cboite{background:var(--carte)}
+.hb-p.nu i.rouge{background:var(--donnee)}.pastille-av{background:var(--doux)!important;color:var(--texte)}.prio .une>summary{min-height:0;padding:10px 0;margin:-10px 0}details.plus>summary{min-height:44px}
+.contact .btn{flex:1 1 110px}.contact .btn.principal{flex:1 1 100%;min-height:50px;font-size:16px}
+main{padding-top:0}.segments{margin-top:4px}
+/* Trois mouvements, pas un de plus : l'écran qui arrive, la fenêtre qui monte, le bouton qui s'enfonce */
+#contenu.anim,.col-p i,.anneau .plein,.evt,.illu-bien .fenetre,.sq i,header.barre .etat i.maj,.statut.on{animation:none}
+.poste:hover{transform:none}.sq i{background:var(--carte)}
+.btn,.raccourcis span,.carte.cliquable,.ag,.averser,nav.onglets button,.alertes li[data-a],.menu-l button{transition:background-color .15s,border-color .15s}
+.carte.cliquable:active,.ag:active,.averser:active,.alertes li[data-a]:active,.menu-l button:active,.trio .cliquable:active,.bloc>summary:active,.une>summary:active{background-color:var(--doux)}.btn:active{background:#33363e}.btn.principal:active{background:#7f99f5}
+@media(prefers-reduced-motion:no-preference){
+  #contenu.anim{animation:arrive .26s var(--courbe)}
+  .btn,.raccourcis span,.carte.cliquable,.ag,.averser,nav.onglets button{transition:transform .16s var(--courbe),background-color .15s,border-color .15s}
+  .btn:active,.raccourcis button:active span,nav.onglets button:active{transform:scale(.96)}.carte.cliquable:active,.ag:active,.averser:active{transform:scale(.985)}
+  #fond{opacity:0;transition:opacity .18s ease-out,display .18s allow-discrete}#fond[style*="flex"]{opacity:1;transition:none}
+  #fond:not([style*="flex"]){pointer-events:none}
+  #fenetre{transform:translateY(40px);transition:transform .32s var(--courbe)}#fond[style*="flex"] #fenetre{transform:none}
+  @starting-style{#fond[style*="flex"] #fenetre{transform:translateY(40px)}}
+}
+@media(prefers-reduced-motion:reduce){.bloc>summary::after,.une>summary::after{transition:none}}
+@keyframes arrive{from{transform:translateY(14px)}to{transform:none}}
+@media(pointer:coarse){.btn,.btn.petit{min-height:44px}.premier .btn{min-height:50px}.chips button{min-height:44px}}
 </style>
 </head>
 <body>
@@ -275,7 +348,7 @@ header.barre .etat span{display:inline;height:auto;background:none;border-radius
 <nav class="onglets" id="onglets" hidden></nav>
 <main id="contenu"><div class="sq" role="status" aria-label="Chargement"><i style="height:212px"></i><div><i></i><i></i><i></i><i></i></div><i style="height:14px;width:34%"></i><i style="height:190px"></i></div></main>
 <div id="fond"><div id="fenetre"></div></div>
-<div id="toast"></div>
+<div id="toast" role="status"></div>
 <script src="courriers.js"></script>
 <script type="module" src="app.js"></script>
 </body>
