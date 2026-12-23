@@ -22,4 +22,4 @@ export function titreRappel(e, evenements) {
   return double && e.a_payer_nom ? { titre: "À payer : " + e.a_payer_nom, detail: maj(t) } : titreCourt(t, double);
 }
 // Une ligne à déplier : le titre, le début du détail en gris s'il reste de la place (sauf s'il répète le titre), et tout au toucher
-export const ligne1 = (cle, { titre, detail }, corps) => corps ? `<details class="une" data-o="${h(cle)}"${ouverts[cle] ? " open" : ""}><summary><b>${h(titre)}${detail && detail.slice(0, 5) !== titre.slice(0, 5) ? `<i> · ${h(detail.slice(0, 70))}</i>` : ""}</b></summary><div class="une-c">${corps}</div></details>` : `<div class="une"><b>${h(titre)}</b></div>`;
+export const ligne1 = (cle, { titre, detail }, corps) => corps ? `<details class="une" data-o="${h(cle)}"${ouverts[cle] ? " open" : ""}><summary><b>${h(titre)}${detail && detail.slice(0, 5) !== titre.slice(0, 5) ? `<i><span class="sep"> · </span>${h(detail.slice(0, 70))}</i>` : ""}</b></summary><div class="une-c">${corps}</div></details>` : `<div class="une"><b>${h(titre)}</b></div>`;
