@@ -20,6 +20,7 @@ export function bilanCharges(res) {
     if (!debut || debut > ajoutJours(AUJ, -90)) continue;
     const reel = r2(d.totalFactures || 0);
     const provisions = r2(d.occupants.reduce((s, o) => s + (o.provisions || 0), 0));
+    const supplements = r2(d.occupants.reduce((s, o) => s + (o.supplementPaye || 0), 0));
     const autres = {};
     for (const f of res.factures.filter((f) => f.bien === bien.id && f.date >= dd && f.date <= AUJ && !recup.has(f.poste) && RESSEMBLE_CHARGE.test(f.poste)))
       autres[f.poste] = r2((autres[f.poste] || 0) + f.montant);
@@ -40,7 +41,7 @@ export function bilanCharges(res) {
     const reelPrevu = r2(prevus.reduce((s, x) => s - (d.postes?.[x.poste] || 0) + x.annuel, reelTotal)), nb = Math.max(1, bien.chambres.length);
     const conseil = Math.ceil(Math.max(reelTotal, reelPrevu) / 12 / nb / 5) * 5;
     const couvPrevue = Math.round(100 * provisions / Math.max(reelTotal, reelPrevu, 1)), tropBas = couvPrevue < 90; // jugé sur l'année à venir aussi : le conseil ne change pas quand une vieille facture sort des 12 mois
-    out.push({ bien, tropBas, prevus, reelPrevu, conseil, dd, df: AUJ, reel: reelTotal, reelFactures: reel, viaTiers, provisions, ecart: r2(provisions - reelTotal), couverture: reelTotal ? Math.round((provisions / reelTotal) * 100) : null, aVerifier });
+    out.push({ bien, tropBas, prevus, reelPrevu, conseil, dd, df: AUJ, reel: reelTotal, reelFactures: reel, viaTiers, provisions, supplements, ecart: r2(provisions - reelTotal), couverture: reelTotal ? Math.round((provisions / reelTotal) * 100) : null, aVerifier });
   }
   return out;
 }
