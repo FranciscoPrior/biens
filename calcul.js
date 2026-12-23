@@ -569,7 +569,7 @@ export function decompte(res, bienId, dd, df, mode = "proprietaire") {
   const postes = {};
   for (const f of facts) postes[f.poste] = r2((postes[f.poste] || 0) + f.montant);
   // Frais à la charge d'un seul locataire (ex. option TV demandée par lui) : retirés du poste commun
-  const individuels = {};
+  const individuels = {}, dejaPaye = {}; // dejaPaye : supplément mensuel versé pour ces frais, compté avec les provisions
   for (const fi of cfg.frais_individuels || []) {
     const b = cfg.baux[fi.locataire];
     if (!b || !cles.has(b.chambre)) continue;
@@ -583,6 +583,7 @@ export function decompte(res, bienId, dd, df, mode = "proprietaire") {
       montant += (+fi.mensuel || 0) * (joursEntre(j1, j2) + 1) / (joursEntre(debM, finM) + 1);
     }
     montant = r2(montant);
+    if (b.supplement && +fi.mensuel) dejaPaye[fi.locataire] = r2((dejaPaye[fi.locataire] || 0) + montant * Math.min(1, b.supplement / +fi.mensuel));
     if (fi.poste && postes[fi.poste] != null) postes[fi.poste] = r2(Math.max(0, postes[fi.poste] - montant));
     (individuels[fi.locataire] = individuels[fi.locataire] || []).push({ poste: fi.libelle || fi.poste, total: montant, base: montant, individuel: true, du: a, au: z, part: montant });
   }
@@ -601,7 +602,7 @@ export function decompte(res, bienId, dd, df, mode = "proprietaire") {
       const frac = (joursEntre(j1, j2) + 1) / (joursEntre(debM, finM) + 1);
       provisions += (b.provision_charges || 0) * frac;
     }
-    occupants.push({ nom, chambre: b.chambre, debut: a, fin: z, jours, provisions: r2(provisions) });
+    occupants.push({ nom, chambre: b.chambre, debut: a, fin: z, jours, provisions: r2(provisions + (dejaPaye[nom] || 0)), supplementPaye: dejaPaye[nom] || 0 });
   }
   const totalJours = occupants.reduce((s, o) => s + o.jours, 0) || 1;
   for (const o of occupants) {
